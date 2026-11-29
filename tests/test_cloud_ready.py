@@ -113,3 +113,39 @@ def test_parse_notify_urls_strips_utf8_bom() -> None:
 
     urls = parse_notify_urls("\ufeffhttps://discord.com/api/webhooks/1/abc")
     assert urls == ["https://discord.com/api/webhooks/1/abc"]
+
+
+def test_format_action_grouped_summary_and_chunking() -> None:
+    from types import SimpleNamespace
+    from radar.notify import _split_discord_chunks, format_action_grouped_summary
+
+    def _mk(code: str, name: str, close: float, pct: float, score: float, action: str):
+        return SimpleNamespace(
+            item=SimpleNamespace(code=code, name=name),
+            tech=SimpleNamespace(close=close, pct_change=pct),
+            risk=SimpleNamespace(adjusted_score=score, red_flags=["處置風險"] if action == "避開" else []),
+            factors=SimpleNamespace(ref_stop_loss=round(close * 0.92, 1), ref_target_price=round(close * 1.15, 1)),
+            ai_draft=None,
+            signal_gate=SimpleNamespace(final_action=action),
+        )
+
+    recs = [
+        _mk("2330", "台積電", 2180.0, 1.63, 75.0, "分批低接"),
+        _mk("2393", "億光", 60.0, -0.99, 64.0, "續抱"),
+        _mk("2412", "中華電", 165.5, -0.60, 68.5, "觀望"),
+        _mk("2454", "聯發科", 3680.0, -0.67, 20.6, "減碼"),
+        _mk("0050", "元大台灣50", 92.4, -0.48, 37.1, "避開"),
+    ]
+    out = format_action_grouped_summary(recs, report_url="https://changhus.github.io/tw-stock-radar/")
+    assert "🟢【加碼｜分批低接】" in out
+    assert "🔵【守著｜穩健續抱】" in out
+    assert "🟡【觀望｜等待訊號】" in out
+    assert "🟠【快跑｜逢高減碼】" in out
+    assert "🔴【別碰｜避開排雷】" in out
+    assert out.index("🟢【加碼") < out.index("🔵【守著") < out.index("🟡【觀望") < out.index("🟠【快跑") < out.index("🔴【別碰")
+    assert "https://changhus.github.io/tw-stock-radar/" in out
+
+    long_txt = "\n".join(f"line-{i}-" + ("x" * 80) for i in range(40))
+    chunks = _split_discord_chunks(long_txt, limit=1900)
+    assert len(chunks) >= 2
+    assert all(len(c) <= 1900 for c in chunks)

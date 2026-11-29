@@ -83,9 +83,12 @@ def _send_single_channel(url: str, title: str, body: str, timeout_sec: int = 12)
             if scheme == "discord"
             else url
         )
-        resp = requests.post(endpoint, json={"content": f"**{title}**\n{body}"[:1950]}, timeout=timeout_sec)
-        resp.raise_for_status()
-        return "discord"
+        full_text = f"**{title}**\n{body}"
+        chunks = _split_discord_chunks(full_text, limit=1900)
+        for chunk in chunks:
+            resp = requests.post(endpoint, json={"content": chunk}, timeout=timeout_sec)
+            resp.raise_for_status()
+        return f"discord({len(chunks)}則)" if len(chunks) > 1 else "discord"
 
     if scheme == "custom":
         target = url[len("custom://") :]
@@ -99,6 +102,103 @@ def _send_single_channel(url: str, title: str, body: str, timeout_sec: int = 12)
         return f"webhook:{parsed.netloc}"
 
     raise ValueError(f"不支援的通知協議: {scheme}")
+
+
+def _split_discord_chunks(text: str, limit: int = 1900) -> list[str]:
+    """依換行邊界安全分段，避免 Discord 超過 2000 字被硬截斷。"""
+    if len(text) <= limit:
+        return [text]
+    chunks: list[str] = []
+    cur: list[str] = []
+    cur_len = 0
+    for line in text.splitlines():
+        add_len = len(line) + (1 if cur else 0)
+        if cur and cur_len + add_len > limit:
+            chunks.append("\n".join(cur))
+            cur = [line]
+            cur_len = len(line)
+        else:
+            cur.append(line)
+            cur_len += add_len
+    if cur:
+        chunks.append("\n".join(cur))
+    return chunks
+
+
+_ACTION_TIERS: list[tuple[str, str]] = [
+    ("分批低接", "🟢【加碼｜分批低接】"),
+    ("續抱", "🔵【守著｜穩健續抱】"),
+    ("觀望", "🟡【觀望｜等待訊號】"),
+    ("減碼", "🟠【快跑｜逢高減碼】"),
+    ("避開", "🔴【別碰｜避開排雷】"),
+]
+
+
+def format_action_grouped_summary(
+    records: list,
+    global_markets: list | None = None,
+    report_url: str = "",
+) -> str:
+    """將掃描結果依專業操作分級（加碼／守著／觀望／快跑／別碰）排序並格式化，適合手機 3 秒判讀。"""
+    lines: list[str] = []
+
+    if global_markets:
+        us_brief = " | ".join(
+            f"{q.name} {q.pct_change:+.2f}%"
+            for q in global_markets
+            if q.region == "US" and q.symbol in ("^DJI", "^IXIC", "^SOX", "TSM", "NVDA")
+        )
+        in_brief = " | ".join(
+            f"{q.name} {q.pct_change:+.2f}%"
+            for q in global_markets
+            if q.region == "IN" and q.symbol in ("^NSEI", "^BSESN")
+        )
+        if us_brief:
+            lines.append(f"🇺🇸 前日美股：{us_brief}")
+        if in_brief:
+            lines.append(f"🇮🇳 前日印度：{in_brief}")
+
+    buckets: dict[str, list] = {k: [] for k, _ in _ACTION_TIERS}
+    for r in records:
+        if not getattr(r, "tech", None) or not getattr(r, "risk", None):
+            continue
+        act = r.signal_gate.final_action if getattr(r, "signal_gate", None) else "觀望"
+        buckets.setdefault(act, []).append(r)
+
+    counts_bar = " ｜ ".join(
+        [
+            f"🟢加碼 {len(buckets['分批低接'])}",
+            f"🔵守著 {len(buckets['續抱'])}",
+            f"🟡觀望 {len(buckets['觀望'])}",
+            f"🟠快跑 {len(buckets['減碼'])}",
+            f"🔴別碰 {len(buckets['避開'])}",
+        ]
+    )
+    if lines:
+        lines.append("")
+    lines.append(f"📌 今日總覽：{counts_bar}")
+
+    for act_key, header in _ACTION_TIERS:
+        grp = sorted(buckets.get(act_key, []), key=lambda x: x.risk.adjusted_score, reverse=True)
+        if not grp:
+            continue
+        lines.append("")
+        lines.append(f"**{header} ({len(grp)})**")
+        for r in grp:
+            base = f"• `{r.item.code}` **{r.item.name}** {r.tech.close} ({r.tech.pct_change:+.2f}%)｜分 {r.risk.adjusted_score:.1f}"
+            if act_key in ("分批低接", "續抱") and getattr(r, "factors", None):
+                sl = r.ai_draft.stop_loss if getattr(r, "ai_draft", None) else r.factors.ref_stop_loss
+                tp = r.ai_draft.target_price if getattr(r, "ai_draft", None) else r.factors.ref_target_price
+                base += f"｜損 {sl} / 標 {tp}"
+            elif act_key == "避開" and r.risk.red_flags:
+                base += f"｜⚠️{r.risk.red_flags[0][:16]}"
+            lines.append(base)
+
+    if report_url:
+        lines.append("")
+        lines.append(f"📊 完整圖表日報：{report_url}")
+
+    return "\n".join(lines) or "今日掃描完成"
 
 
 def dispatch_notifications(

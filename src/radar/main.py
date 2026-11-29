@@ -31,7 +31,7 @@ from radar.fetchers.price import fetch_latest_close_map, fetch_price_history
 from radar.fetchers.registry import SecurityRegistry
 from radar.fetchers.valuation import fetch_valuation_snapshot
 from radar.ledger import append_signals_ledger
-from radar.notify import dispatch_notifications
+from radar.notify import dispatch_notifications, format_action_grouped_summary
 from radar.portfolio_store import load_holdings, load_portfolio_book, save_holdings, save_portfolio_book
 from radar.reporters.html_report import render_html_report, write_html_report
 from radar.reporters.markdown_report import render_markdown_report, write_markdown_report
@@ -542,23 +542,11 @@ def run_daily_radar(
     )
     os.replace(tmp_audit, audit_path)
 
-    summary_lines: list[str] = []
-    if global_markets:
-        us_brief = " | ".join(f"{q.name} {q.pct_change:+.2f}%" for q in global_markets if q.region == "US" and q.symbol in ("^DJI", "^IXIC", "^SOX", "TSM", "NVDA"))
-        in_brief = " | ".join(f"{q.name} {q.pct_change:+.2f}%" for q in global_markets if q.region == "IN" and q.symbol in ("^NSEI", "^BSESN"))
-        if us_brief:
-            summary_lines.append(f"🇺🇸 前日美股：{us_brief}")
-        if in_brief:
-            summary_lines.append(f"🇮🇳 前日印度：{in_brief}")
-        summary_lines.append("")
-    summary_lines.extend(
-        f"• {r.item.code} {r.item.name}: {r.tech.close} ({r.tech.pct_change:+.2f}%) | 綜合分 {r.risk.adjusted_score} | {r.signal_gate.final_action if r.signal_gate else '觀望'}"
-        for r in records
-        if r.tech and r.risk
+    notify_body = format_action_grouped_summary(
+        records=records,
+        global_markets=global_markets,
+        report_url=runtime["report_url"],
     )
-    if runtime["report_url"]:
-        summary_lines.append("")
-        summary_lines.append(f"📊 完整圖表日報：{runtime['report_url']}")
     run_label = runtime["run_label"]
     notify_title = (
         f"台股 AI 雷達 [{run_label}] ({latest_tdate})"
@@ -578,7 +566,7 @@ def run_daily_radar(
             raw_urls=str(notify_cfg.get("urls", "")),
             trade_date=dedup_key,
             title=notify_title,
-            body="\n".join(summary_lines) or "今日掃描完成",
+            body=notify_body,
             lock_dir=cache.cache_dir,
             force=force_notify,
         )
