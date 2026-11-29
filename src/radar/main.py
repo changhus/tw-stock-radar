@@ -23,6 +23,7 @@ from radar.engines.technicals import compute_technicals
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
+from radar.fetchers.global_markets import fetch_global_market_quotes
 from radar.fetchers.market_snapshot import FullMarketSnapshotFetcher
 from radar.fetchers.mops import MopsFetcher, mops_to_news_items
 from radar.fetchers.news import fetch_stock_news
@@ -402,6 +403,15 @@ def run_daily_radar(
         except Exception as exc:
             print(f"  -> 全市場初篩略過（{exc}）")
 
+    # 2.5 抓取前一日重要美股與印度股市收盤總覽
+    global_markets = []
+    try:
+        global_markets = fetch_global_market_quotes()
+        if global_markets:
+            print(f"  -> 國際股市前日收盤完成（美股＋印度共 {len(global_markets)} 項指標）")
+    except Exception as exc:
+        print(f"  -> 國際股市抓取略過（{exc}）")
+
     # 3. 持股成本、已實現賣出、現金股利與即時稅費損益計算（同步校正簡稱與市場別）
     holdings_path = project_root / "config" / "holdings.yaml"
     default_disc = float(pf_cfg.get("default_fee_discount", 0.6))
@@ -506,6 +516,7 @@ def run_daily_radar(
         reconcile_notes=reconcile_notes,
         security_directory=registry.compact_directory(),
         market_prices=market_price_map,
+        global_markets=global_markets,
     )
     write_html_report(html_path, html_content)
     # 同步輸出最新報表為 index.html，方便 GitHub Pages 固定網址直接開啟
@@ -531,11 +542,20 @@ def run_daily_radar(
     )
     os.replace(tmp_audit, audit_path)
 
-    summary_lines = [
+    summary_lines: list[str] = []
+    if global_markets:
+        us_brief = " | ".join(f"{q.name} {q.pct_change:+.2f}%" for q in global_markets if q.region == "US" and q.symbol in ("^DJI", "^IXIC", "^SOX", "TSM", "NVDA"))
+        in_brief = " | ".join(f"{q.name} {q.pct_change:+.2f}%" for q in global_markets if q.region == "IN" and q.symbol in ("^NSEI", "^BSESN"))
+        if us_brief:
+            summary_lines.append(f"🇺🇸 前日美股：{us_brief}")
+        if in_brief:
+            summary_lines.append(f"🇮🇳 前日印度：{in_brief}")
+        summary_lines.append("")
+    summary_lines.extend(
         f"• {r.item.code} {r.item.name}: {r.tech.close} ({r.tech.pct_change:+.2f}%) | 綜合分 {r.risk.adjusted_score} | {r.signal_gate.final_action if r.signal_gate else '觀望'}"
         for r in records
         if r.tech and r.risk
-    ]
+    )
     if runtime["report_url"]:
         summary_lines.append("")
         summary_lines.append(f"📊 完整圖表日報：{runtime['report_url']}")

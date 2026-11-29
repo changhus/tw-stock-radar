@@ -205,3 +205,36 @@ def test_extract_series_1y_and_industry_top20() -> None:
     )
     assert 'id="scr-industry-tabs"' in html_scr
     assert 'data-scr-industry="半導體業"' in html_scr
+
+
+def test_multi_group_dedupe_and_global_markets_panel() -> None:
+    from radar.schemas import GlobalMarketQuote
+    from radar.watchlist_store import dedupe_watchlist, load_watchlist
+
+    merged = dedupe_watchlist([
+        WatchlistItem(code="2330", name="台積電", market="TW", group="自選股1", groups=["自選股1"]),
+        WatchlistItem(code="2330", name="台積電", market="TW", group="自選股3", groups=["自選股3"]),
+    ])
+    assert len(merged) == 1
+    assert merged[0].groups == ["自選股1", "自選股3"]
+
+    wl_path = Path(__file__).resolve().parents[1] / "config" / "watchlist.yaml"
+    wl = load_watchlist(wl_path)
+    g1 = [x for x in wl if "自選股1" in x.groups]
+    g3 = [x for x in wl if "自選股3" in x.groups]
+    assert len(g1) == 17
+    assert len(g3) == 18
+
+    html_gm = render_html_report(
+        records=[],
+        generated_at="2026-11-29 17:04:00",
+        model_id="qwen/qwen3.8-27b",
+        elapsed_sec=1.0,
+        global_markets=[
+            GlobalMarketQuote(symbol="^SOX", name="費城半導體", region="US", trade_date="2026-11-27", close=5200.5, change=85.2, pct_change=1.67),
+            GlobalMarketQuote(symbol="^NSEI", name="印度 Nifty 50", region="IN", trade_date="2026-11-27", close=24500.0, change=-120.0, pct_change=-0.49),
+        ],
+    )
+    assert 'id="global-markets"' in html_gm
+    assert "費城半導體" in html_gm
+    assert "印度 Nifty 50" in html_gm

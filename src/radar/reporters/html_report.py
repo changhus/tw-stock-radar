@@ -11,6 +11,7 @@ from radar.fetchers.registry import BUILTIN_FALLBACK_REGISTRY, infer_security_ty
 from radar.schemas import (
     BacktestReport,
     DividendRecord,
+    GlobalMarketQuote,
     HoldingLot,
     MarketScreenerResult,
     PortfolioSummary,
@@ -139,6 +140,53 @@ def _factor_bar(label: str, score: float) -> str:
         f'<div class="bar-track"><div class="bar-fill" style="width:{w:.1f}%"></div></div>'
         f'<span class="bar-num">{score:.1f}</span></div>'
     )
+
+
+def _render_global_markets_section(global_markets: Optional[list[GlobalMarketQuote]]) -> str:
+    if not global_markets:
+        return ""
+    us_quotes = [q for q in global_markets if q.region == "US"]
+    in_quotes = [q for q in global_markets if q.region == "IN"]
+
+    def _quote_cards(quotes: list[GlobalMarketQuote]) -> str:
+        cells: list[str] = []
+        for q in quotes:
+            cls = "up" if q.pct_change > 0 else ("down" if q.pct_change < 0 else "")
+            sign = "+" if q.pct_change > 0 else ""
+            chg_sign = "+" if q.change > 0 else ""
+            cells.append(
+                f'<div class="p-cell">'
+                f'<div class="lbl">{_esc(q.name)} <span class="mono dim">{_esc(q.symbol)}</span></div>'
+                f'<div class="val mono">{q.close:,.2f} <span class="{cls}">{sign}{q.pct_change:.2f}%</span></div>'
+                f'<div class="small mono dim">{chg_sign}{q.change:,.2f} · {_esc(q.trade_date)}</div>'
+                f'</div>'
+            )
+        return "".join(cells)
+
+    blocks: list[str] = []
+    if us_quotes:
+        blocks.append(
+            f'<div class="sub-panel">'
+            f'<h4 class="subhead">🇺🇸 前一日重要美股與科技權值收盤</h4>'
+            f'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;">{_quote_cards(us_quotes)}</div>'
+            f'</div>'
+        )
+    if in_quotes:
+        blocks.append(
+            f'<div class="sub-panel">'
+            f'<h4 class="subhead">🇮🇳 前一日印度股市主要指數收盤</h4>'
+            f'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;">{_quote_cards(in_quotes)}</div>'
+            f'</div>'
+        )
+    return f"""
+    <section class="panel" id="global-markets">
+      <div class="sec-head">
+        <h2 style="margin:0;">🌐 國際股市前日收盤總覽（美股 ＋ 印度股市）</h2>
+        <span class="small dim">台股配色：紅漲綠跌（前一個國際交易日收盤）</span>
+      </div>
+      <div class="grid" style="gap:12px;">{"".join(blocks)}</div>
+    </section>
+    """
 
 
 def _render_screener_section(screener: Optional[MarketScreenerResult]) -> str:
@@ -522,6 +570,7 @@ def render_html_report(
     reconcile_notes: Optional[list[str]] = None,
     security_directory: Optional[dict[str, list[str]]] = None,
     market_prices: Optional[dict[str, float]] = None,
+    global_markets: Optional[list[GlobalMarketQuote]] = None,
 ) -> str:
     trade_dates = [r.tech.date for r in records if r.tech is not None]
     trade_date = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
@@ -629,11 +678,13 @@ def render_html_report(
         reverse=True,
     )
     for idx, r in enumerate(sorted_records, start=1):
-        grp = r.item.group or "自選股1"
+        grps = list(r.item.groups) if r.item.groups else [r.item.group or "自選股1"]
+        grps_attr = "|" + "|".join(grps) + "|"
+        grp_badges = " ".join(f'<span class="badge accent">{_esc(g)}</span>' for g in grps)
         if not r.tech or not r.factors or not r.risk:
             overview_rows.append(
-                f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-group="{_esc(grp)}"><td>{idx}</td><td class="l"><b>{_esc(r.item.name)}</b> <span class="mono dim">{_esc(r.item.code)}.{_esc(r.item.market)}</span></td>'
-                f'<td colspan="9" class="l dim">DataGate 阻斷：{_esc("; ".join(r.data_gate.blocking_errors))}</td></tr>'
+                f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}"><td>{idx}</td><td class="l"><b>{_esc(r.item.name)}</b> <span class="mono dim">{_esc(r.item.code)}.{_esc(r.item.market)}</span></td>'
+                f'<td colspan="11" class="l dim">DataGate 阻斷：{_esc("; ".join(r.data_gate.blocking_errors))}</td></tr>'
             )
             continue
         act = r.signal_gate.final_action if r.signal_gate else "觀望"
@@ -645,10 +696,10 @@ def render_html_report(
         macd_20 = r.macd_1y[-20:] if r.macd_1y else []
         bias_html = _fmt_pct(r.tech.bias_ma5_pct, 1)
         overview_rows.append(
-            f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-group="{_esc(grp)}">'
+            f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
             f'<td><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
             f'<td class="l"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>'
-            f'<div style="margin-top:3px;"><span class="badge accent wl-row-grp-badge">{_esc(grp)}</span></div></td>'
+            f'<div class="wl-row-grp-wrap" style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;">{grp_badges}</div></td>'
             f'<td class="mono">{r.tech.close:.2f}</td>'
             f'<td class="mono">{_fmt_pct(r.tech.pct_change)}</td>'
             f'<td class="kline-cell" data-code="{_esc(r.item.code)}">{_render_mini_kline_svg(r.kline_20d)}</td>'
@@ -768,12 +819,14 @@ def render_html_report(
         bull_badge = '<span class="badge ok">均線多頭排列</span>' if r.tech.ma_bull_aligned else ""
         b4_buy_html = "".join(f'<span class="badge ok">買點:{_esc(x)}</span>' for x in r.tech.best_four_buy)
         b4_sell_html = "".join(f'<span class="badge warn">賣點:{_esc(x)}</span>' for x in r.tech.best_four_sell)
-        card_grp = r.item.group or "自選股1"
+        card_grps = list(r.item.groups) if r.item.groups else [r.item.group or "自選股1"]
+        card_grps_attr = "|" + "|".join(card_grps) + "|"
+        card_grp_badges = " ".join(f'<span class="badge accent">{_esc(g)}</span>' for g in card_grps)
         detail_cards.append(f"""
-        <article class="panel stock-card" id="stock-{_esc(r.item.code)}" data-wl-code="{_esc(r.item.code)}" data-wl-group="{_esc(card_grp)}">
+        <article class="panel stock-card" id="stock-{_esc(r.item.code)}" data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(card_grps_attr)}">
           <div class="sec-head">
             <div>
-              <h3 style="margin:0;font-size:21px;">{_esc(r.item.name)} <span class="mono dim">{_esc(r.item.code)}.{_esc(r.item.market)}</span> <span class="badge accent">{_esc(card_grp)}</span></h3>
+              <h3 style="margin:0;font-size:21px;">{_esc(r.item.name)} <span class="mono dim">{_esc(r.item.code)}.{_esc(r.item.market)}</span> {card_grp_badges}</h3>
               <div class="small dim mono">收盤 {r.tech.close:.2f} ({r.tech.pct_change:+.2f}%) · 成交 {r.tech.volume_lots} 張 (5日均 {r.tech.vol_ma5_lots}) · 日期 {r.tech.date}</div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -826,6 +879,7 @@ def render_html_report(
         </article>
         """)
 
+    global_markets_section = _render_global_markets_section(global_markets)
     screener_section = _render_screener_section(screener)
     portfolio_section = _render_portfolio_section(portfolio)
     backtest_section = _render_backtest_section(backtest)
@@ -1010,6 +1064,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       </div>
     </div>
   </section>
+
+  {global_markets_section}
 
   <section class="panel" id="overview">
     <div class="sec-head">
@@ -2082,8 +2138,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   rescanFastBtn.addEventListener("click", function() {{ triggerScan(false); }});
   rescanAiBtn.addEventListener("click", function() {{ triggerScan(true); }});
 
-  // === Phase 6：多購買者自選股切換 + 已實現賣出 + 現金股利配息 + 依購買者含息總報酬率 ===
-  var DEFAULT_OWNERS = ["自選股1", "自選股2", "自選股3"];
+  // === Phase 6：多購買者跨分組自選股切換（自選股1~5+自訂，同股可同時屬於多個分組）===
+  var DEFAULT_OWNERS = ["自選股1", "自選股2", "自選股3", "自選股4", "自選股5"];
   var customOwners = [];
   var wlGroupOverrides = {{}};
   try {{
@@ -2101,6 +2157,17 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
   }} catch (e) {{}}
 
+  function getItemGroups(code, fallbackAttr) {{
+    var ov = wlGroupOverrides[code];
+    if (Array.isArray(ov) && ov.length) return ov;
+    if (typeof ov === "string" && ov.trim()) return [ov.trim()];
+    if (fallbackAttr) {{
+      var arr = String(fallbackAttr).split("|").map(function(s) {{ return s.trim(); }}).filter(Boolean);
+      if (arr.length) return arr;
+    }}
+    return ["自選股1"];
+  }}
+
   function getAllOwners() {{
     var list = DEFAULT_OWNERS.slice();
     function add(o) {{
@@ -2108,7 +2175,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (s && list.indexOf(s) < 0) list.push(s);
     }}
     customOwners.forEach(add);
-    watchlist.forEach(function(it) {{ add(wlGroupOverrides[it.code] || it.group); }});
+    watchlist.forEach(function(it) {{
+      var gs = Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"];
+      gs.forEach(add);
+    }});
     holdings.forEach(function(l) {{ add(l.owner); }});
     realizedTrades.forEach(function(t) {{ add(t.owner); }});
     cashDividends.forEach(function(d) {{ add(d.owner); }});
@@ -2121,17 +2191,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   function applyWatchlistGroupOverrides() {{
     document.querySelectorAll("#overview-tbody tr[data-wl-code]").forEach(function(tr) {{
       var code = tr.getAttribute("data-wl-code");
-      var grp = wlGroupOverrides[code] || tr.getAttribute("data-wl-group") || "自選股1";
-      tr.setAttribute("data-wl-group", grp);
-      var b = tr.querySelector(".wl-row-grp-badge");
-      if (b) b.textContent = grp;
-      tr.style.display = (activeWlOwner === "all" || grp === activeWlOwner) ? "" : "none";
+      var grps = getItemGroups(code, tr.getAttribute("data-wl-groups"));
+      tr.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
+      var wrap = tr.querySelector(".wl-row-grp-wrap");
+      if (wrap) {{
+        wrap.innerHTML = grps.map(function(g) {{ return '<span class="badge accent">' + escHtml(g) + '</span>'; }}).join(" ");
+      }}
+      tr.style.display = (activeWlOwner === "all" || grps.indexOf(activeWlOwner) >= 0) ? "" : "none";
     }});
     document.querySelectorAll("#details article.stock-card[data-wl-code]").forEach(function(card) {{
       var code = card.getAttribute("data-wl-code");
-      var grp = wlGroupOverrides[code] || card.getAttribute("data-wl-group") || "自選股1";
-      card.setAttribute("data-wl-group", grp);
-      card.style.display = (activeWlOwner === "all" || grp === activeWlOwner) ? "" : "none";
+      var grps = getItemGroups(code, card.getAttribute("data-wl-groups"));
+      card.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
+      card.style.display = (activeWlOwner === "all" || grps.indexOf(activeWlOwner) >= 0) ? "" : "none";
     }});
   }}
 
@@ -2145,13 +2217,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var cnt = 0;
       document.querySelectorAll("#overview-tbody tr[data-wl-code]").forEach(function(tr) {{
         var code = tr.getAttribute("data-wl-code");
-        var grp = wlGroupOverrides[code] || tr.getAttribute("data-wl-group") || "自選股1";
-        if (grp === o) cnt++;
+        var grps = getItemGroups(code, tr.getAttribute("data-wl-groups"));
+        if (grps.indexOf(o) >= 0) cnt++;
       }});
       html += '<button type="button" class="btn ' + (activeWlOwner === o ? "primary" : "") + '" data-wl-owner="' + escHtml(o) + '">🏷️ ' + escHtml(o) + ' (' + cnt + ')</button>';
     }});
-    html += '<button type="button" class="btn" id="wl-add-owner-btn">＋ 新增購買者</button>';
-    html += '<button type="button" class="btn" id="wl-assign-btn">🏷️ 分配股票</button>';
+    html += '<button type="button" class="btn" id="wl-add-owner-btn">＋ 新增分組</button>';
+    html += '<button type="button" class="btn" id="wl-assign-btn">🏷️ 加入分組</button>';
     host.innerHTML = html;
     applyWatchlistGroupOverrides();
   }}
@@ -2161,7 +2233,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     wlTabsEl.addEventListener("click", function(e) {{
       var addBtn = e.target.closest("#wl-add-owner-btn");
       if (addBtn) {{
-        var name = prompt("請輸入新購買者／自選股分組名稱（例：自選股4、爸爸、波段帳戶）：");
+        var name = prompt("請輸入新分組名稱（例：朋友A、親戚V、期望購買、避開清單、自選股6）：");
         if (name && name.trim()) {{
           var clean = name.trim();
           if (customOwners.indexOf(clean) < 0) customOwners.push(clean);
@@ -2169,29 +2241,32 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           activeWlOwner = clean;
           renderWlOwnerTabs();
           renderPortfolioBook();
-          showToast("已新增購買者分組：" + clean);
+          showToast("已新增分組：" + clean);
         }}
         return;
       }}
       var assignBtn = e.target.closest("#wl-assign-btn");
       if (assignBtn) {{
-        var codeIn = prompt("請輸入要變更分組的股票代號（例：2330）：");
+        var codeIn = prompt("請輸入要加入分組的股票代號（例：2330）：");
         if (!codeIn || !codeIn.trim()) return;
         var code = codeIn.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
         var owners = getAllOwners();
-        var targetGrp = prompt("請輸入目標購買者分組（現有：" + owners.join(" / ") + "）：", activeWlOwner === "all" ? "自選股2" : activeWlOwner);
+        var targetGrp = prompt("請輸入要加入的分組（現有：" + owners.join(" / ") + "；同股可同時屬於多個分組）：", activeWlOwner === "all" ? "自選股2" : activeWlOwner);
         if (!targetGrp || !targetGrp.trim()) return;
         var grp = targetGrp.trim();
-        wlGroupOverrides[code] = grp;
+        var tr = document.querySelector('#overview-tbody tr[data-wl-code="' + code + '"]');
+        var cur = getItemGroups(code, tr ? tr.getAttribute("data-wl-groups") : "");
+        if (cur.indexOf(grp) < 0) cur.push(grp);
+        wlGroupOverrides[code] = cur;
         if (customOwners.indexOf(grp) < 0 && DEFAULT_OWNERS.indexOf(grp) < 0) customOwners.push(grp);
-        watchlist.forEach(function(it) {{ if (it.code === code) it.group = grp; }});
+        watchlist.forEach(function(it) {{ if (it.code === code) {{ it.groups = cur.slice(); it.group = cur[0]; }} }});
         try {{
           localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides));
           localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners));
         }} catch (err) {{}}
         renderWlOwnerTabs();
         renderPortfolioBook();
-        showToast("已將 " + code + " 分配至「" + grp + "」");
+        showToast("已將 " + code + " 加入「" + grp + "」（目前屬於：" + cur.join("、") + "）");
         return;
       }}
       var b = e.target.closest("button[data-wl-owner]");

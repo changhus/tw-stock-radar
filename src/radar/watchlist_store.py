@@ -33,24 +33,49 @@ def normalize_watchlist_item(raw: dict[str, Any]) -> WatchlistItem:
         market = "TW"
 
     en_kw = str(raw.get("en_keywords") or raw.get("英文關鍵字") or "").strip() or None
-    group = str(raw.get("group") or raw.get("owner") or raw.get("購買者") or raw.get("分組") or "自選股1").strip() or "自選股1"
-    return WatchlistItem(code=code, name=name, market=market, en_keywords=en_kw, group=group)
+    raw_groups = raw.get("groups") or raw.get("分組清單")
+    groups: list[str] = []
+    if isinstance(raw_groups, list):
+        for g in raw_groups:
+            gs = str(g or "").strip()
+            if gs and gs not in groups:
+                groups.append(gs)
+    elif isinstance(raw_groups, str) and raw_groups.strip():
+        for g in re.split(r"[,;/|、]+", raw_groups):
+            gs = g.strip()
+            if gs and gs not in groups:
+                groups.append(gs)
+    single_grp = str(raw.get("group") or raw.get("owner") or raw.get("購買者") or raw.get("分組") or "").strip()
+    if single_grp and single_grp not in groups:
+        groups.insert(0, single_grp)
+    if not groups:
+        groups = ["自選股1"]
+    return WatchlistItem(code=code, name=name, market=market, en_keywords=en_kw, group=groups[0], groups=groups)
 
 
 def dedupe_watchlist(items: list[WatchlistItem]) -> list[WatchlistItem]:
-    seen: set[str] = set()
-    result: list[WatchlistItem] = []
+    by_code: dict[str, WatchlistItem] = {}
+    order: list[str] = []
     for item in items:
         key = item.code.upper()
-        if key in seen:
-            continue
-        seen.add(key)
-        result.append(item)
-    return result
+        item_groups = list(item.groups) if item.groups else [item.group or "自選股1"]
+        if item.group and item.group not in item_groups:
+            item_groups.insert(0, item.group)
+        if key not in by_code:
+            by_code[key] = item.model_copy(update={"group": item_groups[0], "groups": item_groups})
+            order.append(key)
+        else:
+            existing = by_code[key]
+            merged = list(existing.groups) if existing.groups else [existing.group or "自選股1"]
+            for g in item_groups:
+                if g and g not in merged:
+                    merged.append(g)
+            by_code[key] = existing.model_copy(update={"group": merged[0], "groups": merged})
+    return [by_code[k] for k in order]
 
 
 def export_watchlist_yaml(items: list[WatchlistItem]) -> str:
-    """產出乾淨可讀的 watchlist.yaml（即使環境未載入 PyYAML 也能確保格式一致）。"""
+    """產出乾淨可讀的 watchlist.yaml（支援同一檔股票跨多個自選股分組）。"""
     lines = ["watchlist:"]
     for it in dedupe_watchlist(items):
         lines.append(f'  - code: "{it.code}"')
@@ -60,18 +85,20 @@ def export_watchlist_yaml(items: list[WatchlistItem]) -> str:
         if it.en_keywords:
             safe_kw = it.en_keywords.replace('"', '\\"')
             lines.append(f'    en_keywords: "{safe_kw}"')
-        if it.group and it.group != "自選股1":
-            safe_grp = it.group.replace('"', '\\"')
-            lines.append(f'    group: "{safe_grp}"')
+        grps = list(it.groups) if it.groups else [it.group or "自選股1"]
+        if grps != ["自選股1"]:
+            grp_str = ", ".join('"' + g.replace('"', '\\"') + '"' for g in grps)
+            lines.append(f"    groups: [{grp_str}]")
     return "\n".join(lines) + "\n"
 
 
 def export_watchlist_csv(items: list[WatchlistItem]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
-    writer.writerow(["code", "name", "market", "en_keywords", "group"])
+    writer.writerow(["code", "name", "market", "en_keywords", "groups"])
     for it in dedupe_watchlist(items):
-        writer.writerow([it.code, it.name, it.market, it.en_keywords or "", it.group or "自選股1"])
+        grps = list(it.groups) if it.groups else [it.group or "自選股1"]
+        writer.writerow([it.code, it.name, it.market, it.en_keywords or "", "|".join(grps)])
     return buf.getvalue()
 
 

@@ -17,6 +17,17 @@ class WatchlistItem(BaseModel):
     market: MarketType = "TW"
     en_keywords: Optional[str] = None
     group: str = "自選股1"
+    groups: list[str] = Field(default_factory=lambda: ["自選股1"])
+
+
+class GlobalMarketQuote(BaseModel):
+    symbol: str
+    name: str
+    region: Literal["US", "IN"]
+    trade_date: str = ""
+    close: float
+    change: float = 0.0
+    pct_change: float = 0.0
 
 
 class SecurityInfo(BaseModel):
