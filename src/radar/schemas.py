@@ -8,7 +8,7 @@ ConfidenceType = Literal["高", "中", "低"]
 CredibilityType = Literal["官方", "已確認", "多方報導", "未證實"]
 RiskLevelType = Literal["low", "medium", "high"]
 SecurityCategoryType = Literal["stock", "etf", "bond_etf"]
-ScreenerActionType = Literal["建議加碼", "建議續抱"]
+ScreenerActionType = Literal["建議加碼", "建議續抱", "趨勢觀察"]
 
 
 class WatchlistItem(BaseModel):

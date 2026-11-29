@@ -1156,7 +1156,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
     <div class="scroll" style="max-height:280px;">
       <table>
-        <thead><tr><th class="l">代號</th><th class="l">名稱</th><th>市場</th><th class="l">國際新聞關鍵字</th><th>操作</th></tr></thead>
+        <thead><tr><th class="l">代號</th><th class="l">名稱</th><th>市場</th><th class="l">所屬分組</th><th>操作</th></tr></thead>
         <tbody id="wl-tbody"></tbody>
       </table>
     </div>
@@ -1357,7 +1357,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (!scrTbody) return;
     var list = (SCREENER_INDUSTRIES && SCREENER_INDUSTRIES[activeScrIndustry]) ? SCREENER_INDUSTRIES[activeScrIndustry] : [];
     var filtered = list.filter(function(p) {{
-      var cat = (p.recommendation === "建議加碼") ? "add" : "hold";
+      var cat = (p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch");
       return activeScrCat === "all" || cat === activeScrCat;
     }});
     if (!filtered.length) {{
@@ -1365,8 +1365,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       return;
     }}
     scrTbody.innerHTML = filtered.map(function(p) {{
-      var catKey = (p.recommendation === "建議加碼") ? "add" : "hold";
-      var actCls = (catKey === "add") ? "ok" : "accent";
+      var catKey = (p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch");
+      var actCls = (catKey === "add") ? "ok" : ((catKey === "hold") ? "accent" : "neutral");
       var peTxt = (p.pe_ratio !== null && p.pe_ratio !== undefined) ? Number(p.pe_ratio).toFixed(1) : "–";
       var pbTxt = (p.pb_ratio !== null && p.pb_ratio !== undefined) ? Number(p.pb_ratio).toFixed(2) : "–";
       var dyTxt = (p.dividend_yield_pct !== null && p.dividend_yield_pct !== undefined) ? (Number(p.dividend_yield_pct).toFixed(1) + "%") : "–";
@@ -1594,14 +1594,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       lines.push('    name: "' + String(it.name || "").replace(/"/g, '\\"') + '"');
       lines.push('    market: "' + String(it.market || "TW") + '"');
       if (it.en_keywords) lines.push('    en_keywords: "' + String(it.en_keywords).replace(/"/g, '\\"') + '"');
+      var grps = Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"];
+      if (grps.length > 1 || grps[0] !== "自選股1") {{
+        lines.push("    groups: [" + grps.map(function(g) {{ return '"' + String(g).replace(/"/g, '\\"') + '"'; }}).join(", ") + "]");
+      }}
     }});
     return lines.join("\\n") + "\\n";
   }}
 
   function wlToCsv(items) {{
-    var lines = ["code,name,market,en_keywords"];
+    var lines = ["code,name,market,en_keywords,groups"];
     items.forEach(function(it) {{
-      lines.push([it.code || "", it.name || "", it.market || "TW", it.en_keywords || ""].map(function(v) {{
+      var grps = Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"];
+      lines.push([it.code || "", it.name || "", it.market || "TW", it.en_keywords || "", grps.join("|")].map(function(v) {{
         var s = String(v);
         return s.indexOf(",") >= 0 ? '"' + s.replace(/"/g, '""') + '"' : s;
       }}).join(","));
@@ -1612,11 +1617,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   function renderWlTable() {{
     var tbody = document.getElementById("wl-tbody");
     tbody.innerHTML = watchlist.map(function(it, idx) {{
+      var grps = Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"];
+      var grpHtml = grps.map(function(g) {{ return '<span class="badge accent">' + escHtml(g) + '</span>'; }}).join(" ");
       return '<tr>' +
         '<td class="l mono"><b>' + esc(it.code) + '</b></td>' +
         '<td class="l">' + esc(it.name) + '</td>' +
         '<td><span class="badge">' + esc(it.market) + '</span></td>' +
-        '<td class="l dim small">' + esc(it.en_keywords || "–") + '</td>' +
+        '<td class="l">' + grpHtml + '</td>' +
         '<td><button type="button" class="btn danger" data-remove-idx="' + idx + '">移除</button></td>' +
         '</tr>';
     }}).join("");

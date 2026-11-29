@@ -238,6 +238,8 @@ def test_multi_group_dedupe_and_global_markets_panel() -> None:
     assert 'id="global-markets"' in html_gm
     assert "費城半導體" in html_gm
     assert "印度 Nifty 50" in html_gm
-    # SpaceX 防呆：確保前端 JS 函式 escHtml 已定義，杜絕 ReferenceError 導致標籤列空白或產業不連動
+    # SpaceX 防呆：確保前端 JS 函式 escHtml 已定義，且 wlToYaml / renderWlTable 皆支援 groups
     assert "function escHtml(" in html_gm
     assert html_gm.index("function escHtml(") < html_gm.index("escHtml(p.recommendation)")
+    assert 'lines.push("    groups: ["' in html_gm
+    assert "var grpHtml = grps.map(" in html_gm

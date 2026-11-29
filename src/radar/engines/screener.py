@@ -68,6 +68,13 @@ def screen_quality_trend_stocks(
 
     add_pool: list[ScreenerPick] = []
     hold_pool: list[ScreenerPick] = []
+    watch_pool: list[ScreenerPick] = []
+
+    def _norm_industry(raw_ind: str) -> str:
+        s = (raw_ind or "").strip()
+        if not s or s == "其他":
+            return "其他業"
+        return s
 
     for r in rows:
         if r.has_red_flag:
@@ -83,12 +90,16 @@ def screen_quality_trend_stocks(
         if r.pct_change >= 8.5 or r.pct_change <= -5.5:
             continue
 
+        norm_ind = _norm_industry(r.industry)
+        matched_add_or_hold = False
+
         # --- 軌道 A：趨勢加碼候選（績優營收成長 + 三大法人近 5 日買超 + 合理本益比）---
         rev_growth_ok = (r.rev_yoy_pct is not None and r.rev_yoy_pct >= 10.0) or (
             r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 10.0
         )
         chips_bull_ok = r.total_5d_lots > 0 and (r.foreign_5d_lots > 0 or r.trust_5d_lots > 0)
         if rev_growth_ok and chips_bull_ok and r.pe_ratio <= 28.0 and r.pct_change >= -2.5:
+            matched_add_or_hold = True
             score = 52.0
             reasons: list[str] = []
             if r.rev_yoy_pct is not None and r.rev_yoy_pct >= 25.0:
@@ -127,7 +138,7 @@ def screen_quality_trend_stocks(
                     code=r.code,
                     name=r.name,
                     market=r.market,
-                    industry=r.industry or "其他",
+                    industry=norm_ind,
                     recommendation="建議加碼",
                     score=round(min(score, 100.0), 1),
                     close=r.close,
@@ -141,7 +152,7 @@ def screen_quality_trend_stocks(
                     foreign_5d_lots=r.foreign_5d_lots,
                     trust_5d_lots=r.trust_5d_lots,
                     total_5d_lots=r.total_5d_lots,
-                    theme_tags=classify_screener_themes(r.code, r.name, r.industry),
+                    theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
                     reasons=reasons[:4],
                 )
             )
@@ -154,6 +165,7 @@ def screen_quality_trend_stocks(
         rev_not_bad = (r.rev_cum_yoy_pct is None) or (r.rev_cum_yoy_pct >= -5.0)
         chips_stable = r.total_5d_lots >= -500 and r.foreign_streak_days > -4
         if value_ok and rev_not_bad and chips_stable:
+            matched_add_or_hold = True
             score = 54.0
             reasons = []
             if r.dividend_yield_pct is not None and r.dividend_yield_pct >= 5.0:
@@ -186,7 +198,7 @@ def screen_quality_trend_stocks(
                     code=r.code,
                     name=r.name,
                     market=r.market,
-                    industry=r.industry or "其他",
+                    industry=norm_ind,
                     recommendation="建議續抱",
                     score=round(min(score, 100.0), 1),
                     close=r.close,
@@ -200,8 +212,50 @@ def screen_quality_trend_stocks(
                     foreign_5d_lots=r.foreign_5d_lots,
                     trust_5d_lots=r.trust_5d_lots,
                     total_5d_lots=r.total_5d_lots,
-                    theme_tags=classify_screener_themes(r.code, r.name, r.industry),
+                    theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
                     reasons=reasons[:4],
+                )
+            )
+
+        # --- 軌道 C：產業 Top 20 補齊候選（通過流動性＋排雷＋合理PE，供各官方產業展開完整 Top 20）---
+        if not matched_add_or_hold:
+            w_score = 45.0
+            w_reasons: list[str] = []
+            if r.rev_yoy_pct is not None and r.rev_yoy_pct > 0:
+                w_score += min(12.0, r.rev_yoy_pct * 0.4)
+                w_reasons.append(f"月營收YoY +{r.rev_yoy_pct:.1f}%")
+            if r.total_5d_lots > 0:
+                w_score += 8.0
+                w_reasons.append(f"法人5日淨買{r.total_5d_lots:+d}張")
+            if r.pe_ratio <= 18.0:
+                w_score += 7.0
+                w_reasons.append(f"PE {r.pe_ratio:.1f}")
+            if r.dividend_yield_pct is not None and r.dividend_yield_pct >= 3.0:
+                w_score += 5.0
+                w_reasons.append(f"殖利率 {r.dividend_yield_pct:.1f}%")
+            if not w_reasons:
+                w_reasons.append(f"通過流動性與排雷 (PE {r.pe_ratio:.1f})")
+            watch_pool.append(
+                ScreenerPick(
+                    code=r.code,
+                    name=r.name,
+                    market=r.market,
+                    industry=norm_ind,
+                    recommendation="趨勢觀察",
+                    score=round(min(w_score, 85.0), 1),
+                    close=r.close,
+                    pct_change=r.pct_change,
+                    turnover_m=r.turnover_m,
+                    pe_ratio=r.pe_ratio,
+                    pb_ratio=r.pb_ratio,
+                    dividend_yield_pct=r.dividend_yield_pct,
+                    rev_yoy_pct=r.rev_yoy_pct,
+                    rev_cum_yoy_pct=r.rev_cum_yoy_pct,
+                    foreign_5d_lots=r.foreign_5d_lots,
+                    trust_5d_lots=r.trust_5d_lots,
+                    total_5d_lots=r.total_5d_lots,
+                    theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
+                    reasons=w_reasons[:4],
                 )
             )
 
@@ -225,22 +279,35 @@ def screen_quality_trend_stocks(
     add_codes = {p.code for p in add_picks}
     hold_picks = _diversified_top(hold_pool, top_n_hold, exclude_codes=add_codes)
 
-    # 依台灣官方產業別各自保留 Top 20 績優推薦清單（供官方產業標籤列切換展開）
+    # 依台灣官方產業別各自保留 Top 20 績優推薦清單（建議加碼 -> 建議續抱 -> 趨勢觀察）
     by_industry: dict[str, dict[str, ScreenerPick]] = {}
-    for pick in sorted(add_pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
-        ind = pick.industry or "其他"
-        bucket = by_industry.setdefault(ind, {})
-        if pick.code not in bucket:
-            bucket[pick.code] = pick
-    for pick in sorted(hold_pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
-        ind = pick.industry or "其他"
-        bucket = by_industry.setdefault(ind, {})
-        if pick.code not in bucket:
-            bucket[pick.code] = pick
+    for pool in (add_pool, hold_pool, watch_pool):
+        for pick in sorted(pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
+            ind = _norm_industry(pick.industry)
+            bucket = by_industry.setdefault(ind, {})
+            if pick.code not in bucket:
+                bucket[pick.code] = pick
+
+    _PRIORITY_INDUSTRIES = [
+        "半導體業", "金融保險業", "電腦及週邊設備業", "電子零組件業",
+        "光電業", "通信網路業", "航運業", "其他電子業", "電機機械", "生技醫療業",
+    ]
+    _REC_RANK = {"建議加碼": 0, "建議續抱": 1, "趨勢觀察": 2}
+
+    def _ind_sort_key(kv: tuple[str, dict[str, ScreenerPick]]) -> tuple[int, int, str]:
+        name, cmap = kv
+        if name == "其他業":
+            return (2, -len(cmap), name)
+        if name in _PRIORITY_INDUSTRIES:
+            return (0, _PRIORITY_INDUSTRIES.index(name), name)
+        return (1, -len(cmap), name)
 
     industry_top_picks: dict[str, list[ScreenerPick]] = {}
-    for ind, code_map in sorted(by_industry.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        ranked = sorted(code_map.values(), key=lambda p: (-p.score, -p.total_5d_lots, p.code))[:20]
+    for ind, code_map in sorted(by_industry.items(), key=_ind_sort_key):
+        ranked = sorted(
+            code_map.values(),
+            key=lambda p: (_REC_RANK.get(p.recommendation, 9), -p.score, -p.total_5d_lots, p.code),
+        )[:20]
         if ranked:
             industry_top_picks[ind] = ranked
 
