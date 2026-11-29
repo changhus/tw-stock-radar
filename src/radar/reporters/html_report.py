@@ -707,8 +707,8 @@ def render_html_report(
         overview_rows.append(
             f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
             f'<td class="tf-rank"><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
-            f'<td class="l"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>'
-            f'<div class="wl-row-grp-wrap" style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;">{grp_badges}</div></td>'
+            f'<td class="l col-target"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>'
+            f'<div class="wl-row-grp-wrap" style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">{grp_badges}</div></td>'
             f'<td class="mono">{r.tech.close:.2f}</td>'
             f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
             f'<td class="kline-cell" data-code="{_esc(r.item.code)}">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
@@ -716,9 +716,9 @@ def render_html_report(
             f'<td class="mono tf-score"><b>{r.risk.adjusted_score:.1f}</b></td>'
             f'<td class="mono tf-bias">{bias_html}</td>'
             f'<td class="mono dim">{pe_txt}</td>'
-            f'<td class="mono tf-chips">{f5_html} / {t5_html}{ch_note}</td>'
+            f'<td class="mono tf-chips col-chips">{f5_html} / {t5_html}{ch_note}</td>'
             f'<td class="mono dim tf-ov">{ov_txt}</td>'
-            f'<td class="tf-act">{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</td>'
+            f'<td class="tf-act col-act">{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</td>'
             f'<td class="mono tf-rr">{rr_txt}</td>'
             f'</tr>'
         )
@@ -987,6 +987,10 @@ table {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-n
 th, td {{ padding: 10px 10px; text-align: right; border-bottom: 1px solid var(--border); font-size: 16px; white-space: nowrap; }}
 th {{ color: var(--muted); font-size: 15px; background: var(--sub); }}
 th.l, td.l {{ text-align: left; white-space: normal; }}
+#overview table th {{ white-space: nowrap; }}
+#overview table th.col-target, #overview table td.col-target {{ min-width: 220px; width: 220px; white-space: nowrap; }}
+#overview table th.col-chips, #overview table td.col-chips {{ min-width: 190px; }}
+#overview table th.col-act, #overview table td.col-act {{ min-width: 165px; }}
 .rank-num {{ display: inline-flex; justify-content: center; align-items: center; min-width: 24px; height: 24px; border-radius: 5px; font-family: var(--font-mono); font-size: 15px; background: var(--chip); color: var(--muted); }}
 .rank-num.top {{ background: var(--accent-soft); color: var(--accent-hi); font-weight: 700; }}
 .kline {{ width: 112px; height: 32px; display: inline-block; vertical-align: middle; }}
@@ -1097,14 +1101,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <button type="button" class="btn" data-tf-key="3m" data-tf-bars="63">3個月</button>
       <button type="button" class="btn" data-tf-key="6m" data-tf-bars="126">半年</button>
       <button type="button" class="btn" data-tf-key="1y" data-tf-bars="250">1年</button>
+      <button type="button" class="btn" id="tf-sort-toggle-btn" title="預設鎖定標的順序不跳動；開啟後會依所選週期綜合分重排">📌 鎖定順序</button>
     </div>
     <div class="scroll">
       <table>
         <thead>
           <tr>
-            <th>#</th><th class="l">標的 / 所屬標籤</th><th>現價/收盤</th><th id="th-pct-lbl">1個月漲跌</th>
+            <th>#</th><th class="l col-target">標的 / 所屬標籤</th><th>現價/收盤</th><th id="th-pct-lbl">1個月漲跌</th>
             <th id="th-kline-lbl">1個月K線</th><th id="th-macd-lbl">1個月MACD</th>
-            <th>綜合分</th><th id="th-bias-lbl">1個月乖離</th><th>PE</th><th id="th-chips-lbl">1個月外資/投信(張)</th><th id="th-ov-lbl">上方套牢</th><th>最終建議與風險</th><th>風報比</th>
+            <th>綜合分</th><th id="th-bias-lbl">1個月乖離</th><th>PE</th><th id="th-chips-lbl" class="col-chips">1個月外資/投信(張)</th><th id="th-ov-lbl">上方套牢</th><th class="col-act">最終建議與風險</th><th>風報比</th>
           </tr>
         </thead>
         <tbody id="overview-tbody">{"".join(overview_rows)}</tbody>
@@ -2681,8 +2686,17 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return '<svg class="kline" viewBox="0 0 ' + w + ' ' + h + '" aria-label="Mini MACD">' + shapes.join("") + '</svg>';
   }}
 
-  // === 11 週期全表同步連動（1日/2日/3日/5日/2週/3週/1個月/2個月/3個月/半年/1年）===
+  // === 11 週期全表同步連動（預設鎖定標的順序不跳動，欄位固定寬度不晃動）===
   var masterTfEl = document.getElementById("master-tf-tabs");
+  var tfAutoSort = false;
+  var tfSortBtn = document.getElementById("tf-sort-toggle-btn");
+  var tbodyInit = document.getElementById("overview-tbody");
+  if (tbodyInit) {{
+    Array.prototype.slice.call(tbodyInit.querySelectorAll("tr[data-wl-code]")).forEach(function(tr, idx) {{
+      tr.setAttribute("data-orig-idx", String(idx));
+    }});
+  }}
+
   function badgeHtmlJs(action) {{
     var map = {{ "分批低接": "ok", "建議加碼": "ok", "續抱": "accent", "觀望": "neutral", "減碼": "warn", "避開": "bad" }};
     return '<span class="badge ' + (map[action] || "neutral") + '">' + escHtml(action) + '</span>';
@@ -2693,6 +2707,36 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return '<span class="badge ' + pair[1] + '">' + escHtml(pair[0]) + '</span>';
   }}
 
+  function applyOverviewRowOrder() {{
+    var tbody = document.getElementById("overview-tbody");
+    if (!tbody) return;
+    var rows = Array.prototype.slice.call(tbody.querySelectorAll("tr[data-wl-code]"));
+    if (tfAutoSort) {{
+      rows.sort(function(a, b) {{
+        return (Number(b.getAttribute("data-sort-score")) || 0) - (Number(a.getAttribute("data-sort-score")) || 0);
+      }});
+    }} else {{
+      rows.sort(function(a, b) {{
+        return (Number(a.getAttribute("data-orig-idx")) || 0) - (Number(b.getAttribute("data-orig-idx")) || 0);
+      }});
+    }}
+    rows.forEach(function(tr, idx) {{
+      var rTd = tr.querySelector("td.tf-rank");
+      if (rTd) rTd.innerHTML = '<span class="rank-num ' + (idx < 2 ? "top" : "") + '">' + (idx + 1) + '</span>';
+      tbody.appendChild(tr);
+    }});
+    applyWatchlistGroupOverrides();
+  }}
+
+  if (tfSortBtn) {{
+    tfSortBtn.addEventListener("click", function() {{
+      tfAutoSort = !tfAutoSort;
+      tfSortBtn.classList.toggle("primary", tfAutoSort);
+      tfSortBtn.textContent = tfAutoSort ? "⇅ 依週期綜合分重排中" : "📌 鎖定順序";
+      applyOverviewRowOrder();
+    }});
+  }}
+
   if (masterTfEl) {{
     masterTfEl.addEventListener("click", function(e) {{
       var b = e.target.closest("button[data-tf-key]");
@@ -2700,7 +2744,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var tfKey = b.getAttribute("data-tf-key");
       var nBars = parseInt(b.getAttribute("data-tf-bars"), 10) || 22;
       var lbl = b.textContent.trim();
-      masterTfEl.querySelectorAll("button").forEach(function(btn) {{ btn.classList.toggle("primary", btn === b); }});
+      masterTfEl.querySelectorAll("button[data-tf-key]").forEach(function(btn) {{ btn.classList.toggle("primary", btn === b); }});
 
       var elPct = document.getElementById("th-pct-lbl");
       var elKl = document.getElementById("th-kline-lbl");
@@ -2720,8 +2764,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         var code = tr.getAttribute("data-wl-code");
         var pack = (STOCK_SERIES && STOCK_SERIES[code]) ? STOCK_SERIES[code] : null;
         if (!pack) return;
-        var ohlc = Array.isArray(pack.ohlc) ? pack.ohlc.slice(-Math.max(nBars, 2)) : [];
-        var macd = Array.isArray(pack.macd) ? pack.macd.slice(-Math.max(nBars, 2)) : [];
+        var ohlc = Array.isArray(pack.ohlc) ? pack.ohlc.slice(-Math.max(nBars, 1)) : [];
+        var macd = Array.isArray(pack.macd) ? pack.macd.slice(-Math.max(nBars, 1)) : [];
         var klTd = tr.querySelector("td.kline-cell");
         var mcTd = tr.querySelector("td.macd-cell");
         if (klTd) klTd.innerHTML = buildMiniKlineSvgJs(ohlc);
@@ -2753,15 +2797,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (rrTd) rrTd.textContent = (m.rr !== null && m.rr !== undefined) ? (Number(m.rr).toFixed(2) + "x") : "–";
       }});
 
-      rows.sort(function(a, b) {{
-        return (Number(b.getAttribute("data-sort-score")) || 0) - (Number(a.getAttribute("data-sort-score")) || 0);
-      }});
-      rows.forEach(function(tr, idx) {{
-        var rTd = tr.querySelector("td.tf-rank");
-        if (rTd) rTd.innerHTML = '<span class="rank-num ' + (idx < 2 ? "top" : "") + '">' + (idx + 1) + '</span>';
-        tbody.appendChild(tr);
-      }});
-      applyWatchlistGroupOverrides();
+      applyOverviewRowOrder();
     }});
   }}
 
