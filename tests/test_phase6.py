@@ -242,3 +242,68 @@ def test_multi_group_dedupe_and_global_markets_panel() -> None:
     assert html_gm.index("function escHtml(") < html_gm.index("escHtml(p.recommendation)")
     assert 'lines.push("    groups: ["' in html_gm
     assert "var grpHtml = grps.map(" in html_gm
+
+
+def test_timeframe_chips_strict_date_alignment_and_no_5d_fake() -> None:
+    from radar.engines.scoring import assess_deterministic_risk, compute_factor_scores, compute_timeframe_metrics
+    from radar.fetchers.chips import build_chips_snapshot, merge_chips_records, parse_finmind_insti_payload
+    from radar.schemas import DailyChipsRecord
+
+    dates = pd.bdate_range("2025-11-01", periods=255)
+    closes = [100.0 + i * 0.2 for i in range(255)]
+    df = pd.DataFrame(
+        {
+            "Open": [c - 0.3 for c in closes],
+            "High": [c + 0.8 for c in closes],
+            "Low": [c - 0.8 for c in closes],
+            "Close": closes,
+            "Volume": [5_000_000.0] * 255,
+        },
+        index=dates,
+    )
+    tech = compute_technicals(df)
+    # 情況 A：僅有 5 日籌碼時，超過 5 日之週期（2w / 1m / 1y）嚴禁偽裝成 5 日籌碼
+    recs_5d = [
+        DailyChipsRecord(date=d.date().isoformat(), foreign_lots=-100, trust_lots=50, dealer_lots=0, total_lots=-50)
+        for d in dates[-5:]
+    ]
+    snap_5d = build_chips_snapshot("2412", "TW", recs_5d)
+    factors = compute_factor_scores(df, tech, None, None, snap_5d)
+    risk = assess_deterministic_risk(tech, factors, [], None, snap_5d)
+    tf_5d = compute_timeframe_metrics(df, tech, factors, risk, snap_5d)
+    assert tf_5d["5d"]["foreign_lots"] == -500
+    assert tf_5d["3d"]["foreign_lots"] == -300
+    assert tf_5d["2w"]["foreign_lots"] is None  # 嚴禁拿 5 日假冒 2 週
+    assert tf_5d["1y"]["foreign_lots"] is None  # 嚴禁拿 5 日假冒 1 年
+    assert tf_5d["1d"]["bias_pct"] is None      # 1 日無均線乖離
+
+    # 情況 B：完整 255 日籌碼時，各週期精準對齊加總，且官方資料優先覆蓋同日期
+    recs_full = [
+        DailyChipsRecord(date=d.date().isoformat(), foreign_lots=10, trust_lots=5, dealer_lots=0, total_lots=15)
+        for d in dates
+    ]
+    official_override = [
+        DailyChipsRecord(date=dates[-1].date().isoformat(), foreign_lots=-999, trust_lots=888, dealer_lots=0, total_lots=-111)
+    ]
+    merged = merge_chips_records(recs_full, official_override)
+    assert merged[-1].foreign_lots == -999
+    snap_full = build_chips_snapshot("2412", "TW", merged)
+    tf_full = compute_timeframe_metrics(df, tech, factors, risk, snap_full)
+    assert tf_full["1d"]["foreign_lots"] == -999
+    assert tf_full["1d"]["trust_lots"] == 888
+    assert tf_full["5d"]["foreign_lots"] == 4 * 10 - 999
+    assert tf_full["1m"]["foreign_lots"] == 21 * 10 - 999
+    assert tf_full["1y"]["foreign_lots"] == 249 * 10 - 999
+    assert tf_full["1y"]["chips_exact"] is True
+
+    # FinMind 解析器驗證（外資含外資自營商，單位換算為張）
+    fm_recs = parse_finmind_insti_payload({
+        "data": [
+            {"date": "2026-11-27", "name": "Foreign_Investor", "buy": 2000000, "sell": 500000},
+            {"date": "2026-11-27", "name": "Foreign_Dealer_Self", "buy": 100000, "sell": 0},
+            {"date": "2026-11-27", "name": "Investment_Trust", "buy": 0, "sell": 400000},
+        ]
+    })
+    assert len(fm_recs) == 1
+    assert fm_recs[0].foreign_lots == 1600
+    assert fm_recs[0].trust_lots == -400

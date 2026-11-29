@@ -425,9 +425,12 @@ def compute_timeframe_metrics(
         c_ref = float(closes.iloc[ref_idx])
         pct_chg = round(((c_now - c_ref) / c_ref * 100.0), 2) if c_ref > 0 else 0.0
 
-        # 2. 週期均價乖離率 %
-        ma_n = float(sub_c.mean())
-        bias_pct = round(((c_now - ma_n) / ma_n * 100.0), 1) if ma_n > 0 else 0.0
+        # 2. 週期均價乖離率 %（1日無均線乖離，誠實標示為 None）
+        if win_n == 1:
+            bias_pct: Optional[float] = None
+        else:
+            ma_n = float(sub_c.mean())
+            bias_pct = round(((c_now - ma_n) / ma_n * 100.0), 1) if ma_n > 0 else 0.0
 
         # 3. 週期上方套牢比例 %
         above_cnt = int((sub_c > c_now).sum())
@@ -442,15 +445,31 @@ def compute_timeframe_metrics(
         rew_d = max(tp - c_now, 0.0)
         rr = round(rew_d / risk_d, 2)
 
-        # 5. 週期籌碼（若日籌碼足夠則加總對應天數，否則沿用 5 日籌碼）
-        f_lots = chips.foreign_5d_lots if chips else None
-        t_lots = chips.trust_5d_lots if chips else None
-        if chips and chips.daily_records and n_bars <= len(chips.daily_records):
-            sub_ch = chips.daily_records[-n_bars:]
-            f_lots = sum(d.foreign_lots for d in sub_ch)
-            t_lots = sum(d.trust_lots for d in sub_ch)
+        # 5. 週期三大法人籌碼（嚴格對齊真實交易日期區間；絕不把 5 日籌碼偽裝成長週期！）
+        f_lots: Optional[int] = None
+        t_lots: Optional[int] = None
+        chips_days = 0
+        chips_exact = False
+        if chips and chips.daily_records:
+            ordered_ch = sorted(chips.daily_records, key=lambda d: d.date)
+            # 若僅抓到 5 日以下官方資料而查詢超過 5 日，嚴禁拿 5 日假冒長週期
+            if n_bars > 5 and len(ordered_ch) <= 5:
+                f_lots, t_lots, chips_days, chips_exact = None, None, 0, False
+            else:
+                has_dt_idx = hasattr(sub_c.index[0], "date") and hasattr(sub_c.index[-1], "date")
+                if has_dt_idx:
+                    start_iso = sub_c.index[0].date().isoformat()
+                    end_iso = sub_c.index[-1].date().isoformat()
+                    matched = [d for d in ordered_ch if start_iso <= d.date <= end_iso]
+                else:
+                    matched = ordered_ch[-win_n:]
+                if matched:
+                    f_lots = sum(d.foreign_lots for d in matched)
+                    t_lots = sum(d.trust_lots for d in matched)
+                    chips_days = len(matched)
+                    chips_exact = chips_days >= max(1, win_n - 2)
 
-        # 6. 週期綜合分與建議（1個月/20日預設基準與原模型一致，其餘週期依該週期動能/乖離/套牢確定性微調）
+        # 6. 週期綜合分與建議（1個月預設與主模型基準一致，其餘週期依真實週期動能/乖離/套牢/真實籌碼確定性計算）
         if key == "1m":
             adj_score = risk.adjusted_score
             act = base_action
@@ -458,15 +477,27 @@ def compute_timeframe_metrics(
             risk_lvl = risk.risk_level
         else:
             mom_delta = max(-12.0, min(12.0, pct_chg * 0.6))
-            bias_pen = -6.0 if bias_pct > 5.0 else (2.0 if -3.0 <= bias_pct <= 3.0 else 0.0)
+            bias_val = bias_pct if bias_pct is not None else 0.0
+            bias_pen = -6.0 if bias_val > 5.0 else (2.0 if -3.0 <= bias_val <= 3.0 else 0.0)
             ov_delta = (50.0 - overhead_pct) * 0.12
-            raw_s = risk.adjusted_score + mom_delta + bias_pen + ov_delta
+            chips_delta = 0.0
+            if f_lots is not None and t_lots is not None:
+                net_inst = f_lots + t_lots
+                if f_lots > 0 and t_lots > 0:
+                    chips_delta = 4.0
+                elif net_inst > 0:
+                    chips_delta = 2.0
+                elif f_lots < 0 and t_lots < 0:
+                    chips_delta = -4.0
+                elif net_inst < 0:
+                    chips_delta = -2.0
+            raw_s = risk.adjusted_score + mom_delta + bias_pen + ov_delta + chips_delta
             adj_score = round(max(5.0, min(98.0, raw_s)), 1)
             if risk.red_flag_capped:
                 adj_score = min(adj_score, RED_FLAG_SCORE_CAP)
                 act = "避開"
                 risk_lvl = "high"
-            elif adj_score >= 68.0 and rr >= 1.5 and bias_pct <= 5.0:
+            elif adj_score >= 68.0 and rr >= 1.5 and bias_val <= 5.0:
                 act = "分批低接"
                 risk_lvl = "low"
             elif adj_score >= 55.0:
@@ -475,7 +506,7 @@ def compute_timeframe_metrics(
             elif adj_score <= 35.0:
                 act = "避開"
                 risk_lvl = "high"
-            elif adj_score <= 42.0 or bias_pct > 8.0:
+            elif adj_score <= 42.0 or bias_val > 8.0:
                 act = "減碼"
                 risk_lvl = "medium"
             else:
@@ -485,7 +516,7 @@ def compute_timeframe_metrics(
 
         out[key] = {
             "label": label,
-            "bars": n_bars,
+            "bars": win_n,
             "pct_change": pct_chg,
             "bias_pct": bias_pct,
             "overhead_pct": overhead_pct,
@@ -495,5 +526,7 @@ def compute_timeframe_metrics(
             "rr": rr_use,
             "foreign_lots": f_lots,
             "trust_lots": t_lots,
+            "chips_days": chips_days,
+            "chips_exact": chips_exact,
         }
     return out

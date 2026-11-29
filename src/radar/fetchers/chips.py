@@ -9,6 +9,7 @@ from radar.schemas import ChipsSnapshot, DailyChipsRecord, MarketType, SourceHea
 TWSE_T86_URL = "https://www.twse.com.tw/rwd/zh/fund/T86"
 TPEX_OPENAPI_CHIPS_URL = "https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading"
 TPEX_RWD_CHIPS_URL = "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade"
+FINMIND_DATA_URL = "https://api.finmindtrade.com/api/v4/data"
 
 
 def _parse_int_shares(val: Any) -> int:
@@ -281,6 +282,58 @@ def _calc_streak(values: list[int]) -> int:
     return streak * sign
 
 
+def parse_finmind_insti_payload(payload: dict[str, Any]) -> list[DailyChipsRecord]:
+    """純函式解析 FinMind TaiwanStockInstitutionalInvestorsBuySell，換算為張並與官方口徑一致。"""
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        return []
+    by_date: dict[str, dict[str, int]] = {}
+    for row in payload["data"]:
+        if not isinstance(row, dict):
+            continue
+        d = str(row.get("date") or "").strip()[:10]
+        if not d:
+            continue
+        name = str(row.get("name") or "").strip()
+        net_shares = _parse_int_shares(row.get("buy")) - _parse_int_shares(row.get("sell"))
+        acc = by_date.setdefault(d, {"f": 0, "t": 0, "d": 0})
+        if name in ("Foreign_Investor", "Foreign_Dealer_Self"):
+            acc["f"] += net_shares
+        elif name == "Investment_Trust":
+            acc["t"] += net_shares
+        elif name in ("Dealer_self", "Dealer_Hedging", "Dealer"):
+            acc["d"] += net_shares
+
+    records: list[DailyChipsRecord] = []
+    for d in sorted(by_date.keys()):
+        acc = by_date[d]
+        f_l = _shares_to_lots(acc["f"])
+        t_l = _shares_to_lots(acc["t"])
+        d_l = _shares_to_lots(acc["d"])
+        records.append(
+            DailyChipsRecord(
+                date=d,
+                foreign_lots=f_l,
+                trust_lots=t_l,
+                dealer_lots=d_l,
+                total_lots=f_l + t_l + d_l,
+            )
+        )
+    return records
+
+
+def merge_chips_records(
+    history_records: list[DailyChipsRecord],
+    official_records: list[DailyChipsRecord],
+) -> list[DailyChipsRecord]:
+    """合併 1 年歷史籌碼與官方證交所/櫃買近 5 日籌碼：同日期一律以官方 TWSE/TPEx 數據覆蓋為準。"""
+    by_date: dict[str, DailyChipsRecord] = {}
+    for rec in history_records:
+        by_date[rec.date] = rec
+    for rec in official_records:
+        by_date[rec.date] = rec
+    return [by_date[d] for d in sorted(by_date.keys())]
+
+
 def build_chips_snapshot(
     code: str,
     market: MarketType,
@@ -290,24 +343,25 @@ def build_chips_snapshot(
         return None
     ordered = sorted(daily_records, key=lambda r: r.date)
     latest = ordered[-1]
-    window = ordered[-5:]
+    window_5d = ordered[-5:]
+    full_hist = ordered[-260:]
 
     return ChipsSnapshot(
         code=code,
         market=market,
         latest_date=latest.date,
-        days_collected=len(window),
+        days_collected=len(full_hist),
         foreign_1d_lots=latest.foreign_lots,
         trust_1d_lots=latest.trust_lots,
         dealer_1d_lots=latest.dealer_lots,
         total_1d_lots=latest.total_lots,
-        foreign_5d_lots=sum(r.foreign_lots for r in window),
-        trust_5d_lots=sum(r.trust_lots for r in window),
-        dealer_5d_lots=sum(r.dealer_lots for r in window),
-        total_5d_lots=sum(r.total_lots for r in window),
-        foreign_streak_days=_calc_streak([r.foreign_lots for r in window]),
-        trust_streak_days=_calc_streak([r.trust_lots for r in window]),
-        daily_records=window,
+        foreign_5d_lots=sum(r.foreign_lots for r in window_5d),
+        trust_5d_lots=sum(r.trust_lots for r in window_5d),
+        dealer_5d_lots=sum(r.dealer_lots for r in window_5d),
+        total_5d_lots=sum(r.total_lots for r in window_5d),
+        foreign_streak_days=_calc_streak([r.foreign_lots for r in full_hist]),
+        trust_streak_days=_calc_streak([r.trust_lots for r in full_hist]),
+        daily_records=full_hist,
     )
 
 
@@ -455,15 +509,47 @@ class ChipsFetcher:
                 error="; ".join(errors[:3]) or "查無近期三大法人資料",
             )
 
+    def _fetch_finmind_1y(self, code: str) -> list[DailyChipsRecord]:
+        today = datetime.date.today()
+        start = (today - datetime.timedelta(days=385)).isoformat()
+        cache_key = f"chips_finmind_1y_{code}_{today.isoformat()}"
+        if self.cache is not None:
+            cached = self.cache.get(cache_key, ttl_minutes=360)
+            if isinstance(cached, dict):
+                return parse_finmind_insti_payload(cached)
+        try:
+            resp = requests.get(
+                FINMIND_DATA_URL,
+                params={
+                    "dataset": "TaiwanStockInstitutionalInvestorsBuySell",
+                    "data_id": code,
+                    "start_date": start,
+                },
+                timeout=self.timeout_sec,
+                headers={"User-Agent": "Mozilla/5.0 TWStockRadar/3.0"},
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            parsed = parse_finmind_insti_payload(payload)
+            if parsed and self.cache is not None:
+                self.cache.set(cache_key, payload)
+            return parsed
+        except Exception:
+            return []
+
     def get_for_stock(
         self,
         code: str,
         market: MarketType,
+        include_1y_history: bool = False,
     ) -> tuple[Optional[ChipsSnapshot], SourceHealth]:
         self._load_market(market)
-        records: list[DailyChipsRecord] = []
+        official_records: list[DailyChipsRecord] = []
         for day_map in self._market_days.get(market, []):
             rec = day_map.get(code)
             if rec is not None:
-                records.append(rec)
-        return build_chips_snapshot(code, market, records), self._market_health[market]
+                official_records.append(rec)
+
+        history_records = self._fetch_finmind_1y(code) if include_1y_history else []
+        merged = merge_chips_records(history_records, official_records) if history_records else official_records
+        return build_chips_snapshot(code, market, merged), self._market_health[market]

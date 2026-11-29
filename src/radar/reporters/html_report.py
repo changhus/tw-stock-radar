@@ -690,25 +690,33 @@ def render_html_report(
             continue
         act = r.signal_gate.final_action if r.signal_gate else "觀望"
         rr_txt = f'{r.signal_gate.computed_rr:.2f}x' if (r.signal_gate and r.signal_gate.computed_rr is not None) else "–"
-        f5_html = _fmt_lots(r.chips.foreign_5d_lots) if r.chips else '<span class="dim">–</span>'
-        t5_html = _fmt_lots(r.chips.trust_5d_lots) if r.chips else '<span class="dim">–</span>'
+        m1 = r.tf_metrics.get("1m") if r.tf_metrics else None
+        pct_init = float(m1["pct_change"]) if (m1 and m1.get("pct_change") is not None) else r.tech.pct_change
+        bias_init = float(m1["bias_pct"]) if (m1 and m1.get("bias_pct") is not None) else r.tech.bias_ma5_pct
+        f_init = int(m1["foreign_lots"]) if (m1 and m1.get("foreign_lots") is not None) else (r.chips.foreign_5d_lots if r.chips else None)
+        t_init = int(m1["trust_lots"]) if (m1 and m1.get("trust_lots") is not None) else (r.chips.trust_5d_lots if r.chips else None)
+        ch_days_init = int(m1["chips_days"]) if (m1 and m1.get("chips_days") is not None) else (5 if r.chips else 0)
+        ch_exact_init = bool(m1.get("chips_exact", True)) if m1 else False
+        f5_html = _fmt_lots(f_init)
+        t5_html = _fmt_lots(t_init)
+        ch_note = "" if (ch_exact_init or ch_days_init == 0) else f'<div class="small dim">(實計{ch_days_init}日)</div>'
         ov_txt = f"{r.factors.overhead_supply_pct:.0f}%" if r.factors.overhead_supply_pct is not None else "–"
         pe_txt = f"{r.valuation.pe_ratio:.1f}" if (r.valuation and r.valuation.pe_ratio is not None) else "–"
-        macd_20 = r.macd_1y[-20:] if r.macd_1y else []
-        bias_html = _fmt_pct(r.tech.bias_ma5_pct, 1)
+        macd_20 = r.macd_1y[-22:] if r.macd_1y else []
+        bias_html = _fmt_pct(bias_init, 1)
         overview_rows.append(
             f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
             f'<td class="tf-rank"><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
             f'<td class="l"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>'
             f'<div class="wl-row-grp-wrap" style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;">{grp_badges}</div></td>'
             f'<td class="mono">{r.tech.close:.2f}</td>'
-            f'<td class="mono tf-pct">{_fmt_pct(r.tech.pct_change)}</td>'
-            f'<td class="kline-cell" data-code="{_esc(r.item.code)}">{_render_mini_kline_svg(r.kline_20d)}</td>'
+            f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
+            f'<td class="kline-cell" data-code="{_esc(r.item.code)}">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
             f'<td class="macd-cell" data-code="{_esc(r.item.code)}">{_render_mini_macd_svg(macd_20)}</td>'
             f'<td class="mono tf-score"><b>{r.risk.adjusted_score:.1f}</b></td>'
             f'<td class="mono tf-bias">{bias_html}</td>'
             f'<td class="mono dim">{pe_txt}</td>'
-            f'<td class="mono tf-chips">{f5_html} / {t5_html}</td>'
+            f'<td class="mono tf-chips">{f5_html} / {t5_html}{ch_note}</td>'
             f'<td class="mono dim tf-ov">{ov_txt}</td>'
             f'<td class="tf-act">{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</td>'
             f'<td class="mono tf-rr">{rr_txt}</td>'
@@ -1096,7 +1104,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           <tr>
             <th>#</th><th class="l">標的 / 所屬標籤</th><th>現價/收盤</th><th id="th-pct-lbl">1個月漲跌</th>
             <th id="th-kline-lbl">1個月K線</th><th id="th-macd-lbl">1個月MACD</th>
-            <th>綜合分</th><th id="th-bias-lbl">1個月乖離</th><th>PE</th><th id="th-chips-lbl">外資/投信(張)</th><th id="th-ov-lbl">上方套牢</th><th>最終建議與風險</th><th>風報比</th>
+            <th>綜合分</th><th id="th-bias-lbl">1個月乖離</th><th>PE</th><th id="th-chips-lbl">1個月外資/投信(張)</th><th id="th-ov-lbl">上方套牢</th><th>最終建議與風險</th><th>風報比</th>
           </tr>
         </thead>
         <tbody id="overview-tbody">{"".join(overview_rows)}</tbody>
@@ -2698,10 +2706,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var elKl = document.getElementById("th-kline-lbl");
       var elMc = document.getElementById("th-macd-lbl");
       var elBs = document.getElementById("th-bias-lbl");
+      var elCh = document.getElementById("th-chips-lbl");
       if (elPct) elPct.textContent = lbl + "漲跌";
       if (elKl) elKl.textContent = lbl + "K線";
       if (elMc) elMc.textContent = lbl + "MACD";
       if (elBs) elBs.textContent = lbl + "乖離";
+      if (elCh) elCh.textContent = lbl + "外資/投信(張)";
 
       var tbody = document.getElementById("overview-tbody");
       if (!tbody) return;
@@ -2730,7 +2740,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (pctTd) pctTd.innerHTML = fmtSignedHtml(m.pct_change, true);
         if (scTd) scTd.innerHTML = "<b>" + Number(m.score).toFixed(1) + "</b>";
         if (bsTd) bsTd.innerHTML = fmtSignedHtml(m.bias_pct, true);
-        if (chTd) chTd.innerHTML = fmtSignedHtml(m.foreign_lots, false) + " / " + fmtSignedHtml(m.trust_lots, false);
+        if (chTd) {{
+          if (m.foreign_lots === null || m.foreign_lots === undefined) {{
+            chTd.innerHTML = '<span class="dim">無' + escHtml(lbl) + '歷史籌碼</span>';
+          }} else {{
+            var note = (!m.chips_exact && m.chips_days) ? '<div class="small dim">(實計' + m.chips_days + '日)</div>' : '';
+            chTd.innerHTML = fmtSignedHtml(m.foreign_lots, false) + " / " + fmtSignedHtml(m.trust_lots, false) + note;
+          }}
+        }}
         if (ovTd) ovTd.textContent = Math.round(Number(m.overhead_pct || 0)) + "%";
         if (actTd) actTd.innerHTML = badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level);
         if (rrTd) rrTd.textContent = (m.rr !== null && m.rr !== undefined) ? (Number(m.rr).toFixed(2) + "x") : "–";

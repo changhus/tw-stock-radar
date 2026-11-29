@@ -256,7 +256,7 @@ def run_daily_radar(
             tm = time.time()
             mops_list, h_mops = mops_fetcher.get_for_stock(item.code, item.market)
             rev_snap, h_rev = rev_fetcher.get_for_stock(item.code, item.market)
-            chips_snap, h_chips = chips_fetcher.get_for_stock(item.code, item.market)
+            chips_snap, h_chips = chips_fetcher.get_for_stock(item.code, item.market, include_1y_history=True)
             dt_official = time.time() - tm
 
             tv = time.time()
