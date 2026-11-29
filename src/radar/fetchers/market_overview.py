@@ -1,0 +1,340 @@
+from __future__ import annotations
+import datetime
+import re
+from typing import Any, Optional
+import pandas as pd
+import yfinance as yf
+from radar.fetchers.cache import LocalDiskCache
+from radar.fetchers.http_client import create_tw_session
+from radar.schemas import FuturesChipsSummary, MarketIndexQuote
+
+TWSE_MI_INDEX_URL = "https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX"
+TWSE_FMTQIK_URL = "https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK"
+TPEX_INDEX_URL = "https://www.tpex.org.tw/openapi/v1/tpex_index"
+FINMIND_URL = "https://api.finmindtrade.com/api/v4/data"
+
+TWSE_SECTOR_INDEX_NAMES: list[tuple[str, str]] = [
+    ("電子工業類指數", "電子類"),
+    ("半導體類指數", "半導體類"),
+    ("金融保險類指數", "金融保險類"),
+    ("電腦及週邊設備類指數", "電腦週邊類"),
+    ("光電類指數", "光電類"),
+    ("通信網路類指數", "通信網路類"),
+    ("航運類指數", "航運類"),
+]
+
+GLOBAL_FUTURES_FX: list[tuple[str, str, str]] = [
+    ("YM=F", "小道瓊期貨", "futures"),
+    ("NQ=F", "小那斯達克期貨", "futures"),
+    ("ES=F", "小標普期貨", "futures"),
+    ("TWD=X", "美元 / 台幣", "fx"),
+]
+
+
+def _f(val: Any) -> Optional[float]:
+    if val is None:
+        return None
+    s = str(val).strip().replace(",", "").replace("%", "").replace("+", "")
+    if s in ("", "-", "--", "N/A", "nan", "None"):
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def _roc_to_iso(raw: str) -> str:
+    txt = str(raw or "").strip()
+    m = re.match(r"^(\d{3})[./-]?(\d{2})[./-]?(\d{2})$", txt)
+    if m:
+        yr = int(m.group(1)) + 1911
+        return f"{yr:04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    m2 = re.match(r"^(\d{4})[./-]?(\d{2})[./-]?(\d{2})$", txt)
+    if m2:
+        return f"{int(m2.group(1)):04d}-{int(m2.group(2)):02d}-{int(m2.group(3)):02d}"
+    return txt
+
+
+def parse_finmind_tx_quotes(rows: list[dict[str, Any]]) -> list[MarketIndexQuote]:
+    """從 FinMind/TAIFEX 台指期日資料選出成交量最大之近月契約（含日盤與夜盤，嚴格排除價差單）。"""
+    out: list[MarketIndexQuote] = []
+    for session_key, label, note_prefix in (
+        ("position", "台指期 (日盤)", "日盤"),
+        ("after_market", "台指期 (夜盤)", "夜盤"),
+    ):
+        clean_rows = [
+            r
+            for r in rows
+            if isinstance(r, dict)
+            and r.get("trading_session") == session_key
+            and "/" not in str(r.get("contract_date") or "")
+            and _f(r.get("close")) is not None
+            and float(_f(r.get("close")) or 0.0) > 0
+        ]
+        if not clean_rows:
+            continue
+        by_date: dict[str, dict[str, Any]] = {}
+        for r in clean_rows:
+            d = str(r.get("date") or "")[:10]
+            if not d:
+                continue
+            cur = by_date.get(d)
+            score_r = (int(_f(r.get("volume")) or 0), int(_f(r.get("open_interest")) or 0))
+            if cur is None:
+                by_date[d] = r
+            else:
+                score_c = (int(_f(cur.get("volume")) or 0), int(_f(cur.get("open_interest")) or 0))
+                if score_r > score_c:
+                    by_date[d] = r
+        if not by_date:
+            continue
+        ordered_dates = sorted(by_date.keys())
+        latest = by_date[ordered_dates[-1]]
+        spark = [round(float(_f(by_date[d].get("close")) or 0.0), 2) for d in ordered_dates[-15:]]
+        close_v = float(_f(latest.get("close")) or 0.0)
+        chg_v = float(_f(latest.get("spread")) or 0.0)
+        pct_v = float(_f(latest.get("spread_per")) or 0.0)
+        contract = str(latest.get("contract_date") or "").strip()
+        out.append(
+            MarketIndexQuote(
+                symbol=f"TX_{session_key}",
+                name=label,
+                category="futures",
+                trade_date=ordered_dates[-1],
+                close=round(close_v, 2),
+                change=round(chg_v, 2),
+                pct_change=round(pct_v, 2),
+                sparkline=spark,
+                note=f"{note_prefix} {contract}".strip(),
+            )
+        )
+    return out
+
+
+def parse_finmind_tx_insti(rows: list[dict[str, Any]]) -> Optional[FuturesChipsSummary]:
+    """從 FinMind/TAIFEX 計算最新交易日三大法人台指期淨未平倉口數及外資未平倉日增減。"""
+    valid = [r for r in rows if isinstance(r, dict) and r.get("date")]
+    if not valid:
+        return None
+    dates = sorted({str(r.get("date"))[:10] for r in valid})
+    latest_date = dates[-1]
+    prev_date = dates[-2] if len(dates) >= 2 else None
+
+    def _net_map(target_d: str) -> dict[str, int]:
+        m: dict[str, int] = {}
+        for r in valid:
+            if str(r.get("date"))[:10] != target_d:
+                continue
+            who = str(r.get("institutional_investors") or "").strip()
+            l_oi = int(_f(r.get("long_open_interest_balance_volume")) or 0)
+            s_oi = int(_f(r.get("short_open_interest_balance_volume")) or 0)
+            net_oi = l_oi - s_oi
+            if "外資" in who:
+                m["foreign"] = net_oi
+            elif "投信" in who:
+                m["trust"] = net_oi
+            elif "自營" in who:
+                m["dealer"] = net_oi
+        return m
+
+    cur = _net_map(latest_date)
+    if not cur:
+        return None
+    prev = _net_map(prev_date) if prev_date else {}
+    foreign_oi = cur.get("foreign", 0)
+    foreign_chg = (foreign_oi - prev["foreign"]) if "foreign" in prev else 0
+    return FuturesChipsSummary(
+        trade_date=latest_date,
+        contract="TX",
+        foreign_net_oi=foreign_oi,
+        trust_net_oi=cur.get("trust", 0),
+        dealer_net_oi=cur.get("dealer", 0),
+        foreign_daily_net=foreign_chg,
+    )
+
+
+class MarketOverviewFetcher:
+    """抓取台股官方加權、櫃買、類股指數、台指期日夜盤與三大法人未平倉，以及美股期貨與美元/台幣匯率。"""
+
+    def __init__(
+        self,
+        cache: Optional[LocalDiskCache] = None,
+        timeout_sec: int = 15,
+        ttl_minutes: int = 45,
+    ) -> None:
+        self.cache = cache
+        self.timeout_sec = timeout_sec
+        self.ttl_minutes = ttl_minutes
+
+    def _get_json(self, cache_key: str, url: str, params: Optional[dict[str, str]] = None) -> Any:
+        if self.cache is not None:
+            cached = self.cache.get(cache_key, ttl_minutes=self.ttl_minutes)
+            if cached is not None:
+                return cached
+        session = create_tw_session()
+        try:
+            resp = session.get(url, params=params, timeout=self.timeout_sec)
+            resp.raise_for_status()
+            data = resp.json()
+            if self.cache is not None:
+                self.cache.set(cache_key, data)
+            return data
+        except Exception:
+            return None
+
+    def fetch(self) -> tuple[list[MarketIndexQuote], list[MarketIndexQuote], Optional[FuturesChipsSummary]]:
+        major: list[MarketIndexQuote] = []
+        sectors: list[MarketIndexQuote] = []
+
+        # 1. TWSE FMTQIK（加權 20 日走勢＋官方成交金額）
+        fmt_data = self._get_json("mkt_twse_fmtqik", TWSE_FMTQIK_URL)
+        taiex_spark: list[float] = []
+        taiex_turnover_b: Optional[float] = None
+        if isinstance(fmt_data, list) and fmt_data:
+            for row in fmt_data[-20:]:
+                v = _f(row.get("TAIEX"))
+                if v and v > 0:
+                    taiex_spark.append(round(v, 2))
+            last_fmt = fmt_data[-1]
+            tv = _f(last_fmt.get("TradeValue"))
+            if tv and tv > 0:
+                taiex_turnover_b = round(tv / 1e8, 1)
+
+        # 2. TWSE MI_INDEX（官方加權＋主要類股指數）
+        mi_data = self._get_json("mkt_twse_mi_index", TWSE_MI_INDEX_URL)
+        if isinstance(mi_data, list):
+            mi_map: dict[str, dict[str, Any]] = {}
+            for row in mi_data:
+                if isinstance(row, dict):
+                    nm = str(row.get("指數") or "").strip()
+                    if nm and nm not in mi_map:
+                        mi_map[nm] = row
+
+            def _make_twse_quote(raw_name: str, disp_name: str, sym: str, cat: str, spark: list[float], tb: Optional[float]) -> Optional[MarketIndexQuote]:
+                row = mi_map.get(raw_name)
+                if not row:
+                    return None
+                c = _f(row.get("收盤指數"))
+                if c is None or c <= 0:
+                    return None
+                sign_raw = str(row.get("漲跌") or "").strip()
+                pts = abs(_f(row.get("漲跌點數")) or 0.0)
+                if sign_raw == "-":
+                    pts = -pts
+                pct = _f(row.get("漲跌百分比"))
+                if pct is None:
+                    prev = c - pts
+                    pct = (pts / prev * 100.0) if prev > 0 else 0.0
+                return MarketIndexQuote(
+                    symbol=sym,
+                    name=disp_name,
+                    category=cat,  # type: ignore[arg-type]
+                    trade_date=_roc_to_iso(str(row.get("日期") or "")),
+                    close=round(c, 2),
+                    change=round(pts, 2),
+                    pct_change=round(pct, 2),
+                    turnover_b=tb,
+                    sparkline=spark,
+                )
+
+            taiex_q = _make_twse_quote("發行量加權股價指數", "加權指數", "TAIEX", "tw_index", taiex_spark, taiex_turnover_b)
+            if taiex_q:
+                major.append(taiex_q)
+            for idx_i, (raw_nm, short_nm) in enumerate(TWSE_SECTOR_INDEX_NAMES, start=1):
+                sq = _make_twse_quote(raw_nm, short_nm, f"TWSE_SEC_{idx_i}", "tw_sector", [], None)
+                if sq:
+                    sectors.append(sq)
+
+        # 3. TPEx 官方櫃買指數（含 20 日走勢）
+        tpex_data = self._get_json("mkt_tpex_index", TPEX_INDEX_URL)
+        if isinstance(tpex_data, list) and tpex_data:
+            tpex_spark: list[float] = []
+            for row in tpex_data[-20:]:
+                c_v = _f(row.get("Close"))
+                if c_v and c_v > 0:
+                    tpex_spark.append(round(c_v, 2))
+            last_t = tpex_data[-1]
+            c_now = _f(last_t.get("Close"))
+            chg_now = _f(last_t.get("Change")) or 0.0
+            if c_now and c_now > 0:
+                prev_t = c_now - chg_now
+                pct_t = (chg_now / prev_t * 100.0) if prev_t > 0 else 0.0
+                major.append(
+                    MarketIndexQuote(
+                        symbol="TPEX",
+                        name="櫃買指數",
+                        category="tw_index",
+                        trade_date=_roc_to_iso(str(last_t.get("Date") or "")),
+                        close=round(c_now, 2),
+                        change=round(chg_now, 2),
+                        pct_change=round(pct_t, 2),
+                        sparkline=tpex_spark,
+                    )
+                )
+
+        # 4. FinMind TAIFEX 台指期日/夜盤與法人未平倉
+        start_d = (datetime.date.today() - datetime.timedelta(days=25)).isoformat()
+        tx_payload = self._get_json(
+            f"finmind_tx_daily_{start_d}",
+            FINMIND_URL,
+            params={"dataset": "TaiwanFuturesDaily", "data_id": "TX", "start_date": start_d},
+        )
+        if isinstance(tx_payload, dict) and isinstance(tx_payload.get("data"), list):
+            major.extend(parse_finmind_tx_quotes(tx_payload["data"]))
+
+        inst_start = (datetime.date.today() - datetime.timedelta(days=10)).isoformat()
+        fi_payload = self._get_json(
+            f"finmind_tx_inst_{inst_start}",
+            FINMIND_URL,
+            params={"dataset": "TaiwanFuturesInstitutionalInvestors", "data_id": "TX", "start_date": inst_start},
+        )
+        futures_chips: Optional[FuturesChipsSummary] = None
+        if isinstance(fi_payload, dict) and isinstance(fi_payload.get("data"), list):
+            futures_chips = parse_finmind_tx_insti(fi_payload["data"])
+
+        # 5. 美股期貨（小道瓊、小那斯達克、小標普）與美元/台幣匯率
+        try:
+            yf_syms = [s for s, _, _ in GLOBAL_FUTURES_FX]
+            df = yf.download(
+                tickers=yf_syms,
+                period="1mo",
+                interval="1d",
+                group_by="ticker",
+                auto_adjust=False,
+                progress=False,
+                threads=True,
+            )
+            if df is not None and not df.empty:
+                is_multi = isinstance(df.columns, pd.MultiIndex)
+                for sym, label, cat in GLOBAL_FUTURES_FX:
+                    try:
+                        sub = df[sym] if (is_multi and sym in df.columns.get_level_values(0)) else (df if not is_multi else None)
+                        if sub is None or "Close" not in sub.columns:
+                            continue
+                        closes = sub["Close"].dropna().astype(float)
+                        if len(closes) < 1:
+                            continue
+                        c_now = float(closes.iloc[-1])
+                        c_prev = float(closes.iloc[-2]) if len(closes) >= 2 else c_now
+                        chg = c_now - c_prev
+                        pct = (chg / c_prev * 100.0) if c_prev > 0 else 0.0
+                        dt_idx = closes.index[-1]
+                        dt_str = str(dt_idx.date()) if hasattr(dt_idx, "date") else str(dt_idx)[:10]
+                        major.append(
+                            MarketIndexQuote(
+                                symbol=sym,
+                                name=label,
+                                category=cat,  # type: ignore[arg-type]
+                                trade_date=dt_str,
+                                close=round(c_now, 2),
+                                change=round(chg, 2),
+                                pct_change=round(pct, 2),
+                                sparkline=[round(float(x), 3) for x in closes.tail(15).tolist()],
+                            )
+                        )
+                    except Exception:
+                        continue
+        except Exception:
+            pass
+
+        return major, sectors, futures_chips

@@ -11,11 +11,13 @@ from typing import Any, Mapping, Optional
 import yaml
 from radar.ai.strata_client import StrataAnalyst
 from radar.backtest import run_ledger_backtest
+from radar.engines.market_board import compute_hot_rankings, compute_market_breadth
 from radar.engines.portfolio import compute_portfolio_summary
 from radar.engines.scoring import (
     assess_deterministic_risk,
     compute_factor_scores,
     compute_timeframe_metrics,
+    extract_full_series_1y,
     extract_kline_20d,
     extract_series_1y,
 )
@@ -25,11 +27,13 @@ from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
 from radar.fetchers.global_markets import fetch_global_market_quotes
+from radar.fetchers.market_overview import MarketOverviewFetcher
 from radar.fetchers.market_snapshot import FullMarketSnapshotFetcher
 from radar.fetchers.mops import MopsFetcher, mops_to_news_items
 from radar.fetchers.news import fetch_stock_news
-from radar.fetchers.price import fetch_latest_close_map, fetch_price_history
+from radar.fetchers.price import fetch_intraday_5m_map, fetch_latest_close_map, fetch_price_history
 from radar.fetchers.registry import SecurityRegistry
+from radar.fetchers.regulatory import RegulatoryAlertFetcher
 from radar.fetchers.valuation import fetch_valuation_snapshot
 from radar.ledger import append_signals_ledger
 from radar.notify import dispatch_notifications, format_action_grouped_summary
@@ -39,6 +43,7 @@ from radar.reporters.markdown_report import render_markdown_report, write_markdo
 from radar.schemas import (
     BacktestReport,
     GateResult,
+    MarketDashboardData,
     MarketScreenerResult,
     PortfolioSummary,
     StockReportRecord,
@@ -192,6 +197,11 @@ def run_daily_radar(
         target_days=int(f_cfg.get("chips_target_days", 5)),
         max_lookback_days=int(f_cfg.get("chips_max_lookback_days", 14)),
     )
+    regulatory_fetcher = RegulatoryAlertFetcher(
+        cache=cache,
+        timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+        ttl_minutes=int(f_cfg.get("cache_ttl_minutes", 60)),
+    )
 
     model_id = str(runtime["model_id"]) if use_ai else "純量化規則模式(無AI)"
     analyst = (
@@ -295,8 +305,16 @@ def run_daily_radar(
         tech = compute_technicals(price_df)
         known_price_map[item.code.upper()] = (tech.close, tech.date)
         kline_20d = extract_kline_20d(price_df)
+        reg_alerts = regulatory_fetcher.get_for_code(item.code)
         factors = compute_factor_scores(price_df, tech, valuation=val_snap, revenue=rev_snap, chips=chips_snap)
-        risk = assess_deterministic_risk(tech, factors, combined_news, valuation=val_snap, chips=chips_snap)
+        risk = assess_deterministic_risk(
+            tech,
+            factors,
+            combined_news,
+            valuation=val_snap,
+            chips=chips_snap,
+            regulatory_alerts=reg_alerts,
+        )
 
         ref_rr = round((factors.ref_target_price - tech.close) / max(tech.close - factors.ref_stop_loss, 0.01), 2)
 
@@ -343,7 +361,12 @@ def run_daily_radar(
         else:
             print(f"  -> 本檔耗時 {stock_elapsed:.1f}s ｜ 累計 {format_duration(time.time() - t0)}\n")
 
-        ohlc_1y, macd_1y = extract_series_1y(price_df)
+        ohlc_1y, macd_1y, dates_1y, vols_1y = extract_full_series_1y(price_df)
+        prev_close_v = round(float(ohlc_1y[-2][3]), 2) if len(ohlc_1y) >= 2 else None
+        day_open_v = round(float(ohlc_1y[-1][0]), 2) if ohlc_1y else None
+        day_high_v = round(float(ohlc_1y[-1][1]), 2) if ohlc_1y else None
+        day_low_v = round(float(ohlc_1y[-1][2]), 2) if ohlc_1y else None
+        prev_vol_v = int(vols_1y[-2]) if len(vols_1y) >= 2 else None
         tf_metrics = compute_timeframe_metrics(
             df=price_df,
             tech=tech,
@@ -364,7 +387,15 @@ def run_daily_radar(
                 news=combined_news,
                 kline_20d=kline_20d,
                 ohlc_1y=ohlc_1y,
+                ohlc_dates_1y=dates_1y,
+                volumes_1y=vols_1y,
                 macd_1y=macd_1y,
+                prev_close=prev_close_v,
+                day_open=day_open_v,
+                day_high=day_high_v,
+                day_low=day_low_v,
+                prev_volume_lots=prev_vol_v,
+                regulatory_alerts=reg_alerts,
                 tf_metrics=tf_metrics,
                 factors=factors,
                 risk=risk,
@@ -377,42 +408,91 @@ def run_daily_radar(
             )
         )
 
-    # 2. 全市場趨勢績優股初篩（順便收集全台股最新收盤價供離線持股損益即時比對）
+    # 1.5 批次抓取自選股最新交易日 5 分 K 走勢（供 M2 左右分欄看盤室與多圖走勢牆使用）
+    try:
+        wl_targets = [(r.item.code, r.item.market) for r in records if r.tech is not None]
+        if wl_targets:
+            intraday_map = fetch_intraday_5m_map(wl_targets, official_close_map=known_price_map)
+            for idx_r, rec in enumerate(records):
+                bars_5m = intraday_map.get(rec.item.code.upper())
+                if bars_5m:
+                    records[idx_r] = rec.model_copy(update={"intraday_5m": bars_5m})
+            print(f"  -> 自選股當日 5 分 K 走勢抓取完成（命中 {len(intraday_map)} / {len(wl_targets)} 檔）")
+    except Exception as exc:
+        print(f"  -> 自選股當日 5 分 K 走勢略過（{exc}）")
+
+    # 2. 全市場趨勢績優股初篩 + 官方處置/注意排雷 + M1 大盤籌碼與 6 大熱股排行
     screener_res: Optional[MarketScreenerResult] = None
+    market_dashboard: Optional[MarketDashboardData] = None
+    all_market_rows = []
     market_price_map: dict[str, float] = {k: v[0] for k, v in known_price_map.items()}
     trade_dates = [r.tech.date for r in records if r.tech is not None]
     latest_tdate = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
 
     if not skip_screener and bool(scr_cfg.get("enabled", True)):
         try:
-            with LiveSpinnerTimer(label="掃描全台股上市櫃 1,800+ 檔績優趨勢股（估值＋營收＋5日法人＋排雷）...", enabled=True) as scr_t:
+            with LiveSpinnerTimer(label="掃描全台股上市櫃 1,800+ 檔績優趨勢股（估值＋營收＋5日法人＋處置/注意排雷）...", enabled=True) as scr_t:
                 mkt_fetcher = FullMarketSnapshotFetcher(
                     cache=cache,
                     registry=registry,
                     mops_fetcher=mops_fetcher,
                     rev_fetcher=rev_fetcher,
                     chips_fetcher=chips_fetcher,
+                    regulatory_fetcher=regulatory_fetcher,
                     timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
                 )
-                all_rows = mkt_fetcher.fetch_all_common_stocks()
-                for row in all_rows:
+                all_market_rows = mkt_fetcher.fetch_all_common_stocks()
+                for row in all_market_rows:
                     if row.close > 0:
                         market_price_map.setdefault(row.code.upper(), row.close)
                         known_price_map.setdefault(row.code.upper(), (row.close, latest_tdate))
+                disposal_stocks = regulatory_fetcher.get_stock_disposals()
+                notice_stocks = regulatory_fetcher.get_stock_notices()
                 screener_res = screen_quality_trend_stocks(
-                    all_rows,
+                    all_market_rows,
                     min_turnover_m=float(scr_cfg.get("min_turnover_m", 50.0)),
                     max_pe=float(scr_cfg.get("max_pe", 35.0)),
                     max_per_sector=int(scr_cfg.get("max_per_sector", 3)),
                     top_n_add=int(scr_cfg.get("top_n_add", 18)),
                     top_n_hold=int(scr_cfg.get("top_n_hold", 18)),
+                    disposal_list=disposal_stocks,
+                    notice_list=notice_stocks,
                 )
             print(
                 f"  -> 全市場初篩完成 ({scr_t.elapsed_sec:.1f}s)：掃描 {screener_res.universe_scanned} 檔，"
-                f"建議加碼 {len(screener_res.add_picks)} 檔 / 建議續抱 {len(screener_res.hold_picks)} 檔"
+                f"建議加碼 {len(screener_res.add_picks)} / 建議續抱 {len(screener_res.hold_picks)} ｜ "
+                f"現行處置 {len(screener_res.disposal_list)} / 注意 {len(screener_res.notice_list)} 檔"
             )
         except Exception as exc:
             print(f"  -> 全市場初篩略過（{exc}）")
+
+    # 2.2 組合 M1 大盤籌碼儀表板（加權/櫃買/台指期/類股/美股期貨/全市場漲跌分布/6大熱股排行）
+    try:
+        mo_fetcher = MarketOverviewFetcher(
+            cache=cache,
+            timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+        )
+        major_idx, sector_idx, futures_chips = mo_fetcher.fetch()
+        breadth_snap = compute_market_breadth(all_market_rows, trade_date=latest_tdate) if all_market_rows else None
+        hot_ranks = compute_hot_rankings(all_market_rows, top_n=20) if all_market_rows else {}
+        if major_idx or breadth_snap or hot_ranks:
+            market_dashboard = MarketDashboardData(
+                generated_at=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                trade_date=latest_tdate,
+                major_indices=major_idx,
+                sector_indices=sector_idx,
+                futures_chips=futures_chips,
+                breadth=breadth_snap,
+                hot_rankings=hot_ranks,
+            )
+            br_txt = (
+                f"漲 {breadth_snap.up_count} / 跌 {breadth_snap.down_count} (漲停 {breadth_snap.limit_up_count} / 跌停 {breadth_snap.limit_down_count})"
+                if breadth_snap
+                else "無全市場廣度"
+            )
+            print(f"  -> 大盤籌碼儀表板完成（主指標 {len(major_idx)} / 類股 {len(sector_idx)} ｜ {br_txt}）")
+    except Exception as exc:
+        print(f"  -> 大盤籌碼儀表板略過（{exc}）")
 
     # 2.5 抓取前一日重要美股與印度股市收盤總覽
     global_markets = []
@@ -528,6 +608,7 @@ def run_daily_radar(
         security_directory=registry.compact_directory(),
         market_prices=market_price_map,
         global_markets=global_markets,
+        market_dashboard=market_dashboard,
     )
     write_html_report(html_path, html_content)
     # 同步輸出最新報表為 index.html，方便 GitHub Pages 固定網址直接開啟
@@ -557,6 +638,7 @@ def run_daily_radar(
         records=records,
         global_markets=global_markets,
         report_url=runtime["report_url"],
+        market_dashboard=market_dashboard,
     )
     run_label = runtime["run_label"]
     notify_title = (

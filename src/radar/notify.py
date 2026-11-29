@@ -138,9 +138,21 @@ def format_action_grouped_summary(
     records: list,
     global_markets: list | None = None,
     report_url: str = "",
+    market_dashboard: object | None = None,
 ) -> str:
     """將掃描結果依專業操作分級（加碼／守著／觀望／快跑／別碰）排序並格式化，適合手機 3 秒判讀。"""
     lines: list[str] = []
+
+    if market_dashboard is not None:
+        tw_parts: list[str] = []
+        for mq in getattr(market_dashboard, "major_indices", []) or []:
+            if mq.symbol in ("TAIEX", "TPEX", "TX_position"):
+                tw_parts.append(f"{mq.name} {mq.close:,.2f} ({mq.pct_change:+.2f}%)")
+        br = getattr(market_dashboard, "breadth", None)
+        if br and br.total_stocks > 0:
+            tw_parts.append(f"漲 {br.up_count} / 跌 {br.down_count} (漲停 {br.limit_up_count} / 跌停 {br.limit_down_count})")
+        if tw_parts:
+            lines.append("🇹🇼 台股大盤：" + " | ".join(tw_parts))
 
     if global_markets:
         us_brief = " | ".join(
@@ -185,13 +197,20 @@ def format_action_grouped_summary(
         lines.append("")
         lines.append(f"**{header} ({len(grp)})**")
         for r in grp:
-            base = f"• `{r.item.code}` **{r.item.name}** {r.tech.close} ({r.tech.pct_change:+.2f}%)｜分 {r.risk.adjusted_score:.1f}"
+            reg_tags: list[str] = []
+            for al in getattr(r, "regulatory_alerts", []) or []:
+                if al.alert_type == "disposal" and al.is_active:
+                    reg_tags.append("🚫處置")
+                elif al.alert_type == "notice":
+                    reg_tags.append("⚠️注意")
+            reg_prefix = (" ".join(dict.fromkeys(reg_tags)) + " ") if reg_tags else ""
+            base = f"• {reg_prefix}`{r.item.code}` **{r.item.name}** {r.tech.close} ({r.tech.pct_change:+.2f}%)｜分 {r.risk.adjusted_score:.1f}"
             if act_key in ("分批低接", "續抱") and getattr(r, "factors", None):
                 sl = r.ai_draft.stop_loss if getattr(r, "ai_draft", None) else r.factors.ref_stop_loss
                 tp = r.ai_draft.target_price if getattr(r, "ai_draft", None) else r.factors.ref_target_price
                 base += f"｜損 {sl} / 標 {tp}"
             elif act_key == "避開" and r.risk.red_flags:
-                base += f"｜⚠️{r.risk.red_flags[0][:16]}"
+                base += f"｜⚠️{r.risk.red_flags[0][:20]}"
             lines.append(base)
 
     if report_url:

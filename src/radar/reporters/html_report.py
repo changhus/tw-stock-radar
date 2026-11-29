@@ -8,11 +8,20 @@ from typing import Optional
 from radar.engines.scoring import compute_sector_concentration
 from radar.engines.screener import SCREENER_THEME_ORDER
 from radar.fetchers.registry import BUILTIN_FALLBACK_REGISTRY, infer_security_type
+from radar.reporters.pro_views import (
+    PRO_VIEWS_CSS,
+    PRO_VIEWS_JS,
+    render_bottom_ticker_bar,
+    render_market_dashboard_section,
+    render_screener_pro_mode_tabs_and_panes,
+    render_watchlist_view_switcher_and_panes,
+)
 from radar.schemas import (
     BacktestReport,
     DividendRecord,
     GlobalMarketQuote,
     HoldingLot,
+    MarketDashboardData,
     MarketScreenerResult,
     PortfolioSummary,
     RealizedTrade,
@@ -189,17 +198,32 @@ def _render_global_markets_section(global_markets: Optional[list[GlobalMarketQuo
     """
 
 
-def _render_screener_section(screener: Optional[MarketScreenerResult]) -> str:
-    if screener is None or (not screener.add_picks and not screener.hold_picks):
+def _render_screener_section(
+    screener: Optional[MarketScreenerResult],
+    watchlist_codes: Optional[set[str]] = None,
+) -> str:
+    has_any_scr = screener is not None and bool(
+        screener.add_picks
+        or screener.hold_picks
+        or screener.all_candidates
+        or screener.disposal_list
+        or screener.notice_list
+    )
+    if not has_any_scr or screener is None:
         return """
         <section class="panel" id="screener">
           <div class="sec-head">
-            <h2>02 · 全市場趨勢績優股雷達（建議加碼／穩健續抱）</h2>
+            <h2>02 · 全市場趨勢績優股雷達、自由選股器與官方處置／注意排雷</h2>
             <span class="badge">尚無篩選資料</span>
           </div>
           <div class="small dim">請執行 <code>run_daily_no_ai.bat</code>、<code>run_daily_radar.bat</code> 或 <code>run_screener.bat</code> 自動掃描全台股上市櫃 1,800+ 檔標的。</div>
         </section>
         """
+
+    scr_mode_tabs, scr_pro_panes = render_screener_pro_mode_tabs_and_panes(
+        screener,
+        watchlist_codes=watchlist_codes or set(),
+    )
 
     all_picks = list(screener.add_picks) + list(screener.hold_picks)
     theme_counts: dict[str, int] = {t: 0 for t in SCREENER_THEME_ORDER}
@@ -244,30 +268,37 @@ def _render_screener_section(screener: Optional[MarketScreenerResult]) -> str:
     <section class="panel" id="screener">
       <div class="sec-head">
         <div>
-          <h2 style="margin:0;">02 · 全市場趨勢績優股雷達（一鍵列出建議加碼／穩健續抱）</h2>
-          <div class="small dim mono">全市場掃描 {screener.universe_scanned} 檔 · 通過流動性 {screener.passed_liquidity} 檔 · 紅旗排雷剔除 {screener.red_flag_excluded} 檔 · 點擊下方官方產業標籤展開 Top 20 推薦</div>
-        </div>
-        <div class="filter-group no-print" id="scr-filter-group">
-          <button type="button" class="btn primary" data-scr-filter="all">全部</button>
-          <button type="button" class="btn" data-scr-filter="add">🔥 建議加碼</button>
-          <button type="button" class="btn" data-scr-filter="hold">🛡️ 建議續抱</button>
+          <h2 style="margin:0;">02 · 全市場趨勢績優股雷達、自由選股器與官方處置／注意排雷</h2>
+          <div class="small dim mono">全市場掃描 {screener.universe_scanned} 檔 · 通過流動性 {screener.passed_liquidity} 檔 · 處置與紅旗排雷剔除 {screener.red_flag_excluded} 檔 · 現行處置 {len(screener.disposal_list)} / 注意 {len(screener.notice_list)} 檔</div>
         </div>
       </div>
-      <div class="tab-bar no-print" id="scr-industry-tabs">
-        {"".join(ind_tabs)}
+      {scr_mode_tabs}
+      <div id="scr-pane-curated">
+        <div class="sec-head" style="margin-bottom:8px;">
+          <span class="small dim">點擊下方官方產業標籤展開 Top 20 推薦</span>
+          <div class="filter-group no-print" id="scr-filter-group">
+            <button type="button" class="btn primary" data-scr-filter="all">全部</button>
+            <button type="button" class="btn" data-scr-filter="add">🔥 建議加碼</button>
+            <button type="button" class="btn" data-scr-filter="hold">🛡️ 建議續抱</button>
+          </div>
+        </div>
+        <div class="tab-bar no-print" id="scr-industry-tabs">
+          {"".join(ind_tabs)}
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>建議</th><th class="l">標的</th><th class="l">題材 / 官方產業</th><th>收盤</th><th>漲跌</th>
+                <th>PE / PB</th><th>殖利率</th><th>月營收YoY</th><th>5日外資/投信(張)</th><th>評分</th>
+                <th class="l">篩選依據</th><th class="no-print">操作</th>
+              </tr>
+            </thead>
+            <tbody id="scr-tbody">{"".join(rows_html)}</tbody>
+          </table>
+        </div>
       </div>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>建議</th><th class="l">標的</th><th class="l">題材 / 官方產業</th><th>收盤</th><th>漲跌</th>
-              <th>PE / PB</th><th>殖利率</th><th>月營收YoY</th><th>5日外資/投信(張)</th><th>評分</th>
-              <th class="l">篩選依據</th><th class="no-print">操作</th>
-            </tr>
-          </thead>
-          <tbody id="scr-tbody">{"".join(rows_html)}</tbody>
-        </table>
-      </div>
+      {scr_pro_panes}
       <ul class="bullet-list dim small" style="margin-top:8px;">{notes_li}</ul>
     </section>
     """
@@ -571,6 +602,7 @@ def render_html_report(
     security_directory: Optional[dict[str, list[str]]] = None,
     market_prices: Optional[dict[str, float]] = None,
     global_markets: Optional[list[GlobalMarketQuote]] = None,
+    market_dashboard: Optional[MarketDashboardData] = None,
 ) -> str:
     trade_dates = [r.tech.date for r in records if r.tech is not None]
     trade_date = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
@@ -601,11 +633,80 @@ def render_html_report(
     stock_series_payload: dict[str, dict[str, object]] = {}
     for r in records:
         ohlc_src = r.ohlc_1y if r.ohlc_1y else r.kline_20d
+        chips_daily_arr = (
+            [
+                [d.date, d.foreign_lots, d.trust_lots, d.dealer_lots, d.total_lots]
+                for d in r.chips.daily_records
+            ]
+            if r.chips and r.chips.daily_records
+            else []
+        )
+        alerts_arr = [
+            {
+                "type": a.alert_type,
+                "period": a.period,
+                "measures": a.measures,
+                "count": a.count,
+                "reason": a.reason,
+            }
+            for a in (r.regulatory_alerts or [])
+        ]
         stock_series_payload[r.item.code] = {
+            "name": r.item.name,
+            "market": r.item.market,
+            "close": r.tech.close if r.tech else 0.0,
+            "pct": r.tech.pct_change if r.tech else 0.0,
+            "prev_close": r.prev_close,
+            "day_open": r.day_open,
+            "day_high": r.day_high,
+            "day_low": r.day_low,
+            "vol_lots": r.tech.volume_lots if r.tech else 0,
+            "prev_vol_lots": r.prev_volume_lots,
+            "pe": r.valuation.pe_ratio if r.valuation else None,
+            "action": r.signal_gate.final_action if r.signal_gate else "觀望",
+            "risk_level": r.risk.risk_level if r.risk else "medium",
+            "score": r.risk.adjusted_score if r.risk else 0.0,
             "ohlc": ohlc_src,
+            "dates": r.ohlc_dates_1y,
+            "vols": r.volumes_1y,
             "macd": r.macd_1y,
+            "intraday": r.intraday_5m,
+            "chips_daily": chips_daily_arr,
+            "alerts": alerts_arr,
             "tf": r.tf_metrics,
         }
+    hot_rankings_payload: dict[str, list[dict[str, object]]] = {}
+    if market_dashboard and market_dashboard.hot_rankings:
+        for rk, items_h in market_dashboard.hot_rankings.items():
+            hot_rankings_payload[rk] = [x.model_dump() for x in items_h]
+    all_candidates_payload: list[dict[str, object]] = []
+    if screener and screener.all_candidates:
+        for c_row in screener.all_candidates:
+            all_candidates_payload.append(
+                {
+                    "c": c_row.code,
+                    "n": c_row.name,
+                    "m": c_row.market,
+                    "i": c_row.industry,
+                    "p": c_row.close,
+                    "pct": c_row.pct_change,
+                    "tm": c_row.turnover_m,
+                    "pe": c_row.pe_ratio,
+                    "pb": c_row.pb_ratio,
+                    "dy": c_row.dividend_yield_pct,
+                    "mom": c_row.rev_mom_pct,
+                    "yoy": c_row.rev_yoy_pct,
+                    "cyoy": c_row.rev_cum_yoy_pct,
+                    "f5": c_row.foreign_5d_lots,
+                    "t5": c_row.trust_5d_lots,
+                    "fs": c_row.foreign_streak_days,
+                    "ts": c_row.trust_streak_days,
+                    "rf": c_row.has_red_flag,
+                    "disp": c_row.is_disposal,
+                    "not": c_row.is_notice,
+                    "lu": c_row.is_limit_up,
+                }
+            )
     screener_industry_payload: dict[str, list[dict[str, object]]] = {}
     if screener is not None:
         screener_industry_payload["all"] = [p.model_dump() for p in (list(screener.add_picks) + list(screener.hold_picks))]
@@ -704,10 +805,16 @@ def render_html_report(
         pe_txt = f"{r.valuation.pe_ratio:.1f}" if (r.valuation and r.valuation.pe_ratio is not None) else "–"
         macd_20 = r.macd_1y[-22:] if r.macd_1y else []
         bias_html = _fmt_pct(bias_init, 1)
+        reg_badges = ""
+        for al in (r.regulatory_alerts or []):
+            if al.alert_type == "disposal" and al.is_active:
+                reg_badges += ' <span class="badge bad" title="' + _esc(al.period or al.measures) + '">🚫處置</span>'
+            elif al.alert_type == "notice":
+                reg_badges += f' <span class="badge warn" title="{_esc(al.reason[:60])}">⚠️注意</span>'
         overview_rows.append(
             f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
             f'<td class="tf-rank"><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
-            f'<td class="l col-target"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>'
+            f'<td class="l col-target"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
             f'<div class="wl-row-grp-wrap" style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">{grp_badges}</div></td>'
             f'<td class="mono">{r.tech.close:.2f}</td>'
             f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
@@ -831,11 +938,15 @@ def render_html_report(
         card_grps = list(r.item.groups) if r.item.groups else [r.item.group or "自選股1"]
         card_grps_attr = "|" + "|".join(card_grps) + "|"
         card_grp_badges = " ".join(f'<span class="badge accent">{_esc(g)}</span>' for g in card_grps)
+        card_reg_badges = "".join(
+            (f' <span class="badge bad">🚫處置 {_esc(a.period or a.measures)}</span>' if (a.alert_type == "disposal" and a.is_active) else f' <span class="badge warn">⚠️注意({a.count}次)</span>')
+            for a in (r.regulatory_alerts or [])
+        )
         detail_cards.append(f"""
         <article class="panel stock-card" id="stock-{_esc(r.item.code)}" data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(card_grps_attr)}">
           <div class="sec-head">
             <div>
-              <h3 style="margin:0;font-size:21px;">{_esc(r.item.name)} <span class="mono dim">{_esc(r.item.code)}.{_esc(r.item.market)}</span> {card_grp_badges}</h3>
+              <h3 style="margin:0;font-size:21px;">{_esc(r.item.name)} <span class="mono dim">{_esc(r.item.code)}.{_esc(r.item.market)}</span> {card_grp_badges}{card_reg_badges}</h3>
               <div class="small dim mono">收盤 {r.tech.close:.2f} ({r.tech.pct_change:+.2f}%) · 成交 {r.tech.volume_lots} 張 (5日均 {r.tech.vol_ma5_lots}) · 日期 {r.tech.date}</div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -888,8 +999,15 @@ def render_html_report(
         </article>
         """)
 
+    wl_codes_set = {
+        it.code.upper()
+        for it in (watchlist_items if watchlist_items is not None else [r.item for r in records])
+    }
+    market_dashboard_section = render_market_dashboard_section(market_dashboard)
+    bottom_ticker_bar = render_bottom_ticker_bar(market_dashboard, global_markets=global_markets)
+    wl_view_switcher, wl_split_and_wall = render_watchlist_view_switcher_and_panes()
     global_markets_section = _render_global_markets_section(global_markets)
-    screener_section = _render_screener_section(screener)
+    screener_section = _render_screener_section(screener, watchlist_codes=wl_codes_set)
     portfolio_section = _render_portfolio_section(portfolio)
     backtest_section = _render_backtest_section(backtest)
 
@@ -1016,7 +1134,8 @@ input, select {{ background: var(--sub); color: var(--ink); border: 1px solid va
 .toast {{ position: fixed; bottom: 20px; right: 20px; z-index: 200; background: var(--surface); border: 1px solid var(--accent-hi); color: var(--ink); padding: 12px 16px; border-radius: 10px; font-size: 16.5px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); display: none; }}
 .toast.show {{ display: block; }}
 footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 15.5px; }}
-@media print {{ .no-print, .topbar, .modal-backdrop, .toast {{ display: none !important; }} :root {{ --bg: #fff; --surface: #fff; --sub: #f8fafc; --ink: #111; --ink-2: #222; --muted: #555; --border: #ddd; }} }}
+@media print {{ .no-print, .topbar, .modal-backdrop, .toast, .bottom-ticker {{ display: none !important; }} :root {{ --bg: #fff; --surface: #fff; --sub: #f8fafc; --ink: #111; --ink-2: #222; --muted: #555; --border: #ddd; }} }}
+{PRO_VIEWS_CSS}
 </style>
 </head>
 <body>
@@ -1046,8 +1165,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     </div>
     <nav class="sec-pills no-print">
       <a class="sec-pill" href="#mine-sweep">排雷與產業分散</a>
-      <a class="sec-pill" href="#overview">01 自選股總覽</a>
-      <a class="sec-pill" href="#screener">02 全市場績優雷達</a>
+      <a class="sec-pill" href="#market-dashboard">00 大盤籌碼與熱股</a>
+      <a class="sec-pill" href="#overview">01 自選股看盤室</a>
+      <a class="sec-pill" href="#screener">02 選股器與處置排雷</a>
       <a class="sec-pill" href="#portfolio">03 持股成本與損益</a>
       <a class="sec-pill" href="#backtest">04 T+5 / T+10 回測</a>
       <a class="sec-pill" href="#details">05 個股深度卡片</a>
@@ -1078,16 +1198,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     </div>
   </section>
 
+  {market_dashboard_section}
   {global_markets_section}
 
   <section class="panel" id="overview">
     <div class="sec-head">
       <div>
-        <h2 style="margin:0;">01 · 自選股總覽與多週期迷你 K 線 / MACD</h2>
-        <div class="small dim">切換下方「自選股 / 購買者標籤」，可同步過濾總覽表、個股深度卡片與持股帳本（點擊股票跳至深度卡片）</div>
+        <h2 style="margin:0;">01 · 自選股看盤室與多週期迷你 K 線 / MACD</h2>
+        <div class="small dim">切換下方「自選股 / 購買者標籤」與「看盤模式」，支援 11 週期量化表、左右分欄互動大 K 線／分價量圖／籌碼副圖與一鍵多圖走勢牆</div>
       </div>
     </div>
     <div class="tab-bar no-print" id="wl-owner-tabs"></div>
+    {wl_view_switcher}
+    <div id="wl-view-table">
     <div class="tab-bar no-print" id="master-tf-tabs">
       <span class="small dim" style="font-weight:600;margin-right:4px;">⏱️ 全表連動週期：</span>
       <button type="button" class="btn" data-tf-key="1d" data-tf-bars="1">1日</button>
@@ -1115,6 +1238,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <tbody id="overview-tbody">{"".join(overview_rows)}</tbody>
       </table>
     </div>
+    </div>
+    {wl_split_and_wall}
   </section>
 
   {screener_section}
@@ -1236,6 +1361,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   </div>
 </div>
 
+{bottom_ticker_bar}
+
 <script>
 (function() {{
   var INITIAL_WATCHLIST = {_js_json(wl_payload)};
@@ -1243,6 +1370,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var INITIAL_REALIZED = {_js_json(realized_payload)};
   var INITIAL_DIVIDENDS = {_js_json(dividends_payload)};
   var STOCK_SERIES = {_js_json(stock_series_payload)};
+  var HOT_RANKINGS = {_js_json(hot_rankings_payload)};
+  var ALL_MARKET_CANDIDATES = {_js_json(all_candidates_payload)};
   var SCREENER_INDUSTRIES = {_js_json(screener_industry_payload)};
   var SECURITY_DIRECTORY = {_js_json(embedded_dir)};
   var KNOWN_PRICES = {_js_json(known_prices)};
@@ -2800,6 +2929,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       applyOverviewRowOrder();
     }});
   }}
+
+{PRO_VIEWS_JS}
 
   renderWlOwnerTabs();
   renderPortfolioBook();

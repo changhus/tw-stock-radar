@@ -9,6 +9,7 @@ from radar.schemas import (
     FactorScores,
     MonthlyRevenueSnapshot,
     NewsItem,
+    RegulatoryAlertItem,
     RiskAssessment,
     SectorExposureItem,
     StockReportRecord,
@@ -267,6 +268,7 @@ def assess_deterministic_risk(
     news_items: list[NewsItem],
     valuation: Optional[ValuationSnapshot] = None,
     chips: Optional[ChipsSnapshot] = None,
+    regulatory_alerts: Optional[list[RegulatoryAlertItem]] = None,
     max_penalty: float = 18.0,
 ) -> RiskAssessment:
     points = 0.0
@@ -300,10 +302,19 @@ def assess_deterministic_risk(
         flags.append(f"外資連續賣超({abs(chips.foreign_streak_days)}日)")
 
     red_flags = scan_adverse_red_flags(news_items)
+    if regulatory_alerts:
+        for alert in regulatory_alerts:
+            if alert.alert_type == "disposal" and alert.is_active:
+                lbl = f"官方處置股[{alert.measures or '分盤處置'}] {alert.period}".strip()
+                if lbl not in red_flags:
+                    red_flags.append(lbl)
+            elif alert.alert_type == "notice":
+                points += 3.0
+                flags.append(f"官方注意股(累計{alert.count}次)")
     red_flag_capped = len(red_flags) > 0
     if red_flag_capped:
         points += 10.0
-        flags.append("公告/新聞排雷紅旗")
+        flags.append("公告/處置排雷紅旗")
 
     penalty = round(min(points, max_penalty), 1)
     risk_score = round(min(points / max_penalty * 100.0, 100.0), 1) if max_penalty > 0 else 0.0
@@ -329,19 +340,19 @@ def assess_deterministic_risk(
     )
 
 
-def extract_series_1y(
+def extract_full_series_1y(
     df: pd.DataFrame,
     max_bars: int = 252,
-) -> tuple[list[list[float]], list[list[float]]]:
-    """確定性擷取近一年（最多 252 個交易日）OHLC 與 MACD(12,26,9) [dif, signal, hist] 序列。"""
+) -> tuple[list[list[float]], list[list[float]], list[str], list[int]]:
+    """確定性擷取近一年 OHLC、MACD(12,26,9)、交易日期與成交量(張)，供 M2 大 K 線與分價量圖使用。"""
     if df is None or df.empty:
-        return [], []
+        return [], [], [], []
     work = df.copy()
     if isinstance(work.columns, pd.MultiIndex):
         work.columns = work.columns.get_level_values(0)
     for col in ("Open", "High", "Low", "Close"):
         if col not in work.columns:
-            return [], []
+            return [], [], [], []
 
     close = work["Close"].astype(float)
     ema12 = close.ewm(span=12, adjust=False).mean()
@@ -357,6 +368,9 @@ def extract_series_1y(
 
     ohlc_out: list[list[float]] = []
     macd_out: list[list[float]] = []
+    dates_out: list[str] = []
+    vols_out: list[int] = []
+    has_vol = "Volume" in tail_w.columns
     for i in range(len(tail_w)):
         row = tail_w.iloc[i]
         o, h, l_v, c = float(row["Open"]), float(row["High"]), float(row["Low"]), float(row["Close"])
@@ -367,8 +381,23 @@ def extract_series_1y(
         h_v = float(tail_hist.iloc[i])
         if any(math.isnan(x) or not math.isfinite(x) for x in (d_v, s_v, h_v)):
             d_v, s_v, h_v = 0.0, 0.0, 0.0
+        idx_val = tail_w.index[i]
+        dt_str = str(idx_val.date()) if hasattr(idx_val, "date") else str(idx_val)[:10]
+        v_raw = float(row["Volume"]) if (has_vol and pd.notna(row["Volume"])) else 0.0
+        v_lots = int(round(max(v_raw, 0.0) / 1000.0)) if math.isfinite(v_raw) else 0
         ohlc_out.append([round(o, 2), round(h, 2), round(l_v, 2), round(c, 2)])
         macd_out.append([round(d_v, 3), round(s_v, 3), round(h_v, 3)])
+        dates_out.append(dt_str)
+        vols_out.append(v_lots)
+    return ohlc_out, macd_out, dates_out, vols_out
+
+
+def extract_series_1y(
+    df: pd.DataFrame,
+    max_bars: int = 252,
+) -> tuple[list[list[float]], list[list[float]]]:
+    """確定性擷取近一年（最多 252 個交易日）OHLC 與 MACD(12,26,9) [dif, signal, hist] 序列。"""
+    ohlc_out, macd_out, _, _ = extract_full_series_1y(df, max_bars=max_bars)
     return ohlc_out, macd_out
 
 

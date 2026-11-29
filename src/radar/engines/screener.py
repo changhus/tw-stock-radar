@@ -1,6 +1,12 @@
 from __future__ import annotations
 import datetime
-from radar.schemas import MarketCandidateRow, MarketScreenerResult, ScreenerPick
+from typing import Optional
+from radar.schemas import (
+    MarketCandidateRow,
+    MarketScreenerResult,
+    RegulatoryAlertItem,
+    ScreenerPick,
+)
 
 SCREENER_THEME_ORDER = [
     "半導體",
@@ -59,6 +65,8 @@ def screen_quality_trend_stocks(
     max_per_sector: int = 3,
     top_n_add: int = 18,
     top_n_hold: int = 18,
+    disposal_list: Optional[list[RegulatoryAlertItem]] = None,
+    notice_list: Optional[list[RegulatoryAlertItem]] = None,
 ) -> MarketScreenerResult:
     """純離線確定性全市場績優股初篩器：分成「建議加碼（成長＋法人買超）」與「建議續抱（低估＋高殖利率）」。"""
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -316,6 +324,7 @@ def screen_quality_trend_stocks(
         for tag in p.theme_tags:
             theme_counts[tag] = theme_counts.get(tag, 0) + 1
 
+    ordered_candidates = sorted(rows, key=lambda r: (-r.turnover_m, -r.volume_lots, r.code))
     return MarketScreenerResult(
         generated_at=now_str,
         universe_scanned=universe,
@@ -325,8 +334,12 @@ def screen_quality_trend_stocks(
         hold_picks=hold_picks,
         industry_top_picks=industry_top_picks,
         theme_counts=theme_counts,
+        disposal_list=list(disposal_list or []),
+        notice_list=list(notice_list or []),
+        all_candidates=ordered_candidates,
         notes=[
-            f"初篩條件：排除重訊紅旗、日成交額 >= {min_turnover_m:.0f} 百萬元、0 < PE <= {max_pe:.0f}、不追單日漲停 (>=+8.5%)。",
-            f"官方產業別切換：點擊任一官方產業標籤（如半導體業、金融保險業、電腦及週邊設備業、光電業、航運業）可展開該產業 Top 20 績優清單。",
+            f"初篩條件：排除處置股與重訊紅旗、日成交額 >= {min_turnover_m:.0f} 百萬元、0 < PE <= {max_pe:.0f}、不追單日漲停 (>=+8.5%)。",
+            "官方產業別切換：點擊任一官方產業標籤（如半導體業、金融保險業、電腦及週邊設備業、光電業、航運業）可展開該產業 Top 20 績優清單。",
+            "自由條件選股器支援全市場普通股基本面（PE/PB/殖利率/月營收）× 籌碼面（外資/投信連買與 5 日買超）× 價量排雷 AND/OR 即時組合篩選。",
         ],
     )

@@ -30,6 +30,83 @@ class GlobalMarketQuote(BaseModel):
     pct_change: float = 0.0
 
 
+class MarketIndexQuote(BaseModel):
+    symbol: str
+    name: str
+    category: Literal["tw_index", "tw_sector", "futures", "fx"]
+    trade_date: str = ""
+    close: float
+    change: float = 0.0
+    pct_change: float = 0.0
+    turnover_b: Optional[float] = None
+    sparkline: list[float] = Field(default_factory=list)
+    note: str = ""
+
+
+class FuturesChipsSummary(BaseModel):
+    trade_date: str
+    contract: str = "TX"
+    foreign_net_oi: int = 0
+    trust_net_oi: int = 0
+    dealer_net_oi: int = 0
+    foreign_daily_net: int = 0
+
+
+class MarketBreadthBucket(BaseModel):
+    label: str
+    count: int
+    tone: Literal["up", "flat", "down"]
+
+
+class MarketBreadthSnapshot(BaseModel):
+    trade_date: str = ""
+    total_stocks: int = 0
+    limit_up_count: int = 0
+    limit_down_count: int = 0
+    up_count: int = 0
+    flat_count: int = 0
+    down_count: int = 0
+    buckets: list[MarketBreadthBucket] = Field(default_factory=list)
+
+
+class HotStockItem(BaseModel):
+    code: str
+    name: str
+    market: MarketType
+    industry: str = ""
+    close: float
+    change: float = 0.0
+    pct_change: float = 0.0
+    volume_lots: int = 0
+    turnover_m: float = 0.0
+    is_limit_up: bool = False
+    is_limit_down: bool = False
+
+
+class MarketDashboardData(BaseModel):
+    generated_at: str = ""
+    trade_date: str = ""
+    major_indices: list[MarketIndexQuote] = Field(default_factory=list)
+    sector_indices: list[MarketIndexQuote] = Field(default_factory=list)
+    futures_chips: Optional[FuturesChipsSummary] = None
+    breadth: Optional[MarketBreadthSnapshot] = None
+    hot_rankings: dict[str, list[HotStockItem]] = Field(default_factory=dict)
+
+
+class RegulatoryAlertItem(BaseModel):
+    code: str
+    name: str
+    market: MarketType
+    alert_type: Literal["disposal", "notice"]
+    announce_date: str = ""
+    period: str = ""
+    measures: str = ""
+    reason: str = ""
+    count: int = 1
+    close: Optional[float] = None
+    is_active: bool = True
+
+
 class SecurityInfo(BaseModel):
     code: str
     name: str
@@ -233,7 +310,16 @@ class StockReportRecord(BaseModel):
     news: list[NewsItem] = Field(default_factory=list)
     kline_20d: list[list[float]] = Field(default_factory=list)
     ohlc_1y: list[list[float]] = Field(default_factory=list)
+    ohlc_dates_1y: list[str] = Field(default_factory=list)
+    volumes_1y: list[int] = Field(default_factory=list)
     macd_1y: list[list[float]] = Field(default_factory=list)
+    intraday_5m: list[list[object]] = Field(default_factory=list)
+    prev_close: Optional[float] = None
+    day_open: Optional[float] = None
+    day_high: Optional[float] = None
+    day_low: Optional[float] = None
+    prev_volume_lots: Optional[int] = None
+    regulatory_alerts: list[RegulatoryAlertItem] = Field(default_factory=list)
     tf_metrics: dict[str, dict[str, object]] = Field(default_factory=dict)
     factors: Optional[FactorScores] = None
     risk: Optional[RiskAssessment] = None
@@ -312,12 +398,14 @@ class MarketCandidateRow(BaseModel):
     market: MarketType
     industry: str = ""
     close: float
+    change: float = 0.0
     pct_change: float = 0.0
     volume_lots: int = 0
     turnover_m: float = 0.0
     pe_ratio: Optional[float] = None
     pb_ratio: Optional[float] = None
     dividend_yield_pct: Optional[float] = None
+    rev_mom_pct: Optional[float] = None
     rev_yoy_pct: Optional[float] = None
     rev_cum_yoy_pct: Optional[float] = None
     foreign_5d_lots: int = 0
@@ -326,6 +414,11 @@ class MarketCandidateRow(BaseModel):
     foreign_streak_days: int = 0
     trust_streak_days: int = 0
     has_red_flag: bool = False
+    is_disposal: bool = False
+    is_notice: bool = False
+    alert_summary: str = ""
+    is_limit_up: bool = False
+    is_limit_down: bool = False
 
 
 class ScreenerPick(BaseModel):
@@ -359,6 +452,9 @@ class MarketScreenerResult(BaseModel):
     hold_picks: list[ScreenerPick] = Field(default_factory=list)
     industry_top_picks: dict[str, list[ScreenerPick]] = Field(default_factory=dict)
     theme_counts: dict[str, int] = Field(default_factory=dict)
+    disposal_list: list[RegulatoryAlertItem] = Field(default_factory=list)
+    notice_list: list[RegulatoryAlertItem] = Field(default_factory=list)
+    all_candidates: list[MarketCandidateRow] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 
 
