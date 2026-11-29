@@ -1,0 +1,86 @@
+from __future__ import annotations
+import datetime
+from typing import Optional
+import numpy as np
+import pandas as pd
+from radar.schemas import DataGateResult, SourceHealth, WatchlistItem
+
+
+def _extract_latest_date(df: pd.DataFrame) -> Optional[datetime.date]:
+    if df is None or df.empty:
+        return None
+    idx_val = df.index[-1]
+    if hasattr(idx_val, "date"):
+        return idx_val.date()
+    try:
+        return datetime.date.fromisoformat(str(idx_val)[:10])
+    except ValueError:
+        return None
+
+
+def verify_input_data(
+    item: WatchlistItem,
+    price_df: pd.DataFrame,
+    source_healths: list[SourceHealth],
+    reference_date: Optional[datetime.date] = None,
+    max_lag_calendar_days: int = 6,
+) -> DataGateResult:
+    """第 1 層前置資料守門員：實作 D01/D02/D03/D05 確定性檢查。"""
+    blocking: list[str] = []
+    warnings: list[str] = []
+    ref_date = reference_date or datetime.date.today()
+
+    if price_df is None or price_df.empty:
+        blocking.append(f"D03 違規：{item.code}.{item.market} 行情資料為空")
+    else:
+        work = price_df.copy()
+        if isinstance(work.columns, pd.MultiIndex):
+            work.columns = work.columns.get_level_values(0)
+
+        if len(work) < 21:
+            blocking.append(f"D03 違規：{item.code} 日線僅 {len(work)} 筆，不足 21 筆無法計算月線與動能")
+        elif len(work) < 60:
+            warnings.append(f"D03 提醒：{item.code} 日線僅 {len(work)} 筆，未滿 60 日（MA60 季線將不計分）")
+
+        latest_date = _extract_latest_date(work)
+        if latest_date is None:
+            blocking.append("D01 違規：無法解析行情最新交易日期")
+        else:
+            lag_days = (ref_date - latest_date).days
+            if lag_days > max_lag_calendar_days:
+                blocking.append(
+                    f"D01 違規：最新交易日 {latest_date} 落後基準日 {ref_date} 達 {lag_days} 天（上限 {max_lag_calendar_days} 天）"
+                )
+
+        required = ["Open", "High", "Low", "Close", "Volume"]
+        missing_cols = [c for c in required if c not in work.columns]
+        if missing_cols:
+            blocking.append(f"D02 違規：行情缺少必要欄位 {missing_cols}")
+        else:
+            close = work["Close"].astype(float)
+            high = work["High"].astype(float)
+            low = work["Low"].astype(float)
+            vol = work["Volume"].astype(float)
+
+            if not np.isfinite(close.tail(2)).all() or (close.tail(2) <= 0).any():
+                blocking.append("D02 違規：近兩日收盤價包含 NaN / Inf 或非正數")
+            if (high < low).any():
+                blocking.append("D02 違規：行情出現最高價低於最低價之異常列")
+            if not np.isfinite(vol.iloc[-1]) or float(vol.iloc[-1]) < 0:
+                blocking.append("D02 違規：最新成交量包含 NaN / Inf 或負數")
+
+    for sh in source_healths:
+        if not sh.ok:
+            if sh.source_name.startswith("price:"):
+                blocking.append(f"D05 違規：主行情來源 [{sh.source_name}] 失敗 -> {sh.error}")
+            else:
+                warnings.append(
+                    f"D05 警示：[{sh.source_name}] 取得失敗（{sh.error}），請勿誤判為無重大訊息或籌碼無變動"
+                )
+
+    return DataGateResult(
+        passed=len(blocking) == 0,
+        blocking_errors=blocking,
+        warnings=warnings,
+        source_health=source_healths,
+    )

@@ -1,0 +1,57 @@
+strata:
+  base_url: "http://127.0.0.1:47831/v1"
+  model_id: "unsloth-ud-q4_k_xl"
+  connect_timeout_sec: 15
+  token_timeout_sec: 90
+  total_timeout_sec: 180
+  temperature: 0.1
+  max_tokens: 1400
+  reasoning_effort: "low"
+  enable_thinking: false
+  use_stream: true
+  max_retries: 1
+
+paths:
+  local_cache_dir: "D:\\strata_cache\\tw_stock_radar"
+  output_dir: "outputs"
+
+fetchers:
+  http_timeout_sec: 15
+  cache_ttl_minutes: 60
+  registry_ttl_minutes: 1440
+  chips_target_days: 5
+  chips_max_lookback_days: 14
+  max_tw_news: 4
+  max_intl_news: 2
+
+data_gate:
+  max_price_lag_calendar_days: 6
+
+screener:
+  enabled: true
+  min_turnover_m: 50.0
+  max_pe: 35.0
+  max_per_sector: 3
+  top_n_add: 10
+  top_n_hold: 10
+
+portfolio:
+  default_fee_discount: 0.6
+  min_fee_regular: 20
+  min_fee_odd_lot: 1
+
+backtest:
+  horizons: [5, 10]
+  round_trip_cost_bps: 45
+  etf_round_trip_cost_bps: 25
+  benchmark_symbol: "^TWII"
+  benchmark_name: "台灣加權指數"
+  limit_up_threshold_pct: 9.5
+
+web_server:
+  host: "127.0.0.1"
+  port: 8765
+
+notify:
+  # 選填：支援逗號或換行分隔多通道，例如 ntfy://my-topic, discord://..., tgram://BOT_TOKEN/CHAT_ID, bark://KEY
+  urls: ""

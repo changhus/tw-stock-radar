@@ -1,0 +1,114 @@
+name: 台股 AI 雷達雲端排程
+
+on:
+  schedule:
+    # 台北時間 (UTC+8) 週一至週五 08:30 盤前掃描
+    - cron: "30 0 * * 1-5"
+    # 台北時間 (UTC+8) 週一至週五 15:30 盤後掃描
+    - cron: "30 7 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      use_ai:
+        description: "啟用 Gemini AI 分析（true / false）"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      run_label:
+        description: "通知標題標籤"
+        required: false
+        default: "手動掃描"
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "tw-stock-radar-pages"
+  cancel-in-progress: false
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Taipei
+      PYTHONPATH: src
+    steps:
+      - name: 檢出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: 安裝相依套件
+        run: pip install -r requirements.txt
+
+      - name: SpaceX 確定性驗證閘門 (pytest)
+        run: pytest -v
+
+      - name: 決定場次標籤與報表網址
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            LABEL="${{ inputs.run_label || '手動掃描' }}"
+          elif [ "${{ github.event.schedule }}" = "30 0 * * 1-5" ]; then
+            LABEL="盤前 08:30"
+          elif [ "${{ github.event.schedule }}" = "30 7 * * 1-5" ]; then
+            LABEL="盤後 15:30"
+          else
+            LABEL="排程掃描"
+          fi
+          echo "run_label=${LABEL}" >> "$GITHUB_OUTPUT"
+          echo "report_url=https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" >> "$GITHUB_OUTPUT"
+
+      - name: 執行台股 AI 雷達掃描並推播至 Discord
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RADAR_NOTIFY_URLS: ${{ secrets.RADAR_NOTIFY_URLS }}
+          RADAR_LLM_MODEL: ${{ vars.RADAR_LLM_MODEL }}
+          RADAR_REPORT_URL: ${{ steps.meta.outputs.report_url }}
+          RADAR_RUN_LABEL: ${{ steps.meta.outputs.run_label }}
+        run: |
+          EXTRA_ARGS=""
+          if [ "${{ inputs.use_ai }}" = "false" ] || { [ -z "$GROQ_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; }; then
+            echo "未偵測到雲端 AI 金鑰或手動關閉 AI，切換為純量化規則模式 (--no-ai)"
+            EXTRA_ARGS="--no-ai"
+          fi
+          python -m radar.main --no-open --force-notify $EXTRA_ARGS
+
+      - name: 打包最新 HTML 日報供 GitHub Pages 發佈
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: outputs/reports
+
+      - name: 保存訊號帳本供 T+5 / T+10 回測累積
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f outputs/ledger/signals_ledger.jsonl ]; then
+            git add outputs/ledger/signals_ledger.jsonl
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: update signals ledger [skip ci]"
+              git push
+            fi
+          fi
+
+  deploy-pages:
+    needs: radar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 發佈視覺化日報至 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

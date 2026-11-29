@@ -1,0 +1,10 @@
+risk:
+  min_risk_reward_ratio: 1.5
+  max_stop_loss_drop_pct: 0.25
+  max_target_gain_pct: 0.60
+
+news_credibility:
+  官方: 1.0
+  已確認: 1.0
+  多方報導: 0.8
+  未證實: 0.5

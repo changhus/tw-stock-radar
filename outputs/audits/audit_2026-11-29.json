@@ -1,0 +1,6616 @@
+{
+  "generated_at": "2026-11-29 15:00:27",
+  "model_id": "純量化規則模式(無AI)",
+  "elapsed_sec": 29.51,
+  "reconcile_notes": [
+    "8069 自動校正：名稱 '元太科技工業股份有限公司' -> '元太'",
+    "6263 自動校正：名稱 '普萊德科技股份有限公司' -> '普萊德'",
+    "7717 自動校正：名稱 '英屬開曼群島商萊德光電(股)公司' -> '萊德光電-KY'"
+  ],
+  "records": [
+    {
+      "item": {
+        "code": "2330",
+        "name": "台積電",
+        "market": "TW",
+        "en_keywords": "TSMC semiconductor"
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:2330.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:2330.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:2330",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": "INTL RSS: 404 Client Error: Not Found for url: https://news.google.com/rss/search?q=TSMC%20semiconductor&hl=en-US&gl=US&ceid=US:en"
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 2180.0,
+        "pct_change": 1.63,
+        "volume_lots": 37731,
+        "vol_ma5_lots": 47206,
+        "ma5": 2147.0,
+        "ma10": 2139.5,
+        "ma20": 2213.0,
+        "ma60": 2371.2,
+        "kd_k": 50.4,
+        "kd_d": 42.1,
+        "rsi14": 45.4,
+        "macd_hist": 1.53,
+        "atr14": 89.19,
+        "support_20d": 1970.0,
+        "resistance_20d": 2395.0,
+        "tech_score": -2,
+        "tech_reasons": [
+          "-1 收盤 2180.00 跌破月線 (MA20 2213.00)",
+          "-1 位於季線 (MA60 2371.20) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+2 MACD 柱狀體剛由負翻正（短線轉折）",
+          "-1 價漲量縮（今日 37731 張低於 5 日均量 47206 張）"
+        ]
+      },
+      "valuation": {
+        "code": "2330",
+        "sector": "Technology",
+        "industry": "半導體業",
+        "pe_ratio": 22.4,
+        "pb_ratio": 8.08,
+        "dividend_yield_pct": 1.1,
+        "trailing_eps": 97.47,
+        "forward_eps": 149.95,
+        "book_value": 269.85,
+        "market_cap_b": 565325.6,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 29.43,
+            "revenue_b": 14942.43,
+            "net_income_b": 7630.64
+          },
+          {
+            "period": "2026-06",
+            "eps": 27.25,
+            "revenue_b": 12703.8,
+            "net_income_b": 7065.62
+          },
+          {
+            "period": "2026-03",
+            "eps": 22.08,
+            "revenue_b": 11341.03,
+            "net_income_b": 5724.8
+          },
+          {
+            "period": "2025-12",
+            "eps": 19.5,
+            "revenue_b": 10460.9,
+            "net_income_b": 4854.65
+          },
+          {
+            "period": "2025-09",
+            "eps": 17.44,
+            "revenue_b": 9899.18,
+            "net_income_b": 4523.01
+          },
+          {
+            "period": "2025-06",
+            "eps": 15.36,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "2330",
+        "company_name": "台積電",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 586890319.0,
+        "mom_pct": 14.66,
+        "yoy_pct": 59.71,
+        "cum_revenue_k": 4485617293.0,
+        "cum_yoy_pct": 43.29
+      },
+      "chips": {
+        "code": "2330",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -8711,
+        "trust_1d_lots": 912,
+        "dealer_1d_lots": 592,
+        "total_1d_lots": -7206,
+        "foreign_5d_lots": -68954,
+        "trust_5d_lots": 9091,
+        "dealer_5d_lots": 4667,
+        "total_5d_lots": -55194,
+        "foreign_streak_days": -5,
+        "trust_streak_days": 5,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": -11039,
+            "trust_lots": 1294,
+            "dealer_lots": 2665,
+            "total_lots": -7080
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -4098,
+            "trust_lots": 918,
+            "dealer_lots": 388,
+            "total_lots": -2792
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -26972,
+            "trust_lots": 4791,
+            "dealer_lots": -439,
+            "total_lots": -22619
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": -18134,
+            "trust_lots": 1176,
+            "dealer_lots": 1461,
+            "total_lots": -15497
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -8711,
+            "trust_lots": 912,
+            "dealer_lots": 592,
+            "total_lots": -7206
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 25 Nov 2026 02:28",
+          "title": "【即時新聞】2330股價重挫7.85%跌至2055元，外資狂倒還能追嗎？ - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 16 Nov 2026 08:31",
+          "title": "2026台積電配息整理｜什麼時候除息？下季調升至9元？同步通過認購Anthropic、OpenAI，最後買進日、股利發放日一次看｜股市話題｜豐雲學堂2026 年 11 月 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Sun, 22 Nov 2026 04:23",
+          "title": "2330 台積電 - 股票市場是一種風險控管的心理行為- 股市爆料同學會 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Sat, 21 Nov 2026 07:05",
+          "title": "散戶搶購台積電零股衝241億 杜金龍曝合理價、分批買進區 - 自由財經",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          2310.0,
+          2345.0,
+          2310.0,
+          2330.0
+        ],
+        [
+          2300.0,
+          2335.0,
+          2280.0,
+          2295.0
+        ],
+        [
+          2320.0,
+          2320.0,
+          2235.0,
+          2260.0
+        ],
+        [
+          2250.0,
+          2285.0,
+          2235.0,
+          2240.0
+        ],
+        [
+          2020.0,
+          2195.0,
+          2020.0,
+          2135.0
+        ],
+        [
+          2210.0,
+          2290.0,
+          2190.0,
+          2235.0
+        ],
+        [
+          2265.0,
+          2285.0,
+          2230.0,
+          2285.0
+        ],
+        [
+          2330.0,
+          2395.0,
+          2305.0,
+          2395.0
+        ],
+        [
+          2385.0,
+          2395.0,
+          2330.0,
+          2340.0
+        ],
+        [
+          2375.0,
+          2390.0,
+          2340.0,
+          2350.0
+        ],
+        [
+          2340.0,
+          2350.0,
+          2215.0,
+          2215.0
+        ],
+        [
+          2195.0,
+          2270.0,
+          2155.0,
+          2170.0
+        ],
+        [
+          2200.0,
+          2210.0,
+          2150.0,
+          2175.0
+        ],
+        [
+          2165.0,
+          2190.0,
+          2085.0,
+          2100.0
+        ],
+        [
+          2035.0,
+          2060.0,
+          1970.0,
+          2000.0
+        ],
+        [
+          1990.0,
+          2050.0,
+          1970.0,
+          2030.0
+        ],
+        [
+          2230.0,
+          2230.0,
+          2230.0,
+          2230.0
+        ],
+        [
+          2150.0,
+          2170.0,
+          2020.0,
+          2150.0
+        ],
+        [
+          2150.0,
+          2170.0,
+          2120.0,
+          2145.0
+        ],
+        [
+          2145.0,
+          2180.0,
+          2135.0,
+          2180.0
+        ]
+      ],
+      "factors": {
+        "momentum": 39.0,
+        "stability": 42.2,
+        "chips": 44.0,
+        "value": 56.0,
+        "composite_score": 45.1,
+        "volatility_20d_pct": 59.8,
+        "max_drawdown_20d_pct": -16.5,
+        "pullback_to_ma20_pct": -1.49,
+        "overhead_supply_pct": 72.2,
+        "ref_buy_low": 2114.6,
+        "ref_buy_high": 2180.0,
+        "ref_stop_loss": 1940.45,
+        "ref_target_price": 2466.85
+      },
+      "risk": {
+        "risk_score": 47.2,
+        "risk_level": "medium",
+        "risk_penalty": 8.5,
+        "red_flags": [],
+        "risk_flags": [
+          "上方套牢籌碼偏重(72%)",
+          "高股價淨值比(PB 8.08)",
+          "外資連續賣超(5日)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 36.6
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "減碼",
+        "override_reason": null,
+        "computed_rr": 1.2,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "0050",
+        "name": "元大台灣50",
+        "market": "TW",
+        "en_keywords": "Taiwan TAIEX stock market"
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:0050.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:0050.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:0050",
+            "ok": true,
+            "record_count": 6,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 92.4,
+        "pct_change": -0.48,
+        "volume_lots": 106792,
+        "vol_ma5_lots": 264679,
+        "ma5": 91.65,
+        "ma10": 91.74,
+        "ma20": 95.77,
+        "ma60": 105.2,
+        "kd_k": 47.7,
+        "kd_d": 39.6,
+        "rsi14": 43.0,
+        "macd_hist": 0.0,
+        "atr14": 4.12,
+        "support_20d": 83.5,
+        "resistance_20d": 104.45,
+        "tech_score": -1,
+        "tech_reasons": [
+          "-1 收盤 92.40 跌破月線 (MA20 95.77)",
+          "-1 位於季線 (MA60 105.20) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+2 MACD 柱狀體剛由負翻正（短線轉折）"
+        ]
+      },
+      "valuation": {
+        "code": "0050",
+        "sector": "",
+        "industry": "ETF",
+        "pe_ratio": 24.2,
+        "pb_ratio": null,
+        "dividend_yield_pct": 1.53,
+        "trailing_eps": null,
+        "forward_eps": null,
+        "book_value": null,
+        "market_cap_b": null,
+        "quarterly_history": []
+      },
+      "revenue": null,
+      "chips": {
+        "code": "0050",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": 11484,
+        "trust_1d_lots": 2150,
+        "dealer_1d_lots": -2764,
+        "total_1d_lots": 10870,
+        "foreign_5d_lots": -167414,
+        "trust_5d_lots": 46220,
+        "dealer_5d_lots": -146810,
+        "total_5d_lots": -268003,
+        "foreign_streak_days": 1,
+        "trust_streak_days": 3,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": -37983,
+            "trust_lots": 6550,
+            "dealer_lots": -126835,
+            "total_lots": -158268
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -4136,
+            "trust_lots": 0,
+            "dealer_lots": 1564,
+            "total_lots": -2572
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -116905,
+            "trust_lots": 22520,
+            "dealer_lots": -43984,
+            "total_lots": -138369
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": -19874,
+            "trust_lots": 15000,
+            "dealer_lots": 25209,
+            "total_lots": 20336
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": 11484,
+            "trust_lots": 2150,
+            "dealer_lots": -2764,
+            "total_lots": 10870
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 10 Nov 2026 02:20",
+          "title": "【台股 0050 懶人包】0050 最新配息與成分股名單！0050、006208 費用比較及 00631L 正2 差異一次看 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 27 Nov 2026 01:45",
+          "title": "006208擬1拆7比0050更親民！搭配009826降低單一市場集中風險| 存股族愛ETF | 股市 - UDN",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 27 Nov 2026 01:49",
+          "title": "0050 元大台灣50 - 看懂這場「800 億美元強制拋售」的本質- 股市爆料同學會 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 04 Nov 2026 08:00",
+          "title": "0050跌破百元！手握200萬想進場 他猶豫「改買正2」 內行建議：放越久贏面越大 - Yahoo股市",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_INTL_01",
+          "source": "國際產業RSS",
+          "published_at": "Fri, 06 Nov 2026 08:00",
+          "title": "Taiwan Activates Market-Stabilization Measures to Stem AI Bleeding - WSJ",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_INTL_02",
+          "source": "國際產業RSS",
+          "published_at": "Fri, 27 Nov 2026 07:26",
+          "title": "Stock market jitters weigh on Taiwan consumer confidence: Survey - Focus Taiwan",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          103.4,
+          104.45,
+          103.05,
+          104.1
+        ],
+        [
+          102.5,
+          103.35,
+          100.5,
+          100.6
+        ],
+        [
+          101.55,
+          101.65,
+          97.55,
+          99.85
+        ],
+        [
+          99.4,
+          99.75,
+          96.9,
+          97.15
+        ],
+        [
+          89.95,
+          94.45,
+          87.55,
+          92.5
+        ],
+        [
+          95.65,
+          99.0,
+          94.5,
+          97.45
+        ],
+        [
+          99.55,
+          100.5,
+          97.8,
+          99.7
+        ],
+        [
+          101.0,
+          103.25,
+          99.8,
+          103.2
+        ],
+        [
+          103.5,
+          104.2,
+          100.8,
+          100.95
+        ],
+        [
+          102.85,
+          104.4,
+          102.1,
+          102.5
+        ],
+        [
+          101.2,
+          101.45,
+          96.45,
+          96.45
+        ],
+        [
+          94.55,
+          97.45,
+          93.25,
+          94.0
+        ],
+        [
+          95.7,
+          95.95,
+          92.35,
+          94.1
+        ],
+        [
+          94.05,
+          94.5,
+          89.8,
+          90.2
+        ],
+        [
+          87.25,
+          88.05,
+          83.95,
+          84.45
+        ],
+        [
+          84.4,
+          87.5,
+          83.5,
+          87.0
+        ],
+        [
+          95.7,
+          95.7,
+          95.7,
+          95.7
+        ],
+        [
+          91.7,
+          91.85,
+          86.2,
+          90.3
+        ],
+        [
+          91.6,
+          93.2,
+          90.8,
+          92.85
+        ],
+        [
+          92.8,
+          93.0,
+          91.6,
+          92.4
+        ]
+      ],
+      "factors": {
+        "momentum": 47.0,
+        "stability": 39.5,
+        "chips": 58.5,
+        "value": 54.0,
+        "composite_score": 50.1,
+        "volatility_20d_pct": 67.0,
+        "max_drawdown_20d_pct": -19.5,
+        "pullback_to_ma20_pct": -3.52,
+        "overhead_supply_pct": 66.6,
+        "ref_buy_low": 89.63,
+        "ref_buy_high": 92.4,
+        "ref_stop_loss": 82.25,
+        "ref_target_price": 107.58
+      },
+      "risk": {
+        "risk_score": 16.7,
+        "risk_level": "low",
+        "risk_penalty": 3.0,
+        "red_flags": [],
+        "risk_flags": [
+          "上方套牢籌碼偏重(67%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 47.1
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 1.5,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "2308",
+        "name": "台達電",
+        "market": "TW",
+        "en_keywords": "Delta Electronics AI power"
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:2308.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:2308.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:2308",
+            "ok": true,
+            "record_count": 6,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 1125.0,
+        "pct_change": 0.45,
+        "volume_lots": 14494,
+        "vol_ma5_lots": 20998,
+        "ma5": 1075.0,
+        "ma10": 1051.0,
+        "ma20": 1137.5,
+        "ma60": 1546.58,
+        "kd_k": 62.9,
+        "kd_d": 43.5,
+        "rsi14": 42.6,
+        "macd_hist": 20.71,
+        "atr14": 95.48,
+        "support_20d": 864.0,
+        "resistance_20d": 1365.0,
+        "tech_score": -3,
+        "tech_reasons": [
+          "-1 收盤 1125.00 跌破月線 (MA20 1137.50)",
+          "-1 位於季線 (MA60 1546.58) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強",
+          "-1 價漲量縮（今日 14494 張低於 5 日均量 20998 張）"
+        ]
+      },
+      "valuation": {
+        "code": "2308",
+        "sector": "Technology",
+        "industry": "電子零組件業",
+        "pe_ratio": 33.8,
+        "pb_ratio": 9.18,
+        "dividend_yield_pct": 1.03,
+        "trailing_eps": 33.24,
+        "forward_eps": 60.37,
+        "book_value": 122.5,
+        "market_cap_b": 29222.4,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 9.03,
+            "revenue_b": 1970.59,
+            "net_income_b": 234.95
+          },
+          {
+            "period": "2026-06",
+            "eps": 9.67,
+            "revenue_b": 1832.56,
+            "net_income_b": 251.36
+          },
+          {
+            "period": "2026-03",
+            "eps": 7.9,
+            "revenue_b": 1593.53,
+            "net_income_b": 205.56
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 1616.13,
+            "net_income_b": 173.24
+          },
+          {
+            "period": "2025-06",
+            "eps": 5.36,
+            "revenue_b": 1240.35,
+            "net_income_b": 139.48
+          },
+          {
+            "period": "2025-03",
+            "eps": 3.93,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "2308",
+        "company_name": "台達電",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 74666163.0,
+        "mom_pct": 14.17,
+        "yoy_pct": 30.12,
+        "cum_revenue_k": 614333699.0,
+        "cum_yoy_pct": 36.32
+      },
+      "chips": {
+        "code": "2308",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -2084,
+        "trust_1d_lots": 41,
+        "dealer_1d_lots": -40,
+        "total_1d_lots": -2083,
+        "foreign_5d_lots": -7337,
+        "trust_5d_lots": 3156,
+        "dealer_5d_lots": -785,
+        "total_5d_lots": -4967,
+        "foreign_streak_days": -4,
+        "trust_streak_days": 3,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 1043,
+            "trust_lots": 174,
+            "dealer_lots": -736,
+            "total_lots": 480
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -460,
+            "trust_lots": -56,
+            "dealer_lots": 29,
+            "total_lots": -487
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -1423,
+            "trust_lots": 1804,
+            "dealer_lots": -140,
+            "total_lots": 241
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": -4413,
+            "trust_lots": 1193,
+            "dealer_lots": 102,
+            "total_lots": -3118
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -2084,
+            "trust_lots": 41,
+            "dealer_lots": -40,
+            "total_lots": -2083
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 23 Nov 2026 09:03",
+          "title": "台達電成反彈先鋒軍？今鎖漲停衝990元 分析師：續抱有望重迎千元 - Yahoo股市",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 25 Nov 2026 05:48",
+          "title": "台達電（2308）做什麼？能否守住千元股價？從電源龍頭到AI 資料中心布局一次看｜股市話題｜豐雲學堂2026 年 11 月 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 26 Nov 2026 03:12",
+          "title": "台達電（2308）黃仁勳回來了－熱門話題｜股市爆料同學會 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 13 Nov 2026 08:00",
+          "title": "【股市焦點】台達電10月營收創高仍有隱憂！新光證券：外資目標價在這區間 - 鉅亨網",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_INTL_01",
+          "source": "國際產業RSS",
+          "published_at": "Sat, 28 Nov 2026 07:11",
+          "title": "Why Delta Electronics Stock Is A Key AI Data Center Play Outside China - Yahoo Finance",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_INTL_02",
+          "source": "國際產業RSS",
+          "published_at": "Wed, 25 Nov 2026 21:21",
+          "title": "Delta Electronics Highlights Its Future-Ready AI Containerized Data Center, Industrial Automation and Energy Infrastructure Solutions at IIEE Expo 202 - us.acrofan.com",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          1255.0,
+          1365.0,
+          1255.0,
+          1355.0
+        ],
+        [
+          1320.0,
+          1355.0,
+          1265.0,
+          1270.0
+        ],
+        [
+          1290.0,
+          1305.0,
+          1160.0,
+          1220.0
+        ],
+        [
+          1160.0,
+          1190.0,
+          1120.0,
+          1130.0
+        ],
+        [
+          1020.0,
+          1070.0,
+          1020.0,
+          1055.0
+        ],
+        [
+          1130.0,
+          1160.0,
+          1105.0,
+          1160.0
+        ],
+        [
+          1275.0,
+          1275.0,
+          1245.0,
+          1275.0
+        ],
+        [
+          1295.0,
+          1295.0,
+          1230.0,
+          1295.0
+        ],
+        [
+          1285.0,
+          1335.0,
+          1235.0,
+          1240.0
+        ],
+        [
+          1280.0,
+          1315.0,
+          1225.0,
+          1240.0
+        ],
+        [
+          1170.0,
+          1200.0,
+          1120.0,
+          1120.0
+        ],
+        [
+          1030.0,
+          1105.0,
+          1025.0,
+          1055.0
+        ],
+        [
+          1100.0,
+          1100.0,
+          1000.0,
+          1060.0
+        ],
+        [
+          1090.0,
+          1115.0,
+          989.0,
+          1000.0
+        ],
+        [
+          932.0,
+          950.0,
+          900.0,
+          900.0
+        ],
+        [
+          864.0,
+          990.0,
+          864.0,
+          990.0
+        ],
+        [
+          1085.0,
+          1085.0,
+          1085.0,
+          1085.0
+        ],
+        [
+          1095.0,
+          1115.0,
+          989.0,
+          1055.0
+        ],
+        [
+          1110.0,
+          1140.0,
+          1065.0,
+          1120.0
+        ],
+        [
+          1120.0,
+          1130.0,
+          1095.0,
+          1125.0
+        ]
+      ],
+      "factors": {
+        "momentum": 37.0,
+        "stability": 5.0,
+        "chips": 41.0,
+        "value": 54.0,
+        "composite_score": 35.9,
+        "volatility_20d_pct": 107.0,
+        "max_drawdown_20d_pct": -33.6,
+        "pullback_to_ma20_pct": -1.1,
+        "overhead_supply_pct": 72.6,
+        "ref_buy_low": 1091.25,
+        "ref_buy_high": 1125.0,
+        "ref_stop_loss": 900.0,
+        "ref_target_price": 1405.95
+      },
+      "risk": {
+        "risk_score": 47.2,
+        "risk_level": "medium",
+        "risk_penalty": 8.5,
+        "red_flags": [],
+        "risk_flags": [
+          "上方套牢籌碼偏重(73%)",
+          "高股價淨值比(PB 9.18)",
+          "外資連續賣超(4日)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 27.4
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "減碼",
+        "override_reason": null,
+        "computed_rr": 1.25,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "8069",
+        "name": "元太",
+        "market": "TWO",
+        "en_keywords": "E Ink e-paper"
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:8069.TWO",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TWO",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TWO",
+            "ok": true,
+            "record_count": 898,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TWO",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:8069.TWO",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:8069",
+            "ok": true,
+            "record_count": 6,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 124.5,
+        "pct_change": -1.97,
+        "volume_lots": 4948,
+        "vol_ma5_lots": 14912,
+        "ma5": 124.4,
+        "ma10": 129.6,
+        "ma20": 136.85,
+        "ma60": 144.91,
+        "kd_k": 26.1,
+        "kd_d": 25.8,
+        "rsi14": 38.7,
+        "macd_hist": -1.4,
+        "atr14": 8.25,
+        "support_20d": 116.5,
+        "resistance_20d": 155.5,
+        "tech_score": -2,
+        "tech_reasons": [
+          "-1 收盤 124.50 跌破月線 (MA20 136.85)",
+          "-1 位於季線 (MA60 144.91) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強"
+        ]
+      },
+      "valuation": {
+        "code": "8069",
+        "sector": "Technology",
+        "industry": "光電業",
+        "pe_ratio": 14.0,
+        "pb_ratio": 1.75,
+        "dividend_yield_pct": 4.73,
+        "trailing_eps": 8.88,
+        "forward_eps": 12.41,
+        "book_value": 71.28,
+        "market_cap_b": 1438.2,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 2.29,
+            "revenue_b": 99.36,
+            "net_income_b": 26.52
+          },
+          {
+            "period": "2026-06",
+            "eps": 3.2,
+            "revenue_b": 102.16,
+            "net_income_b": 37.33
+          },
+          {
+            "period": "2026-03",
+            "eps": 2.4,
+            "revenue_b": 86.33,
+            "net_income_b": 27.85
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 70.16,
+            "net_income_b": 11.19
+          },
+          {
+            "period": "2025-09",
+            "eps": 3.67,
+            "revenue_b": 104.15,
+            "net_income_b": 42.28
+          },
+          {
+            "period": "2025-06",
+            "eps": 2.57,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "8069",
+        "company_name": "元太",
+        "market": "TWO",
+        "year_month": "11510",
+        "revenue_k": 3747462.0,
+        "mom_pct": 3.71,
+        "yoy_pct": 74.42,
+        "cum_revenue_k": 32532914.0,
+        "cum_yoy_pct": 4.11
+      },
+      "chips": {
+        "code": "8069",
+        "market": "TWO",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -197,
+        "trust_1d_lots": -2,
+        "dealer_1d_lots": -122,
+        "total_1d_lots": -321,
+        "foreign_5d_lots": -55,
+        "trust_5d_lots": 2306,
+        "dealer_5d_lots": -1030,
+        "total_5d_lots": 1223,
+        "foreign_streak_days": -1,
+        "trust_streak_days": -3,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 1026,
+            "trust_lots": 301,
+            "dealer_lots": -555,
+            "total_lots": 772
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -4276,
+            "trust_lots": 2039,
+            "dealer_lots": -273,
+            "total_lots": -2510
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": 1284,
+            "trust_lots": -18,
+            "dealer_lots": -91,
+            "total_lots": 1176
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 2108,
+            "trust_lots": -14,
+            "dealer_lots": 11,
+            "total_lots": 2106
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -197,
+            "trust_lots": -2,
+            "dealer_lots": -122,
+            "total_lots": -321
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Sat, 28 Nov 2026 17:21",
+          "title": "元太(8069) 個股概覽 | 個股 - 股市 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 10 Aug 2026 07:00",
+          "title": "元太（8069）股價預測：元太現在可以買嗎？ - TOP1markets",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 10 Aug 2026 07:00",
+          "title": "【即時新聞】元太(8069)遭降評重挫跌停！資金轉進這「6檔概念股」接棒亮燈？ - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 13 Aug 2026 07:00",
+          "title": "8069 元太- 法說會整理- 股市爆料同學會 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_INTL_01",
+          "source": "國際產業RSS",
+          "published_at": "Mon, 02 Nov 2026 08:00",
+          "title": "This $48 e-paper display can be whatever you want it to be - Ars Technica",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_INTL_02",
+          "source": "國際產業RSS",
+          "published_at": "Fri, 27 Nov 2026 08:02",
+          "title": "The Top 10 Best E-readers for 2026 - Good e-Reader",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          149.0,
+          155.5,
+          148.5,
+          152.5
+        ],
+        [
+          151.0,
+          153.0,
+          143.0,
+          143.5
+        ],
+        [
+          145.0,
+          146.0,
+          140.0,
+          144.5
+        ],
+        [
+          145.0,
+          146.5,
+          141.0,
+          141.0
+        ],
+        [
+          129.5,
+          143.5,
+          129.0,
+          142.5
+        ],
+        [
+          145.0,
+          150.5,
+          143.5,
+          144.0
+        ],
+        [
+          144.0,
+          150.0,
+          141.0,
+          142.0
+        ],
+        [
+          142.0,
+          147.0,
+          139.5,
+          145.0
+        ],
+        [
+          145.5,
+          150.0,
+          138.5,
+          140.0
+        ],
+        [
+          141.0,
+          147.0,
+          140.0,
+          146.0
+        ],
+        [
+          145.5,
+          147.5,
+          137.0,
+          137.5
+        ],
+        [
+          136.0,
+          144.0,
+          132.0,
+          139.0
+        ],
+        [
+          142.0,
+          142.5,
+          135.0,
+          140.5
+        ],
+        [
+          139.0,
+          140.5,
+          130.0,
+          132.5
+        ],
+        [
+          129.0,
+          129.0,
+          122.0,
+          124.5
+        ],
+        [
+          121.0,
+          127.5,
+          120.0,
+          121.0
+        ],
+        [
+          131.5,
+          132.0,
+          119.5,
+          129.0
+        ],
+        [
+          122.5,
+          127.5,
+          116.5,
+          120.5
+        ],
+        [
+          122.5,
+          129.0,
+          122.5,
+          127.0
+        ],
+        [
+          127.0,
+          127.5,
+          123.5,
+          124.5
+        ]
+      ],
+      "factors": {
+        "momentum": 39.0,
+        "stability": 26.0,
+        "chips": 61.5,
+        "value": 79.0,
+        "composite_score": 52.0,
+        "volatility_20d_pct": 63.6,
+        "max_drawdown_20d_pct": -21.0,
+        "pullback_to_ma20_pct": -9.02,
+        "overhead_supply_pct": 94.8,
+        "ref_buy_low": 120.77,
+        "ref_buy_high": 124.5,
+        "ref_stop_loss": 112.12,
+        "ref_target_price": 160.16
+      },
+      "risk": {
+        "risk_score": 30.6,
+        "risk_level": "medium",
+        "risk_penalty": 5.5,
+        "red_flags": [],
+        "risk_flags": [
+          "月線下且MACD偏空",
+          "上方套牢籌碼偏重(95%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 46.5
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 2.88,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "2412",
+        "name": "中華電",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:2412.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:2412.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:2412",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 165.5,
+        "pct_change": -0.6,
+        "volume_lots": 46412,
+        "vol_ma5_lots": 51029,
+        "ma5": 164.9,
+        "ma10": 164.55,
+        "ma20": 162.85,
+        "ma60": 152.07,
+        "kd_k": 50.1,
+        "kd_d": 51.7,
+        "rsi14": 62.8,
+        "macd_hist": -0.32,
+        "atr14": 4.51,
+        "support_20d": 156.5,
+        "resistance_20d": 171.0,
+        "tech_score": 2,
+        "tech_reasons": [
+          "+1 收盤 165.50 站穩月線 (MA20 162.85)",
+          "+1 站穩季線 (MA60 152.07) 之上，中期趨勢偏多",
+          "+1 月線翻揚助漲",
+          "-1 MACD 動能轉弱"
+        ]
+      },
+      "valuation": {
+        "code": "2412",
+        "sector": "Communication Services",
+        "industry": "通信網路業",
+        "pe_ratio": 30.4,
+        "pb_ratio": 3.39,
+        "dividend_yield_pct": 3.14,
+        "trailing_eps": 5.44,
+        "forward_eps": 5.4,
+        "book_value": 48.75,
+        "market_cap_b": 12838.6,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 1.57,
+            "revenue_b": 672.6,
+            "net_income_b": 122.22
+          },
+          {
+            "period": "2026-06",
+            "eps": 1.37,
+            "revenue_b": 609.92,
+            "net_income_b": 106.41
+          },
+          {
+            "period": "2026-03",
+            "eps": 1.3,
+            "revenue_b": 596.7,
+            "net_income_b": 101.1
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 653.24,
+            "net_income_b": 92.99
+          },
+          {
+            "period": "2025-09",
+            "eps": 1.22,
+            "revenue_b": 576.02,
+            "net_income_b": 94.4
+          },
+          {
+            "period": "2025-06",
+            "eps": 1.31,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "2412",
+        "company_name": "中華電",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 23747731.0,
+        "mom_pct": -2.67,
+        "yoy_pct": 13.45,
+        "cum_revenue_k": 212692806.0,
+        "cum_yoy_pct": 11.13
+      },
+      "chips": {
+        "code": "2412",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -24273,
+        "trust_1d_lots": 22766,
+        "dealer_1d_lots": 898,
+        "total_1d_lots": -609,
+        "foreign_5d_lots": -59883,
+        "trust_5d_lots": 83168,
+        "dealer_5d_lots": 2475,
+        "total_5d_lots": 25761,
+        "foreign_streak_days": -5,
+        "trust_streak_days": 5,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": -1491,
+            "trust_lots": 9708,
+            "dealer_lots": 279,
+            "total_lots": 8496
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -7958,
+            "trust_lots": 13665,
+            "dealer_lots": 17,
+            "total_lots": 5725
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -11621,
+            "trust_lots": 16356,
+            "dealer_lots": 239,
+            "total_lots": 4974
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": -14540,
+            "trust_lots": 20673,
+            "dealer_lots": 1042,
+            "total_lots": 7175
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -24273,
+            "trust_lots": 22766,
+            "dealer_lots": 898,
+            "total_lots": -609
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Sat, 28 Nov 2026 13:28",
+          "title": "中華電(2412) 個股概覽 | 個股 - 股市 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 19 Nov 2026 08:25",
+          "title": "中華電（2412）做什麼？電信龍頭為何股價逆勢創高？AI資料中心、資產活化、新創布局全解析｜股市話題 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 24 Nov 2026 14:34",
+          "title": "反指標女神喊「明天要崩」！點名讚中華電抗跌　股民嚇瘋：別過來 - ETtoday財經雲",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 24 Nov 2026 03:07",
+          "title": "【即時新聞】中華電(2412)獲利創高逆勢領漲，這「3檔概念股」成資金避風港！ - CMoney投資網誌",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          161.0,
+          161.5,
+          157.5,
+          159.5
+        ],
+        [
+          158.5,
+          160.5,
+          157.5,
+          159.0
+        ],
+        [
+          159.5,
+          161.5,
+          159.0,
+          161.5
+        ],
+        [
+          162.0,
+          166.5,
+          160.5,
+          161.5
+        ],
+        [
+          158.0,
+          164.0,
+          156.5,
+          163.5
+        ],
+        [
+          162.0,
+          163.0,
+          158.0,
+          159.0
+        ],
+        [
+          156.5,
+          160.5,
+          156.5,
+          159.5
+        ],
+        [
+          159.5,
+          161.0,
+          156.5,
+          161.0
+        ],
+        [
+          159.5,
+          162.5,
+          159.5,
+          162.0
+        ],
+        [
+          162.0,
+          165.0,
+          161.0,
+          165.0
+        ],
+        [
+          165.0,
+          168.0,
+          163.5,
+          163.5
+        ],
+        [
+          166.5,
+          166.5,
+          162.0,
+          164.5
+        ],
+        [
+          164.5,
+          165.5,
+          163.0,
+          164.5
+        ],
+        [
+          165.0,
+          171.0,
+          165.0,
+          166.0
+        ],
+        [
+          166.0,
+          167.5,
+          160.0,
+          162.5
+        ],
+        [
+          161.5,
+          166.0,
+          161.5,
+          164.5
+        ],
+        [
+          162.0,
+          170.5,
+          160.5,
+          164.5
+        ],
+        [
+          163.5,
+          167.0,
+          163.0,
+          163.5
+        ],
+        [
+          164.5,
+          170.0,
+          164.5,
+          166.5
+        ],
+        [
+          166.5,
+          169.0,
+          165.5,
+          165.5
+        ]
+      ],
+      "factors": {
+        "momentum": 71.0,
+        "stability": 76.5,
+        "chips": 72.0,
+        "value": 58.0,
+        "composite_score": 69.1,
+        "volatility_20d_pct": 19.3,
+        "max_drawdown_20d_pct": -2.8,
+        "pullback_to_ma20_pct": 1.63,
+        "overhead_supply_pct": 13.2,
+        "ref_buy_low": 160.53,
+        "ref_buy_high": 165.5,
+        "ref_stop_loss": 154.15,
+        "ref_target_price": 176.13
+      },
+      "risk": {
+        "risk_score": 16.7,
+        "risk_level": "low",
+        "risk_penalty": 3.0,
+        "red_flags": [],
+        "risk_flags": [
+          "外資連續賣超(5日)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 66.1
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "續抱",
+        "override_reason": null,
+        "computed_rr": 0.94,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "2303",
+        "name": "聯電",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:2303.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:2303.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:2303",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 87.5,
+        "pct_change": -1.46,
+        "volume_lots": 103751,
+        "vol_ma5_lots": 171319,
+        "ma5": 89.82,
+        "ma10": 89.82,
+        "ma20": 95.54,
+        "ma60": 125.4,
+        "kd_k": 39.6,
+        "kd_d": 34.6,
+        "rsi14": 37.3,
+        "macd_hist": 0.69,
+        "atr14": 6.62,
+        "support_20d": 79.4,
+        "resistance_20d": 111.0,
+        "tech_score": -2,
+        "tech_reasons": [
+          "-1 收盤 87.50 跌破月線 (MA20 95.54)",
+          "-1 位於季線 (MA60 125.40) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強"
+        ]
+      },
+      "valuation": {
+        "code": "2303",
+        "sector": "Technology",
+        "industry": "半導體業",
+        "pe_ratio": 13.1,
+        "pb_ratio": 2.33,
+        "dividend_yield_pct": 2.98,
+        "trailing_eps": 6.7,
+        "forward_eps": 7.16,
+        "book_value": 37.55,
+        "market_cap_b": 10971.6,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 1.31,
+            "revenue_b": 742.39,
+            "net_income_b": 164.34
+          },
+          {
+            "period": "2026-06",
+            "eps": 3.37,
+            "revenue_b": 687.33,
+            "net_income_b": 422.6
+          },
+          {
+            "period": "2026-03",
+            "eps": 1.29,
+            "revenue_b": 610.38,
+            "net_income_b": 161.71
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 618.1,
+            "net_income_b": 86.99
+          },
+          {
+            "period": "2025-09",
+            "eps": null,
+            "revenue_b": 591.27,
+            "net_income_b": 149.82
+          },
+          {
+            "period": "2025-06",
+            "eps": 0.71,
+            "revenue_b": null,
+            "net_income_b": null
+          },
+          {
+            "period": "2025-03",
+            "eps": 0.62,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "2303",
+        "company_name": "聯電",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 25197532.0,
+        "mom_pct": -0.6,
+        "yoy_pct": 18.33,
+        "cum_revenue_k": 229207213.0,
+        "cum_yoy_pct": 16.33
+      },
+      "chips": {
+        "code": "2303",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -17426,
+        "trust_1d_lots": 18671,
+        "dealer_1d_lots": -1103,
+        "total_1d_lots": 141,
+        "foreign_5d_lots": -116649,
+        "trust_5d_lots": 51081,
+        "dealer_5d_lots": -2083,
+        "total_5d_lots": -67653,
+        "foreign_streak_days": -4,
+        "trust_streak_days": 3,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 2433,
+            "trust_lots": 1815,
+            "dealer_lots": -386,
+            "total_lots": 3862
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -18764,
+            "trust_lots": -100,
+            "dealer_lots": 121,
+            "total_lots": -18744
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -60988,
+            "trust_lots": 20197,
+            "dealer_lots": -1865,
+            "total_lots": -42656
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": -21904,
+            "trust_lots": 10498,
+            "dealer_lots": 1150,
+            "total_lots": -10256
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -17426,
+            "trust_lots": 18671,
+            "dealer_lots": -1103,
+            "total_lots": 141
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 20 Jul 2026 07:47",
+          "title": "聯電(2303)急跌後想抄底怎麼觀察？｜大戶投策略選股｜急跌抄底地板股｜豐雲學堂2026 年 11 月 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 25 May 2026 07:00",
+          "title": "群創(3481)股價飆49元、聯電(2303)逼120元現在買還有肉？最新目標價曝光！杜金龍示警台股恐跌6千點，教你高出低進操作法 - 今周刊",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 27 Aug 2026 07:24",
+          "title": "聯電（2303）二度籌資！570億海外發債是利多還是警訊？｜股市話題｜豐雲學堂 2026 年 11 月 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 29 Apr 2026 07:00",
+          "title": "久違了！聯電明起實施庫藏股 預計買回自家股票5萬張 - 自由財經",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          109.5,
+          111.0,
+          107.5,
+          110.0
+        ],
+        [
+          109.0,
+          109.5,
+          102.0,
+          103.0
+        ],
+        [
+          107.5,
+          107.5,
+          100.0,
+          105.5
+        ],
+        [
+          102.5,
+          104.5,
+          97.9,
+          98.4
+        ],
+        [
+          88.6,
+          94.6,
+          88.6,
+          92.0
+        ],
+        [
+          93.0,
+          100.5,
+          92.0,
+          96.7
+        ],
+        [
+          99.4,
+          103.5,
+          98.0,
+          100.5
+        ],
+        [
+          101.0,
+          104.0,
+          98.6,
+          104.0
+        ],
+        [
+          105.0,
+          107.5,
+          100.0,
+          101.0
+        ],
+        [
+          104.5,
+          105.5,
+          101.0,
+          101.5
+        ],
+        [
+          101.5,
+          101.5,
+          95.0,
+          95.2
+        ],
+        [
+          91.4,
+          95.8,
+          90.2,
+          92.4
+        ],
+        [
+          94.0,
+          95.1,
+          89.2,
+          93.0
+        ],
+        [
+          93.1,
+          94.3,
+          87.7,
+          88.2
+        ],
+        [
+          85.2,
+          85.3,
+          79.4,
+          80.3
+        ],
+        [
+          83.7,
+          88.3,
+          83.5,
+          88.3
+        ],
+        [
+          97.1,
+          97.1,
+          97.1,
+          97.1
+        ],
+        [
+          89.5,
+          91.0,
+          87.4,
+          87.4
+        ],
+        [
+          87.4,
+          90.9,
+          86.6,
+          88.8
+        ],
+        [
+          88.9,
+          90.0,
+          87.5,
+          87.5
+        ]
+      ],
+      "factors": {
+        "momentum": 45.0,
+        "stability": 5.0,
+        "chips": 41.0,
+        "value": 67.0,
+        "composite_score": 41.5,
+        "volatility_20d_pct": 91.7,
+        "max_drawdown_20d_pct": -28.0,
+        "pullback_to_ma20_pct": -8.42,
+        "overhead_supply_pct": 94.4,
+        "ref_buy_low": 84.88,
+        "ref_buy_high": 87.5,
+        "ref_stop_loss": 77.57,
+        "ref_target_price": 114.33
+      },
+      "risk": {
+        "risk_score": 33.3,
+        "risk_level": "medium",
+        "risk_penalty": 6.0,
+        "red_flags": [],
+        "risk_flags": [
+          "上方套牢籌碼偏重(94%)",
+          "外資連續賣超(4日)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 35.5
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "減碼",
+        "override_reason": null,
+        "computed_rr": 2.7,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "6263",
+        "name": "普萊德",
+        "market": "TWO",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:6263.TWO",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TWO",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TWO",
+            "ok": true,
+            "record_count": 898,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TWO",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:6263.TWO",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:6263",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 143.0,
+        "pct_change": 0.35,
+        "volume_lots": 36,
+        "vol_ma5_lots": 82,
+        "ma5": 142.4,
+        "ma10": 143.3,
+        "ma20": 148.97,
+        "ma60": 160.12,
+        "kd_k": 44.0,
+        "kd_d": 38.1,
+        "rsi14": 42.0,
+        "macd_hist": -0.35,
+        "atr14": 7.03,
+        "support_20d": 132.0,
+        "resistance_20d": 169.5,
+        "tech_score": -3,
+        "tech_reasons": [
+          "-1 收盤 143.00 跌破月線 (MA20 148.97)",
+          "-1 位於季線 (MA60 160.12) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強",
+          "-1 價漲量縮（今日 36 張低於 5 日均量 82 張）"
+        ]
+      },
+      "valuation": {
+        "code": "6263",
+        "sector": "Technology",
+        "industry": "通信網路業",
+        "pe_ratio": 15.4,
+        "pb_ratio": 5.25,
+        "dividend_yield_pct": 5.45,
+        "trailing_eps": 9.27,
+        "forward_eps": null,
+        "book_value": 27.22,
+        "market_cap_b": 89.4,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 2.35,
+            "revenue_b": 5.0,
+            "net_income_b": 1.48
+          },
+          {
+            "period": "2026-06",
+            "eps": 2.43,
+            "revenue_b": 5.19,
+            "net_income_b": 1.52
+          },
+          {
+            "period": "2026-03",
+            "eps": 2.09,
+            "revenue_b": 4.49,
+            "net_income_b": 1.31
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 4.98,
+            "net_income_b": 1.51
+          },
+          {
+            "period": "2025-09",
+            "eps": 1.86,
+            "revenue_b": 4.47,
+            "net_income_b": 1.17
+          },
+          {
+            "period": "2025-06",
+            "eps": 1.91,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "6263",
+        "company_name": "普萊德",
+        "market": "TWO",
+        "year_month": "11510",
+        "revenue_k": 207510.0,
+        "mom_pct": 44.37,
+        "yoy_pct": 23.24,
+        "cum_revenue_k": 1674660.0,
+        "cum_yoy_pct": 7.74
+      },
+      "chips": {
+        "code": "6263",
+        "market": "TWO",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": 7,
+        "trust_1d_lots": 0,
+        "dealer_1d_lots": -1,
+        "total_1d_lots": 6,
+        "foreign_5d_lots": -24,
+        "trust_5d_lots": -1,
+        "dealer_5d_lots": -3,
+        "total_5d_lots": -27,
+        "foreign_streak_days": 2,
+        "trust_streak_days": 0,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 2,
+            "trust_lots": 0,
+            "dealer_lots": -6,
+            "total_lots": -3
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -23,
+            "trust_lots": 0,
+            "dealer_lots": 0,
+            "total_lots": -23
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -18,
+            "trust_lots": -1,
+            "dealer_lots": 0,
+            "total_lots": -19
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 8,
+            "trust_lots": 0,
+            "dealer_lots": 4,
+            "total_lots": 12
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": 7,
+            "trust_lots": 0,
+            "dealer_lots": -1,
+            "total_lots": 6
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 13 Aug 2026 07:00",
+          "title": "普萊德營運持續向上 - UDN",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Sun, 19 Apr 2026 07:00",
+          "title": "普萊德法說解析影片 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 09 Dec 2025 08:00",
+          "title": "普萊德聚焦AI及IoT商機；惟地緣政治擾市 - Yahoo股市",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 19 Nov 2021 22:39",
+          "title": "普萊德(6263) 今日股價與討論 - 股市爆料同學會 - CMoney",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          167.0,
+          169.5,
+          162.5,
+          162.5
+        ],
+        [
+          161.5,
+          164.0,
+          155.0,
+          157.0
+        ],
+        [
+          158.0,
+          158.0,
+          150.0,
+          155.5
+        ],
+        [
+          151.0,
+          155.0,
+          148.0,
+          148.0
+        ],
+        [
+          138.0,
+          147.5,
+          136.5,
+          145.0
+        ],
+        [
+          148.5,
+          159.5,
+          147.0,
+          156.0
+        ],
+        [
+          160.0,
+          161.5,
+          156.0,
+          157.5
+        ],
+        [
+          157.0,
+          157.0,
+          155.5,
+          157.0
+        ],
+        [
+          157.0,
+          158.5,
+          151.5,
+          152.5
+        ],
+        [
+          154.0,
+          156.5,
+          153.5,
+          155.5
+        ],
+        [
+          155.0,
+          155.0,
+          148.5,
+          148.5
+        ],
+        [
+          147.0,
+          151.5,
+          145.0,
+          147.5
+        ],
+        [
+          147.5,
+          152.0,
+          143.5,
+          149.0
+        ],
+        [
+          149.5,
+          152.0,
+          142.0,
+          142.0
+        ],
+        [
+          139.5,
+          140.0,
+          134.0,
+          134.0
+        ],
+        [
+          132.0,
+          139.0,
+          132.0,
+          137.5
+        ],
+        [
+          147.5,
+          150.0,
+          146.5,
+          148.5
+        ],
+        [
+          146.0,
+          146.0,
+          136.0,
+          140.5
+        ],
+        [
+          142.0,
+          147.0,
+          142.0,
+          142.5
+        ],
+        [
+          144.5,
+          144.5,
+          142.0,
+          143.0
+        ]
+      ],
+      "factors": {
+        "momentum": 31.0,
+        "stability": 32.6,
+        "chips": 35.0,
+        "value": 79.0,
+        "composite_score": 44.3,
+        "volatility_20d_pct": 61.8,
+        "max_drawdown_20d_pct": -20.2,
+        "pullback_to_ma20_pct": -4.01,
+        "overhead_supply_pct": 93.0,
+        "ref_buy_low": 138.71,
+        "ref_buy_high": 143.0,
+        "ref_stop_loss": 130.02,
+        "ref_target_price": 174.59
+      },
+      "risk": {
+        "risk_score": 30.6,
+        "risk_level": "medium",
+        "risk_penalty": 5.5,
+        "red_flags": [],
+        "risk_flags": [
+          "月線下且MACD偏空",
+          "上方套牢籌碼偏重(93%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 38.8
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 2.43,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "2317",
+        "name": "鴻海",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:2317.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:2317.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:2317",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 219.0,
+        "pct_change": 1.15,
+        "volume_lots": 28588,
+        "vol_ma5_lots": 52572,
+        "ma5": 214.9,
+        "ma10": 216.35,
+        "ma20": 228.15,
+        "ma60": 242.13,
+        "kd_k": 38.6,
+        "kd_d": 29.8,
+        "rsi14": 44.3,
+        "macd_hist": -0.83,
+        "atr14": 11.06,
+        "support_20d": 204.0,
+        "resistance_20d": 252.0,
+        "tech_score": -3,
+        "tech_reasons": [
+          "-1 收盤 219.00 跌破月線 (MA20 228.15)",
+          "-1 位於季線 (MA60 242.13) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強",
+          "-1 價漲量縮（今日 28588 張低於 5 日均量 52572 張）"
+        ]
+      },
+      "valuation": {
+        "code": "2317",
+        "sector": "Technology",
+        "industry": "其他電子業",
+        "pe_ratio": 13.3,
+        "pb_ratio": 1.56,
+        "dividend_yield_pct": 3.27,
+        "trailing_eps": 16.42,
+        "forward_eps": 24.36,
+        "book_value": 140.66,
+        "market_cap_b": 30822.6,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 5.46,
+            "revenue_b": 30156.34,
+            "net_income_b": 775.24
+          },
+          {
+            "period": "2026-06",
+            "eps": 4.24,
+            "revenue_b": 25258.94,
+            "net_income_b": 599.74
+          },
+          {
+            "period": "2026-03",
+            "eps": 3.52,
+            "revenue_b": 21195.33,
+            "net_income_b": 499.19
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 26063.72,
+            "net_income_b": 452.12
+          },
+          {
+            "period": "2025-09",
+            "eps": 4.08,
+            "revenue_b": 20589.49,
+            "net_income_b": 576.73
+          },
+          {
+            "period": "2025-06",
+            "eps": 3.19,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "2317",
+        "company_name": "鴻海",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 1305319612.0,
+        "mom_pct": 12.66,
+        "yoy_pct": 45.73,
+        "cum_revenue_k": 8975092122.0,
+        "cum_yoy_pct": 40.4
+      },
+      "chips": {
+        "code": "2317",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": 8216,
+        "trust_1d_lots": 275,
+        "dealer_1d_lots": 424,
+        "total_1d_lots": 8915,
+        "foreign_5d_lots": -31444,
+        "trust_5d_lots": 3462,
+        "dealer_5d_lots": 2771,
+        "total_5d_lots": -25213,
+        "foreign_streak_days": 2,
+        "trust_streak_days": 5,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": -14885,
+            "trust_lots": 249,
+            "dealer_lots": 1846,
+            "total_lots": -12791
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -888,
+            "trust_lots": 2098,
+            "dealer_lots": 802,
+            "total_lots": 2012
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -36578,
+            "trust_lots": 103,
+            "dealer_lots": -1810,
+            "total_lots": -38285
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 12691,
+            "trust_lots": 737,
+            "dealer_lots": 1509,
+            "total_lots": 14936
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": 8216,
+            "trust_lots": 275,
+            "dealer_lots": 424,
+            "total_lots": 8915
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 09 Nov 2026 08:00",
+          "title": "鴻海(2317) AI伺服器市占衝50%，緯創(3231)等供應鏈受惠？機櫃、資料中心成新戰場｜股市話題｜豐雲學堂2026 年 11 月 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 10 Aug 2026 07:00",
+          "title": "鴻海(2317)除息｜配息7.17元、除息日、發放日一次看懂 - 口袋證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 13 Oct 2026 07:00",
+          "title": "鴻海(2317)股價卡250元被嫌「真的廢」？孫慶龍卻砸880萬大買50張...比買台積電CP值高！最新目標價曝光 - 今周刊",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 10 Sep 2026 07:00",
+          "title": "鴻海(2317)太委屈，股價250元可以買？選股教練親解「黃金右下角」高勝率選股術：3檔跌深好股出列 - 今周刊",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          244.5,
+          252.0,
+          242.5,
+          251.0
+        ],
+        [
+          249.0,
+          250.0,
+          243.5,
+          245.5
+        ],
+        [
+          247.5,
+          247.5,
+          236.5,
+          240.0
+        ],
+        [
+          239.0,
+          241.5,
+          234.0,
+          235.0
+        ],
+        [
+          213.0,
+          227.5,
+          212.5,
+          224.5
+        ],
+        [
+          226.5,
+          246.0,
+          226.5,
+          239.0
+        ],
+        [
+          244.0,
+          247.5,
+          238.5,
+          241.5
+        ],
+        [
+          241.5,
+          242.5,
+          236.0,
+          242.0
+        ],
+        [
+          239.5,
+          245.0,
+          239.0,
+          240.0
+        ],
+        [
+          244.0,
+          244.5,
+          238.0,
+          241.0
+        ],
+        [
+          238.0,
+          238.0,
+          217.5,
+          218.5
+        ],
+        [
+          217.0,
+          227.5,
+          215.0,
+          219.0
+        ],
+        [
+          222.0,
+          224.5,
+          215.0,
+          221.0
+        ],
+        [
+          221.0,
+          225.5,
+          217.0,
+          220.5
+        ],
+        [
+          215.0,
+          217.0,
+          208.0,
+          210.0
+        ],
+        [
+          205.0,
+          214.5,
+          205.0,
+          206.0
+        ],
+        [
+          226.5,
+          226.5,
+          226.5,
+          226.5
+        ],
+        [
+          211.0,
+          214.0,
+          204.0,
+          206.5
+        ],
+        [
+          208.5,
+          220.0,
+          208.0,
+          216.5
+        ],
+        [
+          217.5,
+          222.0,
+          216.0,
+          219.0
+        ]
+      ],
+      "factors": {
+        "momentum": 31.0,
+        "stability": 29.7,
+        "chips": 65.0,
+        "value": 73.0,
+        "composite_score": 49.7,
+        "volatility_20d_pct": 72.3,
+        "max_drawdown_20d_pct": -17.9,
+        "pullback_to_ma20_pct": -4.01,
+        "overhead_supply_pct": 86.9,
+        "ref_buy_low": 212.43,
+        "ref_buy_high": 219.0,
+        "ref_stop_loss": 200.94,
+        "ref_target_price": 259.56
+      },
+      "risk": {
+        "risk_score": 30.6,
+        "risk_level": "medium",
+        "risk_penalty": 5.5,
+        "red_flags": [],
+        "risk_flags": [
+          "月線下且MACD偏空",
+          "上方套牢籌碼偏重(87%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 44.2
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 2.25,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "7717",
+        "name": "萊德光電-KY",
+        "market": "TWO",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:7717.TWO",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TWO",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TWO",
+            "ok": true,
+            "record_count": 898,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TWO",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:7717.TWO",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:7717",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 556.0,
+        "pct_change": 9.88,
+        "volume_lots": 262,
+        "vol_ma5_lots": 426,
+        "ma5": 499.6,
+        "ma10": 506.1,
+        "ma20": 450.68,
+        "ma60": 492.06,
+        "kd_k": 63.6,
+        "kd_d": 59.5,
+        "rsi14": 59.3,
+        "macd_hist": 10.65,
+        "atr14": 45.43,
+        "support_20d": 315.0,
+        "resistance_20d": 575.0,
+        "tech_score": 3,
+        "tech_reasons": [
+          "+1 收盤 556.00 站穩月線 (MA20 450.68)",
+          "+1 站穩季線 (MA60 492.06) 之上，中期趨勢偏多",
+          "+1 月線翻揚助漲",
+          "+1 MACD 動能轉強",
+          "-1 價漲量縮（今日 262 張低於 5 日均量 426 張）"
+        ]
+      },
+      "valuation": {
+        "code": "7717",
+        "sector": "Technology",
+        "industry": "光電業",
+        "pe_ratio": 68.0,
+        "pb_ratio": 12.48,
+        "dividend_yield_pct": 0.59,
+        "trailing_eps": 8.18,
+        "forward_eps": null,
+        "book_value": 44.55,
+        "market_cap_b": 138.1,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 2.33,
+            "revenue_b": 3.38,
+            "net_income_b": 0.58
+          },
+          {
+            "period": "2026-06",
+            "eps": 2.76,
+            "revenue_b": 3.33,
+            "net_income_b": 0.69
+          },
+          {
+            "period": "2026-03",
+            "eps": 1.57,
+            "revenue_b": 2.56,
+            "net_income_b": 0.39
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 1.84,
+            "net_income_b": 0.36
+          },
+          {
+            "period": "2025-09",
+            "eps": 1.44,
+            "revenue_b": 2.04,
+            "net_income_b": 0.32
+          },
+          {
+            "period": "2025-06",
+            "eps": 1.8,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "7717",
+        "company_name": "萊德光電-KY",
+        "market": "TWO",
+        "year_month": "11510",
+        "revenue_k": 133928.0,
+        "mom_pct": 25.72,
+        "yoy_pct": 168.82,
+        "cum_revenue_k": 1061817.0,
+        "cum_yoy_pct": 45.86
+      },
+      "chips": {
+        "code": "7717",
+        "market": "TWO",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": 17,
+        "trust_1d_lots": 0,
+        "dealer_1d_lots": 54,
+        "total_1d_lots": 71,
+        "foreign_5d_lots": 25,
+        "trust_5d_lots": 0,
+        "dealer_5d_lots": 61,
+        "total_5d_lots": 85,
+        "foreign_streak_days": 1,
+        "trust_streak_days": 0,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": -5,
+            "trust_lots": 0,
+            "dealer_lots": -2,
+            "total_lots": -7
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -6,
+            "trust_lots": 0,
+            "dealer_lots": 3,
+            "total_lots": -3
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": 46,
+            "trust_lots": 0,
+            "dealer_lots": -9,
+            "total_lots": 36
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": -27,
+            "trust_lots": 0,
+            "dealer_lots": 15,
+            "total_lots": -12
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": 17,
+            "trust_lots": 0,
+            "dealer_lots": 54,
+            "total_lots": 71
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 27 Nov 2026 05:30",
+          "title": "〈焦點股〉 萊德光電、東典聯袂亮燈衝漲停 低軌衛星題材續噴發 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 27 Nov 2026 02:13",
+          "title": "萊德光電-KY(7717)衛星雷射通訊被動元件占比破五成 前10月EPS 7.68元 - 理財周刊",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 24 Nov 2026 22:25",
+          "title": "萊德光電-KY(7717) 今日股價與討論 - 股市爆料同學會 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Sun, 13 Sep 2026 07:00",
+          "title": "〈熱門股〉萊德光電-KY受惠衛星、光纖雙引擎驅動 周漲15％站回500元大關 - 鉅亨網",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          400.0,
+          415.0,
+          392.5,
+          411.0
+        ],
+        [
+          406.0,
+          406.0,
+          370.0,
+          376.0
+        ],
+        [
+          399.0,
+          399.0,
+          350.0,
+          381.5
+        ],
+        [
+          375.0,
+          376.0,
+          348.0,
+          349.5
+        ],
+        [
+          315.0,
+          341.5,
+          315.0,
+          323.5
+        ],
+        [
+          339.5,
+          355.5,
+          335.5,
+          355.5
+        ],
+        [
+          391.0,
+          391.0,
+          381.0,
+          391.0
+        ],
+        [
+          395.0,
+          430.0,
+          395.0,
+          430.0
+        ],
+        [
+          434.5,
+          473.0,
+          434.5,
+          445.0
+        ],
+        [
+          461.5,
+          489.5,
+          461.5,
+          489.5
+        ],
+        [
+          511.0,
+          538.0,
+          485.0,
+          485.0
+        ],
+        [
+          461.0,
+          533.0,
+          456.0,
+          533.0
+        ],
+        [
+          554.0,
+          575.0,
+          511.0,
+          570.0
+        ],
+        [
+          569.0,
+          569.0,
+          513.0,
+          513.0
+        ],
+        [
+          462.0,
+          462.0,
+          462.0,
+          462.0
+        ],
+        [
+          416.0,
+          469.5,
+          416.0,
+          465.0
+        ],
+        [
+          511.0,
+          511.0,
+          511.0,
+          511.0
+        ],
+        [
+          493.0,
+          508.0,
+          460.0,
+          460.0
+        ],
+        [
+          506.0,
+          506.0,
+          506.0,
+          506.0
+        ],
+        [
+          556.0,
+          556.0,
+          556.0,
+          556.0
+        ]
+      ],
+      "factors": {
+        "momentum": 57.0,
+        "stability": 5.0,
+        "chips": 67.5,
+        "value": 42.0,
+        "composite_score": 45.5,
+        "volatility_20d_pct": 130.3,
+        "max_drawdown_20d_pct": -21.3,
+        "pullback_to_ma20_pct": 23.37,
+        "overhead_supply_pct": 39.0,
+        "ref_buy_low": 453.7,
+        "ref_buy_high": 556.0,
+        "ref_stop_loss": 444.8,
+        "ref_target_price": 655.95
+      },
+      "risk": {
+        "risk_score": 38.9,
+        "risk_level": "medium",
+        "risk_penalty": 7.0,
+        "red_flags": [],
+        "risk_flags": [
+          "單日大漲追高風險",
+          "高股價淨值比(PB 12.48)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 38.5
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 0.9,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "00981A",
+        "name": "主動統一台股增長",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:00981A.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:00981A.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:00981A",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 21.58,
+        "pct_change": -1.42,
+        "volume_lots": 283233,
+        "vol_ma5_lots": 948867,
+        "ma5": 21.22,
+        "ma10": 21.1,
+        "ma20": 22.67,
+        "ma60": 27.33,
+        "kd_k": 53.7,
+        "kd_d": 39.3,
+        "rsi14": 42.7,
+        "macd_hist": 0.11,
+        "atr14": 1.48,
+        "support_20d": 18.16,
+        "resistance_20d": 26.9,
+        "tech_score": -2,
+        "tech_reasons": [
+          "-1 收盤 21.58 跌破月線 (MA20 22.67)",
+          "-1 位於季線 (MA60 27.33) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強"
+        ]
+      },
+      "valuation": {
+        "code": "00981A",
+        "sector": "",
+        "industry": "ETF",
+        "pe_ratio": 30.4,
+        "pb_ratio": null,
+        "dividend_yield_pct": 6.29,
+        "trailing_eps": null,
+        "forward_eps": null,
+        "book_value": null,
+        "market_cap_b": null,
+        "quarterly_history": []
+      },
+      "revenue": null,
+      "chips": {
+        "code": "00981A",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": 7007,
+        "trust_1d_lots": 0,
+        "dealer_1d_lots": 44195,
+        "total_1d_lots": 51202,
+        "foreign_5d_lots": 579313,
+        "trust_5d_lots": 424,
+        "dealer_5d_lots": -1208267,
+        "total_5d_lots": -628529,
+        "foreign_streak_days": 5,
+        "trust_streak_days": 0,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 22266,
+            "trust_lots": -368,
+            "dealer_lots": -74837,
+            "total_lots": -52939
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": 27623,
+            "trust_lots": 792,
+            "dealer_lots": -1382686,
+            "total_lots": -1354270
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": 365380,
+            "trust_lots": 0,
+            "dealer_lots": 149225,
+            "total_lots": 514604
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 157037,
+            "trust_lots": 0,
+            "dealer_lots": 55836,
+            "total_lots": 212874
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": 7007,
+            "trust_lots": 0,
+            "dealer_lots": 44195,
+            "total_lots": 51202
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 27 Nov 2026 14:43",
+          "title": "00981A爆1.04億元違約交割，今年主動式ETF首例！違約交割越來越多，投資人如何預防？｜股市話題 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 26 Nov 2026 11:05",
+          "title": "[00981A 操作日報] 狂飆6.6%！經理人重壓AI與半導體 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 26 Nov 2026 11:41",
+          "title": "11/26 00981A(主動統一台股增長) 持股異動｜新增 1 檔、刪除 1 檔-ETF股長 - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 16 Oct 2026 09:07",
+          "title": "00981A 主動統一台股增長ETF ，配息、成分股、50 檔動能核心持股一次看 - 口袋證券",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          26.18,
+          26.9,
+          26.13,
+          26.57
+        ],
+        [
+          26.0,
+          26.31,
+          24.85,
+          24.9
+        ],
+        [
+          25.24,
+          25.28,
+          23.69,
+          25.14
+        ],
+        [
+          24.23,
+          24.3,
+          23.03,
+          23.05
+        ],
+        [
+          20.75,
+          22.14,
+          20.75,
+          21.46
+        ],
+        [
+          22.18,
+          23.37,
+          22.0,
+          23.06
+        ],
+        [
+          24.01,
+          24.74,
+          23.52,
+          24.27
+        ],
+        [
+          24.65,
+          25.33,
+          24.16,
+          25.33
+        ],
+        [
+          25.42,
+          25.6,
+          23.97,
+          24.02
+        ],
+        [
+          24.88,
+          25.62,
+          24.57,
+          24.7
+        ],
+        [
+          24.02,
+          24.06,
+          22.46,
+          22.5
+        ],
+        [
+          21.56,
+          22.52,
+          21.3,
+          21.53
+        ],
+        [
+          22.36,
+          22.49,
+          20.88,
+          22.05
+        ],
+        [
+          21.91,
+          21.99,
+          20.23,
+          20.23
+        ],
+        [
+          19.19,
+          19.41,
+          18.55,
+          18.58
+        ],
+        [
+          18.19,
+          20.08,
+          18.16,
+          20.04
+        ],
+        [
+          22.04,
+          22.04,
+          21.85,
+          22.04
+        ],
+        [
+          20.56,
+          21.5,
+          19.84,
+          20.53
+        ],
+        [
+          21.33,
+          22.0,
+          21.13,
+          21.89
+        ],
+        [
+          21.91,
+          22.0,
+          21.44,
+          21.58
+        ]
+      ],
+      "factors": {
+        "momentum": 45.0,
+        "stability": 5.0,
+        "chips": 60.0,
+        "value": 58.0,
+        "composite_score": 44.0,
+        "volatility_20d_pct": 101.2,
+        "max_drawdown_20d_pct": -30.3,
+        "pullback_to_ma20_pct": -4.81,
+        "overhead_supply_pct": 75.4,
+        "ref_buy_low": 20.93,
+        "ref_buy_high": 21.58,
+        "ref_stop_loss": 17.89,
+        "ref_target_price": 27.71
+      },
+      "risk": {
+        "risk_score": 72.2,
+        "risk_level": "high",
+        "risk_penalty": 13.0,
+        "red_flags": [
+          "新聞命中[違約](NEWS_TW_01)"
+        ],
+        "risk_flags": [
+          "上方套牢籌碼偏重(75%)",
+          "公告/新聞排雷紅旗"
+        ],
+        "red_flag_capped": true,
+        "adjusted_score": 31.0
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "避開",
+        "override_reason": "純規則排雷紅旗：新聞命中[違約](NEWS_TW_01)",
+        "computed_rr": 1.66,
+        "computed_news_score": -2.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "4967",
+        "name": "十銓",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:4967.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:4967.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:4967",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 235.0,
+        "pct_change": -1.05,
+        "volume_lots": 1025,
+        "vol_ma5_lots": 2888,
+        "ma5": 235.5,
+        "ma10": 234.55,
+        "ma20": 248.78,
+        "ma60": 262.74,
+        "kd_k": 44.3,
+        "kd_d": 36.5,
+        "rsi14": 43.7,
+        "macd_hist": -1.14,
+        "atr14": 15.02,
+        "support_20d": 212.5,
+        "resistance_20d": 284.5,
+        "tech_score": -2,
+        "tech_reasons": [
+          "-1 收盤 235.00 跌破月線 (MA20 248.78)",
+          "-1 位於季線 (MA60 262.74) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強"
+        ]
+      },
+      "valuation": {
+        "code": "4967",
+        "sector": "Technology",
+        "industry": "半導體業",
+        "pe_ratio": 2.6,
+        "pb_ratio": 1.42,
+        "dividend_yield_pct": 3.67,
+        "trailing_eps": 91.01,
+        "forward_eps": null,
+        "book_value": 164.96,
+        "market_cap_b": 231.6,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 33.9,
+            "revenue_b": 101.39,
+            "net_income_b": 36.18
+          },
+          {
+            "period": "2026-06",
+            "eps": 23.89,
+            "revenue_b": 75.88,
+            "net_income_b": 24.12
+          },
+          {
+            "period": "2026-03",
+            "eps": 23.34,
+            "revenue_b": 90.45,
+            "net_income_b": 22.94
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 63.49,
+            "net_income_b": 8.15
+          },
+          {
+            "period": "2025-09",
+            "eps": 2.34,
+            "revenue_b": 41.63,
+            "net_income_b": 2.0
+          },
+          {
+            "period": "2025-06",
+            "eps": 0.13,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "4967",
+        "company_name": "十銓",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 2858570.0,
+        "mom_pct": -29.96,
+        "yoy_pct": 159.4,
+        "cum_revenue_k": 29630845.0,
+        "cum_yoy_pct": 95.18
+      },
+      "chips": {
+        "code": "4967",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -30,
+        "trust_1d_lots": 69,
+        "dealer_1d_lots": -29,
+        "total_1d_lots": 10,
+        "foreign_5d_lots": 479,
+        "trust_5d_lots": 166,
+        "dealer_5d_lots": 46,
+        "total_5d_lots": 692,
+        "foreign_streak_days": -1,
+        "trust_streak_days": 4,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 798,
+            "trust_lots": -1,
+            "dealer_lots": 58,
+            "total_lots": 855
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -948,
+            "trust_lots": 7,
+            "dealer_lots": 1,
+            "total_lots": -940
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": 335,
+            "trust_lots": 19,
+            "dealer_lots": -40,
+            "total_lots": 315
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 324,
+            "trust_lots": 72,
+            "dealer_lots": 56,
+            "total_lots": 452
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -30,
+            "trust_lots": 69,
+            "dealer_lots": -29,
+            "total_lots": 10
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 28 Apr 2026 07:00",
+          "title": "十銓法說／Q1單季大賺EPS 27元創歷史新高，記憶體超級景氣浪潮延燒至2027年底｜股市話題｜豐雲學堂2026 年 11 月 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 04 Nov 2026 08:00",
+          "title": "十銓 4967 2026Q3 法說會重點：Q3毛利率49.27%！記憶體缺貨撐到何時？ - StockFeel 股感",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 21 Jan 2026 08:00",
+          "title": "十銓（4967）做甚麼的？記憶體模組與儲存品牌商 - 口袋證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 12 Jan 2026 08:00",
+          "title": "又一家記憶體廠被關！十銓1/13起打入處置股票 40檔上市櫃列注意股 - 自由財經",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          273.5,
+          277.0,
+          268.0,
+          273.5
+        ],
+        [
+          270.0,
+          275.5,
+          260.0,
+          260.5
+        ],
+        [
+          267.0,
+          269.0,
+          251.5,
+          266.0
+        ],
+        [
+          260.0,
+          276.0,
+          253.0,
+          261.5
+        ],
+        [
+          239.0,
+          270.0,
+          238.5,
+          268.0
+        ],
+        [
+          275.5,
+          284.5,
+          263.0,
+          263.0
+        ],
+        [
+          268.5,
+          270.5,
+          258.0,
+          263.0
+        ],
+        [
+          259.0,
+          264.0,
+          254.0,
+          261.5
+        ],
+        [
+          263.5,
+          269.0,
+          255.0,
+          255.5
+        ],
+        [
+          258.0,
+          264.0,
+          257.0,
+          257.5
+        ],
+        [
+          256.0,
+          256.0,
+          240.0,
+          240.0
+        ],
+        [
+          235.0,
+          250.0,
+          230.0,
+          245.0
+        ],
+        [
+          250.0,
+          253.0,
+          234.5,
+          240.0
+        ],
+        [
+          240.0,
+          240.5,
+          221.5,
+          226.5
+        ],
+        [
+          218.0,
+          224.5,
+          213.0,
+          216.5
+        ],
+        [
+          212.5,
+          238.0,
+          212.5,
+          233.0
+        ],
+        [
+          255.0,
+          255.5,
+          246.0,
+          246.0
+        ],
+        [
+          236.0,
+          238.0,
+          224.5,
+          226.0
+        ],
+        [
+          229.0,
+          238.5,
+          229.0,
+          237.5
+        ],
+        [
+          236.0,
+          239.0,
+          233.0,
+          235.0
+        ]
+      ],
+      "factors": {
+        "momentum": 39.0,
+        "stability": 26.8,
+        "chips": 82.5,
+        "value": 88.0,
+        "composite_score": 59.7,
+        "volatility_20d_pct": 65.7,
+        "max_drawdown_20d_pct": -22.4,
+        "pullback_to_ma20_pct": -5.54,
+        "overhead_supply_pct": 91.0,
+        "ref_buy_low": 227.95,
+        "ref_buy_high": 235.0,
+        "ref_stop_loss": 209.31,
+        "ref_target_price": 293.04
+      },
+      "risk": {
+        "risk_score": 86.1,
+        "risk_level": "high",
+        "risk_penalty": 15.5,
+        "red_flags": [
+          "新聞命中[處置股票](NEWS_TW_04)"
+        ],
+        "risk_flags": [
+          "月線下且MACD偏空",
+          "上方套牢籌碼偏重(91%)",
+          "公告/新聞排雷紅旗"
+        ],
+        "red_flag_capped": true,
+        "adjusted_score": 38.0
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "避開",
+        "override_reason": "純規則排雷紅旗：新聞命中[處置股票](NEWS_TW_04)",
+        "computed_rr": 2.26,
+        "computed_news_score": -2.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "8110",
+        "name": "華東",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:8110.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:8110.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:8110",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 31.3,
+        "pct_change": 1.46,
+        "volume_lots": 1651,
+        "vol_ma5_lots": 2081,
+        "ma5": 30.34,
+        "ma10": 31.15,
+        "ma20": 34.55,
+        "ma60": 42.23,
+        "kd_k": 42.1,
+        "kd_d": 32.0,
+        "rsi14": 38.8,
+        "macd_hist": -0.1,
+        "atr14": 2.51,
+        "support_20d": 25.25,
+        "resistance_20d": 43.25,
+        "tech_score": -3,
+        "tech_reasons": [
+          "-1 收盤 31.30 跌破月線 (MA20 34.55)",
+          "-1 位於季線 (MA60 42.23) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強",
+          "-1 價漲量縮（今日 1651 張低於 5 日均量 2081 張）"
+        ]
+      },
+      "valuation": {
+        "code": "8110",
+        "sector": "Technology",
+        "industry": "半導體業",
+        "pe_ratio": 8.3,
+        "pb_ratio": 1.03,
+        "dividend_yield_pct": 4.77,
+        "trailing_eps": 3.78,
+        "forward_eps": null,
+        "book_value": 30.51,
+        "market_cap_b": 161.1,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 0.01,
+            "revenue_b": 22.63,
+            "net_income_b": 0.06
+          },
+          {
+            "period": "2026-06",
+            "eps": 2.1,
+            "revenue_b": 19.43,
+            "net_income_b": 10.8
+          },
+          {
+            "period": "2026-03",
+            "eps": 0.49,
+            "revenue_b": 19.7,
+            "net_income_b": 2.49
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 19.9,
+            "net_income_b": 6.04
+          },
+          {
+            "period": "2025-09",
+            "eps": 1.72,
+            "revenue_b": 18.72,
+            "net_income_b": 8.72
+          },
+          {
+            "period": "2025-06",
+            "eps": -0.65,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "8110",
+        "company_name": "華東",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 861732.0,
+        "mom_pct": 10.89,
+        "yoy_pct": 33.07,
+        "cum_revenue_k": 7038134.0,
+        "cum_yoy_pct": 17.83
+      },
+      "chips": {
+        "code": "8110",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": 77,
+        "trust_1d_lots": 0,
+        "dealer_1d_lots": 0,
+        "total_1d_lots": 77,
+        "foreign_5d_lots": 959,
+        "trust_5d_lots": 1,
+        "dealer_5d_lots": 14,
+        "total_5d_lots": 973,
+        "foreign_streak_days": 2,
+        "trust_streak_days": 0,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 324,
+            "trust_lots": 0,
+            "dealer_lots": 3,
+            "total_lots": 326
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": 220,
+            "trust_lots": 0,
+            "dealer_lots": -1,
+            "total_lots": 219
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -45,
+            "trust_lots": 0,
+            "dealer_lots": -10,
+            "total_lots": -55
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 383,
+            "trust_lots": 1,
+            "dealer_lots": 22,
+            "total_lots": 406
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": 77,
+            "trust_lots": 0,
+            "dealer_lots": 0,
+            "total_lots": 77
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 24 Jun 2026 07:00",
+          "title": "華東(8110)做什麼？記憶體封測業務、營收獲利與同業比較一次看懂 - 口袋證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 24 Feb 2026 08:00",
+          "title": "華邦擬賣1萬張華東股 市值約6.22億元 - 經濟日報",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 13 Aug 2026 16:52",
+          "title": "華東(8110)-同學風向與貼文摘要 - 股市爆料同學會 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 24 Feb 2026 08:00",
+          "title": "【即時新聞】華邦電宣布處分華東股票一萬張，預估市值約六億元挹注資金！ - CMoney投資網誌",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          41.45,
+          43.25,
+          41.1,
+          42.65
+        ],
+        [
+          41.7,
+          42.1,
+          39.4,
+          39.6
+        ],
+        [
+          40.6,
+          40.6,
+          37.25,
+          39.45
+        ],
+        [
+          38.25,
+          38.6,
+          35.6,
+          35.75
+        ],
+        [
+          32.2,
+          34.55,
+          32.2,
+          33.85
+        ],
+        [
+          34.75,
+          37.2,
+          34.75,
+          37.2
+        ],
+        [
+          38.7,
+          39.5,
+          36.8,
+          37.35
+        ],
+        [
+          38.25,
+          38.45,
+          37.25,
+          38.4
+        ],
+        [
+          39.0,
+          39.9,
+          37.15,
+          37.15
+        ],
+        [
+          37.95,
+          38.75,
+          37.45,
+          38.0
+        ],
+        [
+          37.9,
+          37.9,
+          34.5,
+          34.8
+        ],
+        [
+          34.0,
+          35.15,
+          32.75,
+          33.75
+        ],
+        [
+          34.65,
+          34.9,
+          31.9,
+          33.55
+        ],
+        [
+          33.3,
+          33.85,
+          30.2,
+          30.3
+        ],
+        [
+          28.55,
+          29.15,
+          27.3,
+          27.45
+        ],
+        [
+          25.25,
+          29.15,
+          25.25,
+          28.85
+        ],
+        [
+          31.7,
+          31.7,
+          31.7,
+          31.7
+        ],
+        [
+          30.35,
+          30.9,
+          28.55,
+          29.0
+        ],
+        [
+          29.85,
+          31.2,
+          29.75,
+          30.85
+        ],
+        [
+          31.2,
+          31.45,
+          30.7,
+          31.3
+        ]
+      ],
+      "factors": {
+        "momentum": 31.0,
+        "stability": 5.0,
+        "chips": 81.0,
+        "value": 94.0,
+        "composite_score": 54.0,
+        "volatility_20d_pct": 100.0,
+        "max_drawdown_20d_pct": -35.7,
+        "pullback_to_ma20_pct": -9.41,
+        "overhead_supply_pct": 94.0,
+        "ref_buy_low": 30.36,
+        "ref_buy_high": 31.3,
+        "ref_stop_loss": 25.04,
+        "ref_target_price": 44.55
+      },
+      "risk": {
+        "risk_score": 30.6,
+        "risk_level": "medium",
+        "risk_penalty": 5.5,
+        "red_flags": [],
+        "risk_flags": [
+          "月線下且MACD偏空",
+          "上方套牢籌碼偏重(94%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 48.5
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 2.12,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "6139",
+        "name": "亞翔",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:6139.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:6139.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:6139",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 597.0,
+        "pct_change": -0.17,
+        "volume_lots": 1032,
+        "vol_ma5_lots": 1965,
+        "ma5": 581.4,
+        "ma10": 568.8,
+        "ma20": 584.4,
+        "ma60": 672.87,
+        "kd_k": 69.5,
+        "kd_d": 56.9,
+        "rsi14": 48.7,
+        "macd_hist": 6.51,
+        "atr14": 42.1,
+        "support_20d": 476.0,
+        "resistance_20d": 654.0,
+        "tech_score": 0,
+        "tech_reasons": [
+          "+1 收盤 597.00 站穩月線 (MA20 584.40)",
+          "-1 位於季線 (MA60 672.87) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強"
+        ]
+      },
+      "valuation": {
+        "code": "6139",
+        "sector": "Industrials",
+        "industry": "其他電子業",
+        "pe_ratio": 11.0,
+        "pb_ratio": 5.82,
+        "dividend_yield_pct": 3.85,
+        "trailing_eps": 54.23,
+        "forward_eps": 90.83,
+        "book_value": 102.6,
+        "market_cap_b": 1406.4,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 15.31,
+            "revenue_b": 326.42,
+            "net_income_b": 36.12
+          },
+          {
+            "period": "2026-06",
+            "eps": 16.44,
+            "revenue_b": 256.36,
+            "net_income_b": 38.77
+          },
+          {
+            "period": "2026-03",
+            "eps": 9.44,
+            "revenue_b": 203.46,
+            "net_income_b": 22.27
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 258.61,
+            "net_income_b": 30.92
+          },
+          {
+            "period": "2025-09",
+            "eps": 10.61,
+            "revenue_b": 245.12,
+            "net_income_b": 24.97
+          },
+          {
+            "period": "2025-06",
+            "eps": 2.88,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "6139",
+        "company_name": "亞翔",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 11495871.0,
+        "mom_pct": 7.47,
+        "yoy_pct": 62.59,
+        "cum_revenue_k": 90096960.0,
+        "cum_yoy_pct": 53.41
+      },
+      "chips": {
+        "code": "6139",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -3,
+        "trust_1d_lots": 1,
+        "dealer_1d_lots": -18,
+        "total_1d_lots": -20,
+        "foreign_5d_lots": 320,
+        "trust_5d_lots": 305,
+        "dealer_5d_lots": 46,
+        "total_5d_lots": 672,
+        "foreign_streak_days": -1,
+        "trust_streak_days": 1,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 542,
+            "trust_lots": 214,
+            "dealer_lots": 13,
+            "total_lots": 769
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -23,
+            "trust_lots": -1,
+            "dealer_lots": 33,
+            "total_lots": 9
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -512,
+            "trust_lots": 92,
+            "dealer_lots": -18,
+            "total_lots": -438
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 316,
+            "trust_lots": -1,
+            "dealer_lots": 36,
+            "total_lots": 352
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -3,
+            "trust_lots": 1,
+            "dealer_lots": -18,
+            "total_lots": -20
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 27 Nov 2026 15:14",
+          "title": "亞翔(6139) 個股概覽 | 個股 - 股市 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Sun, 19 Apr 2026 07:00",
+          "title": "亞翔（6139）目標價上看700元：先進封裝關鍵訂單與基本面風險解析-黃勢週期經濟學 - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 25 Mar 2026 07:00",
+          "title": "【即時新聞】亞翔(6139)獲利飆30元逆勢上攻，這「4檔概念股」買氣接棒爆棚！ - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 20 Jun 2025 07:00",
+          "title": "〈亞翔法說〉在手訂單飆破2千億元締新猷 全年營收戰新高 - Yahoo股市",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          620.0,
+          654.0,
+          620.0,
+          637.0
+        ],
+        [
+          629.0,
+          643.0,
+          599.0,
+          608.0
+        ],
+        [
+          629.0,
+          643.0,
+          576.0,
+          609.0
+        ],
+        [
+          593.0,
+          604.0,
+          564.0,
+          567.0
+        ],
+        [
+          511.0,
+          548.0,
+          511.0,
+          535.0
+        ],
+        [
+          568.0,
+          588.0,
+          560.0,
+          588.0
+        ],
+        [
+          600.0,
+          629.0,
+          583.0,
+          603.0
+        ],
+        [
+          617.0,
+          630.0,
+          602.0,
+          630.0
+        ],
+        [
+          626.0,
+          637.0,
+          604.0,
+          605.0
+        ],
+        [
+          616.0,
+          637.0,
+          610.0,
+          618.0
+        ],
+        [
+          611.0,
+          623.0,
+          576.0,
+          581.0
+        ],
+        [
+          568.0,
+          579.0,
+          543.0,
+          563.0
+        ],
+        [
+          575.0,
+          596.0,
+          541.0,
+          587.0
+        ],
+        [
+          583.0,
+          583.0,
+          541.0,
+          549.0
+        ],
+        [
+          523.0,
+          525.0,
+          494.5,
+          501.0
+        ],
+        [
+          490.5,
+          551.0,
+          476.0,
+          551.0
+        ],
+        [
+          606.0,
+          606.0,
+          606.0,
+          606.0
+        ],
+        [
+          598.0,
+          615.0,
+          546.0,
+          555.0
+        ],
+        [
+          582.0,
+          602.0,
+          577.0,
+          598.0
+        ],
+        [
+          597.0,
+          605.0,
+          593.0,
+          597.0
+        ]
+      ],
+      "factors": {
+        "momentum": 55.0,
+        "stability": 16.3,
+        "chips": 73.5,
+        "value": 80.0,
+        "composite_score": 58.1,
+        "volatility_20d_pct": 100.2,
+        "max_drawdown_20d_pct": -21.4,
+        "pullback_to_ma20_pct": 2.16,
+        "overhead_supply_pct": 76.5,
+        "ref_buy_low": 578.56,
+        "ref_buy_high": 597.0,
+        "ref_stop_loss": 477.6,
+        "ref_target_price": 689.62
+      },
+      "risk": {
+        "risk_score": 16.7,
+        "risk_level": "low",
+        "risk_penalty": 3.0,
+        "red_flags": [],
+        "risk_flags": [
+          "上方套牢籌碼偏重(76%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 55.1
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "續抱",
+        "override_reason": null,
+        "computed_rr": 0.78,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "3090",
+        "name": "日電貿",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:3090.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:3090.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:3090",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 107.5,
+        "pct_change": -1.38,
+        "volume_lots": 2177,
+        "vol_ma5_lots": 2028,
+        "ma5": 104.82,
+        "ma10": 108.16,
+        "ma20": 121.73,
+        "ma60": 151.1,
+        "kd_k": 35.5,
+        "kd_d": 26.9,
+        "rsi14": 38.1,
+        "macd_hist": -0.57,
+        "atr14": 9.54,
+        "support_20d": 90.8,
+        "resistance_20d": 151.5,
+        "tech_score": -2,
+        "tech_reasons": [
+          "-1 收盤 107.50 跌破月線 (MA20 121.73)",
+          "-1 位於季線 (MA60 151.10) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強"
+        ]
+      },
+      "valuation": {
+        "code": "3090",
+        "sector": "Technology",
+        "industry": "電子零組件業",
+        "pe_ratio": 12.6,
+        "pb_ratio": 1.66,
+        "dividend_yield_pct": 4.47,
+        "trailing_eps": 8.55,
+        "forward_eps": 4.04,
+        "book_value": 64.87,
+        "market_cap_b": 309.1,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 2.46,
+            "revenue_b": 58.61,
+            "net_income_b": 7.07
+          },
+          {
+            "period": "2026-06",
+            "eps": 3.17,
+            "revenue_b": 51.54,
+            "net_income_b": 9.09
+          },
+          {
+            "period": "2026-03",
+            "eps": 1.68,
+            "revenue_b": 44.92,
+            "net_income_b": 4.8
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 38.15,
+            "net_income_b": 3.67
+          },
+          {
+            "period": "2025-09",
+            "eps": 1.95,
+            "revenue_b": 40.5,
+            "net_income_b": 4.17
+          },
+          {
+            "period": "2025-06",
+            "eps": 0.56,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "3090",
+        "company_name": "日電貿",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 2016698.0,
+        "mom_pct": 8.85,
+        "yoy_pct": 48.21,
+        "cum_revenue_k": 17523654.0,
+        "cum_yoy_pct": 32.02
+      },
+      "chips": {
+        "code": "3090",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -228,
+        "trust_1d_lots": 0,
+        "dealer_1d_lots": -1,
+        "total_1d_lots": -230,
+        "foreign_5d_lots": 222,
+        "trust_5d_lots": 1,
+        "dealer_5d_lots": -3,
+        "total_5d_lots": 218,
+        "foreign_streak_days": -1,
+        "trust_streak_days": 0,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 92,
+            "trust_lots": 1,
+            "dealer_lots": 9,
+            "total_lots": 101
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": 25,
+            "trust_lots": 0,
+            "dealer_lots": 4,
+            "total_lots": 29
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -370,
+            "trust_lots": 0,
+            "dealer_lots": -20,
+            "total_lots": -390
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 703,
+            "trust_lots": 0,
+            "dealer_lots": 5,
+            "total_lots": 708
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -228,
+            "trust_lots": 0,
+            "dealer_lots": -1,
+            "total_lots": -230
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 27 Nov 2026 12:39",
+          "title": "3090 日電貿 - 3090日電貿 : 以週為單位 - 股市爆料同學會 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 23 Jun 2026 07:00",
+          "title": "【即時新聞】日電貿(3090)急漲後重挫近9%，這「5檔概念股」同步遭調節！ - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 22 May 2026 01:26",
+          "title": "處置股名單0522／今日新增2 檔，日電貿、鈺邦新入列，上市鼎元、德律、睿生光電、上櫃由田、博磊、精拓科及青雲今日出關｜股市話題｜豐雲學堂2026 年 11 月 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 15 Jun 2026 07:00",
+          "title": "【09:28 即時新聞】日電貿(3090)亮燈漲停281.5元，被動元件＋AI需求帶動，技術多頭排列搭配主力與投信同步加溫 - CMoney投資網誌",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          145.0,
+          151.5,
+          144.5,
+          147.5
+        ],
+        [
+          143.5,
+          146.5,
+          136.5,
+          137.0
+        ],
+        [
+          139.0,
+          140.5,
+          128.0,
+          137.0
+        ],
+        [
+          135.0,
+          137.5,
+          127.5,
+          128.0
+        ],
+        [
+          115.5,
+          127.5,
+          115.5,
+          125.5
+        ],
+        [
+          128.5,
+          136.0,
+          128.0,
+          133.5
+        ],
+        [
+          138.5,
+          143.5,
+          133.5,
+          136.0
+        ],
+        [
+          138.5,
+          143.0,
+          136.0,
+          140.0
+        ],
+        [
+          141.0,
+          142.0,
+          131.5,
+          132.5
+        ],
+        [
+          136.0,
+          139.0,
+          134.5,
+          136.0
+        ],
+        [
+          135.5,
+          135.5,
+          122.5,
+          122.5
+        ],
+        [
+          120.0,
+          122.5,
+          115.5,
+          118.5
+        ],
+        [
+          121.5,
+          122.0,
+          109.5,
+          116.0
+        ],
+        [
+          116.0,
+          116.0,
+          104.5,
+          105.5
+        ],
+        [
+          98.3,
+          100.5,
+          95.0,
+          95.0
+        ],
+        [
+          92.7,
+          101.5,
+          90.8,
+          99.4
+        ],
+        [
+          109.0,
+          109.0,
+          109.0,
+          109.0
+        ],
+        [
+          104.0,
+          107.0,
+          98.1,
+          99.2
+        ],
+        [
+          103.0,
+          109.0,
+          103.0,
+          109.0
+        ],
+        [
+          111.0,
+          111.0,
+          107.0,
+          107.5
+        ]
+      ],
+      "factors": {
+        "momentum": 39.0,
+        "stability": 5.0,
+        "chips": 70.5,
+        "value": 79.0,
+        "composite_score": 50.1,
+        "volatility_20d_pct": 98.8,
+        "max_drawdown_20d_pct": -36.0,
+        "pullback_to_ma20_pct": -11.69,
+        "overhead_supply_pct": 96.2,
+        "ref_buy_low": 104.27,
+        "ref_buy_high": 107.5,
+        "ref_stop_loss": 89.44,
+        "ref_target_price": 156.05
+      },
+      "risk": {
+        "risk_score": 30.6,
+        "risk_level": "medium",
+        "risk_penalty": 5.5,
+        "red_flags": [],
+        "risk_flags": [
+          "月線下且MACD偏空",
+          "上方套牢籌碼偏重(96%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 44.6
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 2.69,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "6414",
+        "name": "樺漢",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:6414.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:6414.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:6414",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 312.5,
+        "pct_change": -0.95,
+        "volume_lots": 298,
+        "vol_ma5_lots": 719,
+        "ma5": 307.4,
+        "ma10": 310.6,
+        "ma20": 325.2,
+        "ma60": 365.96,
+        "kd_k": 45.9,
+        "kd_d": 36.5,
+        "rsi14": 41.2,
+        "macd_hist": 0.66,
+        "atr14": 17.04,
+        "support_20d": 281.0,
+        "resistance_20d": 375.0,
+        "tech_score": -1,
+        "tech_reasons": [
+          "-1 收盤 312.50 跌破月線 (MA20 325.20)",
+          "-1 位於季線 (MA60 365.96) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+2 MACD 柱狀體剛由負翻正（短線轉折）"
+        ]
+      },
+      "valuation": {
+        "code": "6414",
+        "sector": "Technology",
+        "industry": "電腦及週邊設備業",
+        "pe_ratio": 12.8,
+        "pb_ratio": 1.87,
+        "dividend_yield_pct": 4.41,
+        "trailing_eps": 24.47,
+        "forward_eps": 33.55,
+        "book_value": 167.14,
+        "market_cap_b": 463.0,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 7.75,
+            "revenue_b": 485.81,
+            "net_income_b": 12.12
+          },
+          {
+            "period": "2026-06",
+            "eps": 6.74,
+            "revenue_b": 483.79,
+            "net_income_b": 10.51
+          },
+          {
+            "period": "2026-03",
+            "eps": 4.84,
+            "revenue_b": 371.13,
+            "net_income_b": 7.52
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 395.13,
+            "net_income_b": 8.7
+          },
+          {
+            "period": "2025-09",
+            "eps": 6.14,
+            "revenue_b": 336.17,
+            "net_income_b": 9.51
+          },
+          {
+            "period": "2025-06",
+            "eps": 3.67,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "6414",
+        "company_name": "樺漢",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 16219280.0,
+        "mom_pct": -8.65,
+        "yoy_pct": 39.3,
+        "cum_revenue_k": 151154662.0,
+        "cum_yoy_pct": 32.11
+      },
+      "chips": {
+        "code": "6414",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -14,
+        "trust_1d_lots": -1,
+        "dealer_1d_lots": -1,
+        "total_1d_lots": -17,
+        "foreign_5d_lots": 44,
+        "trust_5d_lots": 31,
+        "dealer_5d_lots": 3,
+        "total_5d_lots": 76,
+        "foreign_streak_days": -1,
+        "trust_streak_days": -3,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": 326,
+            "trust_lots": -1,
+            "dealer_lots": 9,
+            "total_lots": 334
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -522,
+            "trust_lots": 53,
+            "dealer_lots": -23,
+            "total_lots": -493
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": 141,
+            "trust_lots": -10,
+            "dealer_lots": 13,
+            "total_lots": 144
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 113,
+            "trust_lots": -10,
+            "dealer_lots": 5,
+            "total_lots": 108
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -14,
+            "trust_lots": -1,
+            "dealer_lots": -1,
+            "total_lots": -17
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 26 Nov 2026 13:53",
+          "title": "樺漢(6414) 個股概覽 | 個股 - 股市 - CMoney",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 21 Aug 2026 07:00",
+          "title": "【產業焦點】在手訂單 2,550 億，股價卻跌停——樺漢（6414）到底該加碼還是該跑？ - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 01 Sep 2026 03:51",
+          "title": "邊緣AI真的賺錢了嗎？Edge AI落地趨勢，研華(2395)、樺漢(6414)等5家法說會交叉驗證｜產業熱話 - 永豐金證券",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 11 Nov 2026 08:00",
+          "title": "樺漢(6414) 募 60 億元只是還銀行借款！3 年內只做小型軟體投資 - 優分析 UAnalyze",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          369.0,
+          375.0,
+          363.5,
+          368.0
+        ],
+        [
+          361.0,
+          371.0,
+          356.5,
+          357.0
+        ],
+        [
+          364.0,
+          364.0,
+          339.0,
+          348.5
+        ],
+        [
+          349.5,
+          353.0,
+          339.5,
+          341.5
+        ],
+        [
+          310.0,
+          328.5,
+          309.0,
+          323.0
+        ],
+        [
+          324.5,
+          338.0,
+          318.0,
+          335.0
+        ],
+        [
+          343.5,
+          347.0,
+          330.5,
+          334.0
+        ],
+        [
+          336.0,
+          336.0,
+          318.0,
+          326.5
+        ],
+        [
+          346.0,
+          346.5,
+          327.5,
+          328.0
+        ],
+        [
+          330.5,
+          340.5,
+          330.5,
+          336.5
+        ],
+        [
+          336.5,
+          336.5,
+          320.5,
+          320.5
+        ],
+        [
+          322.0,
+          326.0,
+          309.0,
+          319.5
+        ],
+        [
+          325.5,
+          331.0,
+          314.0,
+          327.0
+        ],
+        [
+          327.0,
+          338.0,
+          314.0,
+          314.5
+        ],
+        [
+          307.0,
+          307.0,
+          286.5,
+          287.5
+        ],
+        [
+          281.0,
+          297.5,
+          281.0,
+          290.5
+        ],
+        [
+          319.0,
+          319.5,
+          311.0,
+          316.0
+        ],
+        [
+          300.5,
+          309.5,
+          290.0,
+          302.5
+        ],
+        [
+          307.5,
+          317.0,
+          307.5,
+          315.5
+        ],
+        [
+          312.0,
+          317.0,
+          311.5,
+          312.5
+        ]
+      ],
+      "factors": {
+        "momentum": 53.0,
+        "stability": 27.4,
+        "chips": 61.5,
+        "value": 79.0,
+        "composite_score": 56.5,
+        "volatility_20d_pct": 62.5,
+        "max_drawdown_20d_pct": -22.9,
+        "pullback_to_ma20_pct": -3.91,
+        "overhead_supply_pct": 93.3,
+        "ref_buy_low": 303.12,
+        "ref_buy_high": 312.5,
+        "ref_stop_loss": 276.78,
+        "ref_target_price": 386.25
+      },
+      "risk": {
+        "risk_score": 16.7,
+        "risk_level": "low",
+        "risk_penalty": 3.0,
+        "red_flags": [],
+        "risk_flags": [
+          "上方套牢籌碼偏重(93%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 53.5
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 2.06,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "2408",
+        "name": "南亞科",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:2408.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:2408.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:2408",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 308.0,
+        "pct_change": 0.65,
+        "volume_lots": 32950,
+        "vol_ma5_lots": 38642,
+        "ma5": 296.5,
+        "ma10": 303.45,
+        "ma20": 345.43,
+        "ma60": 441.62,
+        "kd_k": 37.0,
+        "kd_d": 26.0,
+        "rsi14": 39.3,
+        "macd_hist": -0.61,
+        "atr14": 29.33,
+        "support_20d": 255.5,
+        "resistance_20d": 462.5,
+        "tech_score": -3,
+        "tech_reasons": [
+          "-1 收盤 308.00 跌破月線 (MA20 345.43)",
+          "-1 位於季線 (MA60 441.62) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+1 MACD 動能轉強",
+          "-1 價漲量縮（今日 32950 張低於 5 日均量 38642 張）"
+        ]
+      },
+      "valuation": {
+        "code": "2408",
+        "sector": "Technology",
+        "industry": "半導體業",
+        "pe_ratio": 6.1,
+        "pb_ratio": 2.59,
+        "dividend_yield_pct": 44.0,
+        "trailing_eps": 50.82,
+        "forward_eps": 125.72,
+        "book_value": 118.99,
+        "market_cap_b": 10626.6,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 24.38,
+            "revenue_b": 1336.49,
+            "net_income_b": 876.27
+          },
+          {
+            "period": "2026-06",
+            "eps": 14.12,
+            "revenue_b": 825.49,
+            "net_income_b": 501.92
+          },
+          {
+            "period": "2026-03",
+            "eps": 8.08,
+            "revenue_b": 490.87,
+            "net_income_b": 260.59
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 300.94,
+            "net_income_b": 110.93
+          },
+          {
+            "period": "2025-06",
+            "eps": -1.32,
+            "revenue_b": 105.26,
+            "net_income_b": -41.02
+          },
+          {
+            "period": "2025-03",
+            "eps": -0.63,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "2408",
+        "company_name": "南亞科",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 46476051.0,
+        "mom_pct": 3.07,
+        "yoy_pct": 487.73,
+        "cum_revenue_k": 311761022.0,
+        "cum_yoy_pct": 602.15
+      },
+      "chips": {
+        "code": "2408",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": 4582,
+        "trust_1d_lots": 1254,
+        "dealer_1d_lots": -188,
+        "total_1d_lots": 5648,
+        "foreign_5d_lots": 8088,
+        "trust_5d_lots": 1488,
+        "dealer_5d_lots": 930,
+        "total_5d_lots": 10504,
+        "foreign_streak_days": 2,
+        "trust_streak_days": 3,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": -659,
+            "trust_lots": -104,
+            "dealer_lots": 251,
+            "total_lots": -513
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -1010,
+            "trust_lots": -150,
+            "dealer_lots": 117,
+            "total_lots": -1044
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": -1877,
+            "trust_lots": 49,
+            "dealer_lots": -331,
+            "total_lots": -2159
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 7052,
+            "trust_lots": 439,
+            "dealer_lots": 1081,
+            "total_lots": 8572
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": 4582,
+            "trust_lots": 1254,
+            "dealer_lots": -188,
+            "total_lots": 5648
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 26 Nov 2026 05:26",
+          "title": "日記憶體大廠鎧俠飆14% 南亞科、華邦電亮燈 分析師：拉回再撿 - Yahoo股市",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Wed, 23 Sep 2026 07:00",
+          "title": "【12:24 即時新聞】南亞科(2408)股價走強，AI記憶體需求成盤中焦點 - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Mon, 12 Oct 2026 07:00",
+          "title": "南亞科2408 2026Q3 法說會重點：Q3 EPS 25.4元毛利率85.7%！屏東新廠100億美元擴產AI 記憶體！ - StockFeel 股感",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 03 Feb 2026 08:00",
+          "title": "2408 南亞科營收持續飛，惟DDR4現貨價格出現盤整易震盪【豐學PRIME盤後精選】｜豐雲學堂2026 年 11 月 - 永豐金證券",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          433.0,
+          462.5,
+          424.5,
+          456.5
+        ],
+        [
+          438.0,
+          442.5,
+          411.0,
+          411.0
+        ],
+        [
+          412.5,
+          413.0,
+          375.5,
+          399.5
+        ],
+        [
+          370.0,
+          381.0,
+          360.0,
+          360.0
+        ],
+        [
+          324.0,
+          356.0,
+          324.0,
+          343.5
+        ],
+        [
+          358.0,
+          376.0,
+          354.5,
+          370.0
+        ],
+        [
+          391.0,
+          402.0,
+          370.5,
+          383.0
+        ],
+        [
+          392.5,
+          395.0,
+          373.5,
+          394.0
+        ],
+        [
+          403.0,
+          417.0,
+          377.0,
+          379.5
+        ],
+        [
+          399.5,
+          404.5,
+          371.5,
+          377.0
+        ],
+        [
+          372.0,
+          373.0,
+          339.5,
+          340.0
+        ],
+        [
+          318.0,
+          344.5,
+          316.0,
+          329.0
+        ],
+        [
+          340.0,
+          345.0,
+          307.0,
+          325.0
+        ],
+        [
+          323.0,
+          325.0,
+          292.5,
+          293.5
+        ],
+        [
+          276.5,
+          279.5,
+          264.5,
+          264.5
+        ],
+        [
+          257.5,
+          286.0,
+          255.5,
+          281.0
+        ],
+        [
+          309.0,
+          309.0,
+          309.0,
+          309.0
+        ],
+        [
+          290.0,
+          294.5,
+          278.5,
+          278.5
+        ],
+        [
+          285.5,
+          306.0,
+          285.0,
+          306.0
+        ],
+        [
+          309.0,
+          312.0,
+          302.5,
+          308.0
+        ]
+      ],
+      "factors": {
+        "momentum": 31.0,
+        "stability": 5.0,
+        "chips": 90.0,
+        "value": 86.0,
+        "composite_score": 54.3,
+        "volatility_20d_pct": 109.0,
+        "max_drawdown_20d_pct": -42.1,
+        "pullback_to_ma20_pct": -10.84,
+        "overhead_supply_pct": 89.1,
+        "ref_buy_low": 298.76,
+        "ref_buy_high": 308.0,
+        "ref_stop_loss": 251.67,
+        "ref_target_price": 476.38
+      },
+      "risk": {
+        "risk_score": 30.6,
+        "risk_level": "medium",
+        "risk_penalty": 5.5,
+        "red_flags": [],
+        "risk_flags": [
+          "月線下且MACD偏空",
+          "上方套牢籌碼偏重(89%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 48.8
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "觀望",
+        "override_reason": null,
+        "computed_rr": 2.99,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    },
+    {
+      "item": {
+        "code": "2393",
+        "name": "億光",
+        "market": "TW",
+        "en_keywords": null
+      },
+      "data_gate": {
+        "passed": true,
+        "blocking_errors": [],
+        "warnings": [],
+        "source_health": [
+          {
+            "source_name": "price:2393.TW",
+            "ok": true,
+            "record_count": 127,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "mops:TW",
+            "ok": true,
+            "record_count": 3,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "revenue:TW",
+            "ok": true,
+            "record_count": 1091,
+            "from_cache": false,
+            "error": null
+          },
+          {
+            "source_name": "chips:TW",
+            "ok": true,
+            "record_count": 5,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "valuation:2393.TW",
+            "ok": true,
+            "record_count": 1,
+            "from_cache": true,
+            "error": null
+          },
+          {
+            "source_name": "news:2393",
+            "ok": true,
+            "record_count": 4,
+            "from_cache": false,
+            "error": null
+          }
+        ]
+      },
+      "tech": {
+        "date": "2026-11-27",
+        "close": 60.0,
+        "pct_change": -0.99,
+        "volume_lots": 839,
+        "vol_ma5_lots": 1388,
+        "ma5": 59.34,
+        "ma10": 59.17,
+        "ma20": 60.99,
+        "ma60": 64.06,
+        "kd_k": 53.6,
+        "kd_d": 42.2,
+        "rsi14": 45.0,
+        "macd_hist": 0.04,
+        "atr14": 2.53,
+        "support_20d": 55.2,
+        "resistance_20d": 67.8,
+        "tech_score": -1,
+        "tech_reasons": [
+          "-1 收盤 60.00 跌破月線 (MA20 60.99)",
+          "-1 位於季線 (MA60 64.06) 之下，中期趨勢偏弱",
+          "-1 月線下彎形成壓力",
+          "+2 MACD 柱狀體剛由負翻正（短線轉折）"
+        ]
+      },
+      "valuation": {
+        "code": "2393",
+        "sector": "Technology",
+        "industry": "光電業",
+        "pe_ratio": 12.4,
+        "pb_ratio": 1.34,
+        "dividend_yield_pct": 7.5,
+        "trailing_eps": 4.85,
+        "forward_eps": 4.9,
+        "book_value": 44.9,
+        "market_cap_b": 266.0,
+        "quarterly_history": [
+          {
+            "period": "2026-09",
+            "eps": 1.49,
+            "revenue_b": 57.56,
+            "net_income_b": 6.66
+          },
+          {
+            "period": "2026-06",
+            "eps": 1.23,
+            "revenue_b": 53.61,
+            "net_income_b": 5.48
+          },
+          {
+            "period": "2026-03",
+            "eps": 0.9,
+            "revenue_b": 50.4,
+            "net_income_b": 4.03
+          },
+          {
+            "period": "2025-12",
+            "eps": null,
+            "revenue_b": 46.25,
+            "net_income_b": 5.59
+          },
+          {
+            "period": "2025-09",
+            "eps": 1.28,
+            "revenue_b": 49.19,
+            "net_income_b": 5.71
+          },
+          {
+            "period": "2025-06",
+            "eps": 0.73,
+            "revenue_b": null,
+            "net_income_b": null
+          }
+        ]
+      },
+      "revenue": {
+        "code": "2393",
+        "company_name": "億光",
+        "market": "TW",
+        "year_month": "11510",
+        "revenue_k": 1853816.0,
+        "mom_pct": -3.67,
+        "yoy_pct": 27.18,
+        "cum_revenue_k": 18011584.0,
+        "cum_yoy_pct": 9.35
+      },
+      "chips": {
+        "code": "2393",
+        "market": "TW",
+        "latest_date": "2026-11-27",
+        "days_collected": 5,
+        "foreign_1d_lots": -318,
+        "trust_1d_lots": 234,
+        "dealer_1d_lots": 4,
+        "total_1d_lots": -80,
+        "foreign_5d_lots": -461,
+        "trust_5d_lots": 375,
+        "dealer_5d_lots": 93,
+        "total_5d_lots": 7,
+        "foreign_streak_days": -1,
+        "trust_streak_days": 3,
+        "daily_records": [
+          {
+            "date": "2026-11-23",
+            "foreign_lots": -90,
+            "trust_lots": -46,
+            "dealer_lots": 42,
+            "total_lots": -94
+          },
+          {
+            "date": "2026-11-24",
+            "foreign_lots": -208,
+            "trust_lots": -75,
+            "dealer_lots": -24,
+            "total_lots": -307
+          },
+          {
+            "date": "2026-11-25",
+            "foreign_lots": 38,
+            "trust_lots": 45,
+            "dealer_lots": 34,
+            "total_lots": 117
+          },
+          {
+            "date": "2026-11-26",
+            "foreign_lots": 117,
+            "trust_lots": 217,
+            "dealer_lots": 37,
+            "total_lots": 371
+          },
+          {
+            "date": "2026-11-27",
+            "foreign_lots": -318,
+            "trust_lots": 234,
+            "dealer_lots": 4,
+            "total_lots": -80
+          }
+        ]
+      },
+      "news": [
+        {
+          "news_id": "NEWS_TW_01",
+          "source": "台灣財經RSS",
+          "published_at": "Thu, 14 May 2026 07:00",
+          "title": "【即時新聞】【即時新聞】億光(2393)砸重金擴產反挫7%，這「4檔概念股」接棒狂飆！ - CMoney投資網誌",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_02",
+          "source": "台灣財經RSS",
+          "published_at": "Tue, 27 Jan 2026 08:00",
+          "title": "億光擁不可見光與車用雙引擎 今年營運可望重返成長軌道 - Yahoo股市",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_03",
+          "source": "台灣財經RSS",
+          "published_at": "Fri, 20 Nov 2026 06:55",
+          "title": "台股空襲警報／大盤崩2,393點！科技男每天拿股票救融資　全押光恐還倒欠券商20多萬 - 鏡週刊Mirror Media",
+          "is_official": false
+        },
+        {
+          "news_id": "NEWS_TW_04",
+          "source": "台灣財經RSS",
+          "published_at": "Sat, 20 Nov 2021 07:46",
+          "title": "億光(2393) 今日股價與討論 - 股市爆料同學會 - CMoney",
+          "is_official": false
+        }
+      ],
+      "kline_20d": [
+        [
+          67.4,
+          67.8,
+          66.4,
+          66.5
+        ],
+        [
+          66.0,
+          66.5,
+          64.5,
+          64.5
+        ],
+        [
+          65.3,
+          65.4,
+          63.0,
+          64.5
+        ],
+        [
+          64.1,
+          64.6,
+          62.5,
+          62.7
+        ],
+        [
+          56.9,
+          61.5,
+          56.9,
+          60.2
+        ],
+        [
+          60.0,
+          62.8,
+          60.0,
+          62.0
+        ],
+        [
+          62.0,
+          63.5,
+          60.7,
+          61.5
+        ],
+        [
+          61.5,
+          62.7,
+          61.5,
+          62.5
+        ],
+        [
+          63.5,
+          65.4,
+          61.0,
+          61.1
+        ],
+        [
+          59.9,
+          62.9,
+          59.9,
+          62.6
+        ],
+        [
+          62.4,
+          62.4,
+          59.3,
+          59.9
+        ],
+        [
+          59.9,
+          61.1,
+          58.2,
+          59.5
+        ],
+        [
+          60.8,
+          61.0,
+          58.7,
+          60.8
+        ],
+        [
+          60.6,
+          61.2,
+          58.3,
+          58.7
+        ],
+        [
+          58.0,
+          58.4,
+          55.2,
+          56.1
+        ],
+        [
+          56.1,
+          58.4,
+          55.7,
+          57.7
+        ],
+        [
+          60.9,
+          62.5,
+          60.1,
+          60.1
+        ],
+        [
+          58.8,
+          59.7,
+          57.5,
+          58.3
+        ],
+        [
+          59.3,
+          61.2,
+          58.7,
+          60.6
+        ],
+        [
+          60.1,
+          60.6,
+          59.2,
+          60.0
+        ]
+      ],
+      "factors": {
+        "momentum": 53.0,
+        "stability": 47.5,
+        "chips": 79.5,
+        "value": 87.0,
+        "composite_score": 67.0,
+        "volatility_20d_pct": 45.8,
+        "max_drawdown_20d_pct": -16.5,
+        "pullback_to_ma20_pct": -1.62,
+        "overhead_supply_pct": 83.8,
+        "ref_buy_low": 58.2,
+        "ref_buy_high": 60.0,
+        "ref_stop_loss": 54.37,
+        "ref_target_price": 69.83
+      },
+      "risk": {
+        "risk_score": 16.7,
+        "risk_level": "low",
+        "risk_penalty": 3.0,
+        "red_flags": [],
+        "risk_flags": [
+          "上方套牢籌碼偏重(84%)"
+        ],
+        "red_flag_capped": false,
+        "adjusted_score": 64.0
+      },
+      "ai_draft": null,
+      "signal_gate": {
+        "passed": true,
+        "violations": [],
+        "final_action": "續抱",
+        "override_reason": null,
+        "computed_rr": 1.75,
+        "computed_news_score": 0.0
+      },
+      "ai_mode": "rule_fallback",
+      "ai_attempts": 0,
+      "ai_elapsed_sec": 0.0,
+      "ai_error": null
+    }
+  ],
+  "screener": null,
+  "portfolio": {
+    "as_of_date": "2026-11-29",
+    "lot_count": 1,
+    "priced_lot_count": 1,
+    "total_cost": 1090931,
+    "total_market_value": 1125000,
+    "total_buy_fees": 931,
+    "total_est_sell_fees": 961,
+    "total_est_sell_tax": 3375,
+    "total_unrealized_net_pnl": 29733,
+    "total_net_roi_pct": 2.73,
+    "rows": [
+      {
+        "lot": {
+          "lot_id": "L_mx1gaf9r",
+          "code": "2308",
+          "name": "台達電",
+          "market": "TW",
+          "security_type": "stock",
+          "buy_date": "2026-11-25",
+          "buy_price": 1090.0,
+          "shares": 1000,
+          "buy_fee": null,
+          "fee_discount": 0.6,
+          "note": ""
+        },
+        "current_price": 1125.0,
+        "price_date": "2026-11-27",
+        "holding_days": 4,
+        "buy_gross": 1090000,
+        "buy_fee_used": 931,
+        "buy_fee_is_auto": true,
+        "total_cost": 1090931,
+        "market_value": 1125000,
+        "est_sell_fee": 961,
+        "est_sell_tax": 3375,
+        "tax_rate_pct": 0.3,
+        "net_proceeds": 1120664,
+        "unrealized_net_pnl": 29733,
+        "net_roi_pct": 2.73,
+        "breakeven_price": 1095.15
+      }
+    ]
+  }
+}

@@ -1,0 +1,329 @@
+from __future__ import annotations
+import math
+import re
+from typing import Optional
+import numpy as np
+import pandas as pd
+from radar.schemas import (
+    ChipsSnapshot,
+    FactorScores,
+    MonthlyRevenueSnapshot,
+    NewsItem,
+    RiskAssessment,
+    SectorExposureItem,
+    StockReportRecord,
+    TechSnapshot,
+    ValuationSnapshot,
+)
+
+# 參考 AlphaSift ranker.py，擴充為台股繁簡體公告／新聞排雷紅旗關鍵字
+ADVERSE_MARKERS: tuple[str, ...] = (
+    "立案調查", "立案调查", "檢調搜索", "检调搜索", "遭到搜索", "遭搜索",
+    "金管會裁罰", "裁罰", "行政處分", "行政处罚", "警示函", "處置股票", "全額交割",
+    "下市", "終止上市", "终止上市", "退市", "下櫃", "終止上櫃",
+    "跳票", "違約", "违约", "債務違約", "財務危機", "掏空", "內線交易", "假帳", "財報不實", "重編財報",
+    "大股東減持", "大股东减持", "申報轉讓", "大幅虧損", "大幅亏损", "業績預虧", "业绩预亏",
+    "停工", "火災", "勒索軟體", "重訊澄清異常",
+)
+
+# 否定句濾除正則（避免把「未涉及訴訟」「已解除處置」誤判為紅旗）
+_NEGATED_RISK_RE = re.compile(
+    r"(?:無涉及|无涉及|未涉及|並未涉及|并未涉及|不涉及|不存在|未發生|未发生|未遭到|未遭|並未|并未|澄清無|澄清无|免於|已解除|已撤銷|已撤销|無|无|未)"
+    r"(?:任何|重大|相關|相关|新的)?"
+    r"(?:立案調查|立案调查|檢調搜索|检调搜索|搜索|裁罰|行政處分|處分|處置股票|全額交割處置|全額交割|處置|下市|下櫃|終止上市|終止上櫃|退市|債務違約|違約|违约|大幅虧損|虧損|亏损|停工|大股東減持|減持|减持|申報轉讓|跳票|掏空|內線交易|訴訟|诉讼)"
+    r"(?:(?:或|及|與|、)(?:立案調查|立案调查|檢調搜索|搜索|裁罰|處分|處置|全額交割|違約|訴訟|诉讼))*",
+    re.IGNORECASE,
+)
+
+RED_FLAG_SCORE_CAP = 38.0
+
+# 參考 AlphaSift 8 產業桶概念，在地化為台股核心產業桶
+TW_SECTOR_BUCKETS: dict[str, tuple[str, ...]] = {
+    "半導體": ("semiconductor", "半導體", "晶圓", "ic", "台積", "聯發", "日月光", "聯電", "瑞昱"),
+    "AI與電子硬體": ("electronic", "technology", "hardware", "computer", "power", "台達", "緯穎", "鴻海", "廣達", "元太", "光電", "電子"),
+    "金融保險": ("financial", "bank", "insurance", "金控", "銀行", "證券", "保險"),
+    "航運與工業傳產": ("industrial", "shipping", "marine", "steel", "material", "chemical", "長榮", "陽明", "萬海", "鋼鐵", "塑膠", "水泥"),
+    "生技醫療": ("healthcare", "biotech", "pharma", "生技", "醫療", "製藥"),
+    "電信與公用防禦": ("communication", "telecom", "utilities", "consumer defensive", "電信", "食品", "公用"),
+    "能源與重電": ("energy", "solar", "heavy", "重電", "電力", "綠能"),
+}
+
+
+def classify_tw_sector_bucket(
+    code: str,
+    name: str,
+    valuation: Optional[ValuationSnapshot] = None,
+) -> str:
+    if code.startswith("00"):
+        return "ETF與大盤指數"
+    haystack = " ".join(
+        [
+            name or "",
+            valuation.sector if valuation else "",
+            valuation.industry if valuation else "",
+        ]
+    ).lower()
+    for bucket, keywords in TW_SECTOR_BUCKETS.items():
+        if any(kw in haystack for kw in keywords):
+            return bucket
+    return "其他產業"
+
+
+def compute_sector_concentration(
+    records: list[StockReportRecord],
+    warn_share_pct: float = 50.0,
+) -> list[SectorExposureItem]:
+    """統計自選股產業桶集中度（單桶 >= 2 檔且佔比 >= 50% 標記為過度集中警示）。"""
+    total = len(records)
+    if total == 0:
+        return []
+    grouped: dict[str, list[str]] = {}
+    for rec in records:
+        bucket = classify_tw_sector_bucket(rec.item.code, rec.item.name, rec.valuation)
+        grouped.setdefault(bucket, []).append(f"{rec.item.code} {rec.item.name}")
+
+    items: list[SectorExposureItem] = []
+    for bucket, codes in sorted(grouped.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        cnt = len(codes)
+        share = round(cnt / total * 100.0, 1)
+        is_over = (bucket != "ETF與大盤指數") and (cnt >= 2) and (share >= warn_share_pct)
+        items.append(
+            SectorExposureItem(
+                bucket=bucket,
+                count=cnt,
+                share_pct=share,
+                codes=codes,
+                overconcentrated=is_over,
+            )
+        )
+    return items
+
+
+def extract_kline_20d(df: pd.DataFrame) -> list[list[float]]:
+    if df is None or df.empty:
+        return []
+    work = df.copy()
+    if isinstance(work.columns, pd.MultiIndex):
+        work.columns = work.columns.get_level_values(0)
+    tail = work.tail(20)
+    bars: list[list[float]] = []
+    for _, row in tail.iterrows():
+        vals = [float(row[c]) for c in ("Open", "High", "Low", "Close")]
+        if all(math.isfinite(v) and v > 0 for v in vals):
+            bars.append([round(v, 2) for v in vals])
+    return bars
+
+
+def compute_overhead_supply_pct(df: pd.DataFrame, lookback: int = 60) -> Optional[float]:
+    if df is None or df.empty or len(df) < 10:
+        return None
+    work = df.copy()
+    if isinstance(work.columns, pd.MultiIndex):
+        work.columns = work.columns.get_level_values(0)
+    tail = work.tail(lookback)
+    close_now = float(tail["Close"].iloc[-1])
+    if not math.isfinite(close_now) or close_now <= 0:
+        return None
+    typical_price = (tail["High"].astype(float) + tail["Low"].astype(float) + tail["Close"].astype(float)) / 3.0
+    vol = tail["Volume"].astype(float).clip(lower=0.0).fillna(0.0)
+    total_vol = float(vol.sum())
+    if total_vol <= 0:
+        return None
+    above_vol = float(vol[typical_price > close_now * 1.005].sum())
+    return round(above_vol / total_vol * 100.0, 1)
+
+
+def scan_adverse_red_flags(news_items: list[NewsItem]) -> list[str]:
+    hits: list[str] = []
+    seen: set[str] = set()
+    for item in news_items:
+        stripped = _NEGATED_RISK_RE.sub(" ", item.title or "")
+        for marker in ADVERSE_MARKERS:
+            if marker in stripped:
+                label = f"{'官方重訊' if item.is_official else '新聞'}命中[{marker}]({item.news_id})"
+                if label not in seen:
+                    seen.add(label)
+                    hits.append(label)
+                break
+    return hits
+
+
+def compute_factor_scores(
+    df: pd.DataFrame,
+    tech: TechSnapshot,
+    valuation: Optional[ValuationSnapshot] = None,
+    revenue: Optional[MonthlyRevenueSnapshot] = None,
+    chips: Optional[ChipsSnapshot] = None,
+) -> FactorScores:
+    work = df.copy()
+    if isinstance(work.columns, pd.MultiIndex):
+        work.columns = work.columns.get_level_values(0)
+    close = work["Close"].astype(float)
+    tail20 = close.tail(21)
+    rets = tail20.pct_change().dropna()
+
+    vol_20d_pct = round(float(rets.std() * math.sqrt(252) * 100.0), 1) if len(rets) >= 5 else None
+    roll_max = tail20.cummax()
+    dd_series = (tail20 / roll_max - 1.0) * 100.0
+    max_dd_20d_pct = round(float(dd_series.min()), 1) if len(dd_series) >= 2 else None
+    pullback_ma20_pct = round((tech.close / tech.ma20 - 1.0) * 100.0, 2) if tech.ma20 > 0 else None
+    overhead_pct = compute_overhead_supply_pct(work, lookback=60)
+
+    mom = 55.0 + tech.tech_score * 8.0
+    if tech.pct_change > 5.0:
+        mom -= (tech.pct_change - 5.0) * 4.5
+    elif tech.pct_change < -5.0:
+        mom -= (-tech.pct_change - 5.0) * 3.0
+    if tech.rsi14 >= 75.0:
+        mom -= 10.0
+    elif 30.0 <= tech.rsi14 <= 45.0 and tech.macd_hist > 0:
+        mom += 6.0
+    mom = float(np.clip(mom, 5.0, 100.0))
+
+    stab = 78.0 - min(abs(tech.pct_change), 10.0) * 2.5
+    if vol_20d_pct is not None and vol_20d_pct > 40.0:
+        stab -= (vol_20d_pct - 40.0) * 0.55
+    if max_dd_20d_pct is not None and max_dd_20d_pct < -10.0:
+        stab -= (-10.0 - max_dd_20d_pct) * 1.2
+    if overhead_pct is not None and overhead_pct > 35.0:
+        stab -= (overhead_pct - 35.0) * 0.35
+    stab = float(np.clip(stab, 5.0, 100.0))
+
+    chips_score = 50.0
+    if chips is not None:
+        if chips.total_5d_lots > 0:
+            chips_score += 14.0
+        elif chips.total_5d_lots < 0:
+            chips_score -= 14.0
+        if chips.trust_5d_lots > 0:
+            chips_score += 10.0
+        elif chips.trust_5d_lots < 0:
+            chips_score -= 8.0
+        chips_score += float(np.clip(chips.foreign_streak_days * 3.5, -14.0, 14.0))
+        chips_score += float(np.clip(chips.trust_streak_days * 3.0, -12.0, 12.0))
+    chips_score = float(np.clip(chips_score, 5.0, 100.0))
+
+    val_score = 52.0
+    if valuation is not None:
+        if valuation.pe_ratio is not None:
+            if valuation.pe_ratio <= 12.0:
+                val_score += 16.0
+            elif valuation.pe_ratio <= 20.0:
+                val_score += 9.0
+            elif valuation.pe_ratio <= 30.0:
+                val_score += 2.0
+            elif valuation.pe_ratio >= 45.0:
+                val_score -= 12.0
+        if valuation.pb_ratio is not None:
+            if valuation.pb_ratio <= 1.5:
+                val_score += 8.0
+            elif valuation.pb_ratio >= 8.0:
+                val_score -= 10.0
+        if valuation.dividend_yield_pct is not None and valuation.dividend_yield_pct >= 4.0:
+            val_score += 6.0
+    if revenue is not None and revenue.yoy_pct is not None:
+        if revenue.yoy_pct >= 20.0:
+            val_score += 12.0
+        elif revenue.yoy_pct >= 5.0:
+            val_score += 6.0
+        elif revenue.yoy_pct <= -15.0:
+            val_score -= 12.0
+    val_score = float(np.clip(val_score, 5.0, 100.0))
+
+    composite = round(mom * 0.30 + stab * 0.20 + chips_score * 0.25 + val_score * 0.25, 1)
+
+    atr = max(tech.atr14, tech.close * 0.015)
+    ref_stop = round(max(min(tech.support_20d * 0.985, tech.close - 1.5 * atr), tech.close * 0.80), 2)
+    if ref_stop >= tech.close:
+        ref_stop = round(tech.close * 0.94, 2)
+    ref_buy_low = round(max(ref_stop * 1.02, min(tech.close * 0.97, tech.ma20 * 0.99)), 2)
+    ref_buy_high = round(min(tech.close * 1.01, max(ref_buy_low * 1.015, tech.close)), 2)
+    if ref_buy_low > ref_buy_high:
+        ref_buy_low = round(ref_buy_high * 0.98, 2)
+    ref_target = round(max(tech.resistance_20d * 1.03, tech.close + 2.2 * atr), 2)
+    if ref_target <= max(tech.close, ref_buy_high):
+        ref_target = round(tech.close * 1.10, 2)
+
+    return FactorScores(
+        momentum=round(mom, 1),
+        stability=round(stab, 1),
+        chips=round(chips_score, 1),
+        value=round(val_score, 1),
+        composite_score=composite,
+        volatility_20d_pct=vol_20d_pct,
+        max_drawdown_20d_pct=max_dd_20d_pct,
+        pullback_to_ma20_pct=pullback_ma20_pct,
+        overhead_supply_pct=overhead_pct,
+        ref_buy_low=ref_buy_low,
+        ref_buy_high=ref_buy_high,
+        ref_stop_loss=ref_stop,
+        ref_target_price=ref_target,
+    )
+
+
+def assess_deterministic_risk(
+    tech: TechSnapshot,
+    factors: FactorScores,
+    news_items: list[NewsItem],
+    valuation: Optional[ValuationSnapshot] = None,
+    chips: Optional[ChipsSnapshot] = None,
+    max_penalty: float = 18.0,
+) -> RiskAssessment:
+    points = 0.0
+    flags: list[str] = []
+
+    if tech.pct_change >= 7.5:
+        points += 4.5
+        flags.append("單日大漲追高風險")
+    elif tech.pct_change <= -6.5:
+        points += 4.0
+        flags.append("單日長黑破線風險")
+
+    if tech.rsi14 >= 75.0:
+        points += 2.5
+        flags.append("RSI過熱超買")
+
+    if tech.macd_hist < 0 and tech.close < tech.ma20:
+        points += 2.5
+        flags.append("月線下且MACD偏空")
+
+    if factors.overhead_supply_pct is not None and factors.overhead_supply_pct >= 45.0:
+        points += 3.0
+        flags.append(f"上方套牢籌碼偏重({factors.overhead_supply_pct:.0f}%)")
+
+    if valuation is not None and valuation.pb_ratio is not None and valuation.pb_ratio >= 8.0:
+        points += 2.5
+        flags.append(f"高股價淨值比(PB {valuation.pb_ratio})")
+
+    if chips is not None and chips.foreign_streak_days <= -4:
+        points += 3.0
+        flags.append(f"外資連續賣超({abs(chips.foreign_streak_days)}日)")
+
+    red_flags = scan_adverse_red_flags(news_items)
+    red_flag_capped = len(red_flags) > 0
+    if red_flag_capped:
+        points += 10.0
+        flags.append("公告/新聞排雷紅旗")
+
+    penalty = round(min(points, max_penalty), 1)
+    risk_score = round(min(points / max_penalty * 100.0, 100.0), 1) if max_penalty > 0 else 0.0
+    if red_flag_capped or risk_score >= 60.0:
+        level = "high"
+    elif risk_score >= 30.0:
+        level = "medium"
+    else:
+        level = "low"
+
+    adjusted = round(max(0.0, factors.composite_score - penalty), 1)
+    if red_flag_capped:
+        adjusted = min(adjusted, RED_FLAG_SCORE_CAP)
+
+    return RiskAssessment(
+        risk_score=risk_score,
+        risk_level=level,
+        risk_penalty=penalty,
+        red_flags=red_flags,
+        risk_flags=flags,
+        red_flag_capped=red_flag_capped,
+        adjusted_score=adjusted,
+    )

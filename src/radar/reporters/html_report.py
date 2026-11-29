@@ -1,0 +1,1803 @@
+from __future__ import annotations
+import datetime
+import html
+import json
+import os
+from pathlib import Path
+from typing import Optional
+from radar.engines.scoring import compute_sector_concentration
+from radar.fetchers.registry import BUILTIN_FALLBACK_REGISTRY, infer_security_type
+from radar.schemas import (
+    BacktestReport,
+    HoldingLot,
+    MarketScreenerResult,
+    PortfolioSummary,
+    StockReportRecord,
+    WatchlistItem,
+)
+
+
+def _esc(val: object) -> str:
+    return html.escape("" if val is None else str(val), quote=True)
+
+
+def _js_json(val: object) -> str:
+    return (
+        json.dumps(val, ensure_ascii=False, separators=(",", ":"))
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
+
+def _fmt_pct(val: Optional[float], digits: int = 2) -> str:
+    if val is None:
+        return '<span class="dim">–</span>'
+    cls = "up" if val > 0 else ("down" if val < 0 else "")
+    sign = "+" if val > 0 else ""
+    return f'<span class="{cls}">{sign}{val:.{digits}f}%</span>'
+
+
+def _fmt_lots(val: Optional[int]) -> str:
+    if val is None:
+        return '<span class="dim">–</span>'
+    cls = "up" if val > 0 else ("down" if val < 0 else "")
+    return f'<span class="{cls}">{val:+d}</span>'
+
+
+def _fmt_ntd_pnl(val: Optional[int]) -> str:
+    if val is None:
+        return '<span class="dim">–</span>'
+    cls = "up" if val > 0 else ("down" if val < 0 else "")
+    return f'<span class="{cls}">{val:+,}</span>'
+
+
+def _render_mini_kline_svg(bars: list[list[float]]) -> str:
+    if not bars:
+        return '<span class="dim">–</span>'
+    lo = min(b[2] for b in bars)
+    hi = max(b[1] for b in bars)
+    span = max(hi - lo, abs(hi) * 0.005, 1e-6)
+    w, h, pad = 108, 30, 2
+    step = (w - pad * 2) / len(bars)
+    bw = max(2.0, step * 0.65)
+    shapes: list[str] = []
+    for i, (o, hi_p, lo_p, c) in enumerate(bars):
+        cx = pad + (i + 0.5) * step
+        col = "var(--up)" if c >= o else "var(--down)"
+        y_hi = pad + (1.0 - (hi_p - lo) / span) * (h - pad * 2)
+        y_lo = pad + (1.0 - (lo_p - lo) / span) * (h - pad * 2)
+        y_top = pad + (1.0 - (max(o, c) - lo) / span) * (h - pad * 2)
+        y_bot = pad + (1.0 - (min(o, c) - lo) / span) * (h - pad * 2)
+        bh = max(1.5, y_bot - y_top)
+        shapes.append(f'<line x1="{cx:.1f}" x2="{cx:.1f}" y1="{y_hi:.1f}" y2="{y_lo:.1f}" stroke="{col}" stroke-width="1"/>')
+        shapes.append(f'<rect x="{cx - bw / 2:.1f}" y="{y_top:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="0.6" fill="{col}"/>')
+    return f'<svg class="kline" viewBox="0 0 {w} {h}" aria-label="20D K-Line">{"".join(shapes)}</svg>'
+
+
+def _action_badge(action: str) -> str:
+    tone_map = {
+        "分批低接": "ok",
+        "建議加碼": "ok",
+        "續抱": "accent",
+        "建議續抱": "accent",
+        "觀望": "neutral",
+        "減碼": "warn",
+        "避開": "bad",
+    }
+    cls = tone_map.get(action, "neutral")
+    return f'<span class="badge {cls}">{_esc(action)}</span>'
+
+
+def _risk_badge(level: str) -> str:
+    label_map = {"low": ("低風險", "ok"), "medium": ("中風險", "warn"), "high": ("高風險", "bad")}
+    lbl, cls = label_map.get(level, (level, "neutral"))
+    return f'<span class="badge {cls}">{lbl}</span>'
+
+
+def _factor_bar(label: str, score: float) -> str:
+    w = max(4.0, min(100.0, score))
+    return (
+        f'<div class="bar-row"><span>{_esc(label)}</span>'
+        f'<div class="bar-track"><div class="bar-fill" style="width:{w:.1f}%"></div></div>'
+        f'<span class="bar-num">{score:.1f}</span></div>'
+    )
+
+
+def _render_screener_section(screener: Optional[MarketScreenerResult]) -> str:
+    if screener is None or (not screener.add_picks and not screener.hold_picks):
+        return """
+        <section class="panel" id="screener">
+          <div class="sec-head">
+            <h2>02 · 全市場趨勢績優股雷達（建議加碼／穩健續抱）</h2>
+            <span class="badge">尚無篩選資料</span>
+          </div>
+          <div class="small dim">請執行 <code>run_daily_no_ai.bat</code>、<code>run_daily_radar.bat</code> 或 <code>run_screener.bat</code> 自動掃描全台股上市櫃 1,800+ 檔標的。</div>
+        </section>
+        """
+
+    all_picks = list(screener.add_picks) + list(screener.hold_picks)
+    rows_html: list[str] = []
+    for p in all_picks:
+        cat_key = "add" if p.recommendation == "建議加碼" else "hold"
+        pe_txt = f"{p.pe_ratio:.1f}" if p.pe_ratio is not None else "–"
+        pb_txt = f"{p.pb_ratio:.2f}" if p.pb_ratio is not None else "–"
+        dy_txt = f"{p.dividend_yield_pct:.1f}%" if p.dividend_yield_pct is not None else "–"
+        yoy_html = _fmt_pct(p.rev_yoy_pct, 1) if p.rev_yoy_pct is not None else '<span class="dim">–</span>'
+        reasons_txt = "；".join(p.reasons)
+        rows_html.append(
+            f'<tr data-scr-cat="{cat_key}">'
+            f'<td>{_action_badge(p.recommendation)}</td>'
+            f'<td class="l"><b>{_esc(p.name)}</b> <span class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</span></td>'
+            f'<td class="l dim small">{_esc(p.industry)}</td>'
+            f'<td class="mono">{p.close:.2f}</td>'
+            f'<td class="mono">{_fmt_pct(p.pct_change)}</td>'
+            f'<td class="mono">{pe_txt} / {pb_txt}</td>'
+            f'<td class="mono">{dy_txt}</td>'
+            f'<td class="mono">{yoy_html}</td>'
+            f'<td class="mono">{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</td>'
+            f'<td class="mono"><b>{p.score:.1f}</b></td>'
+            f'<td class="l small">{_esc(reasons_txt)}</td>'
+            f'<td class="no-print"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">＋ 加自選</button></td>'
+            f'</tr>'
+        )
+
+    notes_li = "".join(f"<li>{_esc(n)}</li>" for n in screener.notes)
+    return f"""
+    <section class="panel" id="screener">
+      <div class="sec-head">
+        <div>
+          <h2 style="margin:0;">02 · 全市場趨勢績優股雷達（一鍵列出建議加碼／穩健續抱）</h2>
+          <div class="small dim mono">全市場掃描 {screener.universe_scanned} 檔 · 通過流動性 {screener.passed_liquidity} 檔 · 紅旗排雷剔除 {screener.red_flag_excluded} 檔</div>
+        </div>
+        <div class="filter-group no-print" id="scr-filter-group">
+          <button type="button" class="btn primary" data-scr-filter="all">全部 ({len(all_picks)})</button>
+          <button type="button" class="btn" data-scr-filter="add">🔥 建議加碼 ({len(screener.add_picks)})</button>
+          <button type="button" class="btn" data-scr-filter="hold">🛡️ 建議續抱 ({len(screener.hold_picks)})</button>
+        </div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>建議</th><th class="l">標的</th><th class="l">官方產業</th><th>收盤</th><th>漲跌</th>
+              <th>PE / PB</th><th>殖利率</th><th>月營收YoY</th><th>5日外資/投信(張)</th><th>評分</th>
+              <th class="l">篩選依據</th><th class="no-print">操作</th>
+            </tr>
+          </thead>
+          <tbody id="scr-tbody">{"".join(rows_html)}</tbody>
+        </table>
+      </div>
+      <ul class="bullet-list dim small" style="margin-top:8px;">{notes_li}</ul>
+    </section>
+    """
+
+
+def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
+    if portfolio is None or not portfolio.rows:
+        inner = """
+          <div class="sec-head">
+            <h2>03 · 持股成本與即時淨損益帳本（含賣出手續費與證交稅）</h2>
+            <button type="button" class="btn primary no-print" data-open-pf="1">💼 新增第一筆持股紀錄</button>
+          </div>
+          <div class="small dim">尚未記錄持股。點擊「管理持股紀錄」即可填入購入日期、價格、股數與購入手續費（或依折數自動試算），系統將立即同步比對最新市價並精算賣出手續費、證交稅（個股 0.3% / ETF 0.1% / 債券ETF 0%）與損益兩平價。</div>
+        """
+        return f'<section class="panel" id="portfolio">{inner}</section>'
+
+    tot_exit_cost = portfolio.total_est_sell_fees + portfolio.total_est_sell_tax
+    roi_html = _fmt_pct(portfolio.total_net_roi_pct)
+    pnl_html = _fmt_ntd_pnl(portfolio.total_unrealized_net_pnl)
+
+    rows_html: list[str] = []
+    for row in portfolio.rows:
+        lot = row.lot
+        type_lbl = {"stock": "個股(0.3%稅)", "etf": "ETF(0.1%稅)", "bond_etf": "債券ETF(0%稅)"}.get(lot.security_type, lot.security_type)
+        fee_tag = "自動" if row.buy_fee_is_auto else "實付"
+        cur_p_txt = f"{row.current_price:.2f}" if row.current_price is not None else "–"
+        mv_txt = f"{row.market_value:,}" if row.market_value is not None else "–"
+        sf_txt = f"{row.est_sell_fee:,}" if row.est_sell_fee is not None else "–"
+        st_txt = f"{row.est_sell_tax:,}" if row.est_sell_tax is not None else "–"
+        days_txt = f"{row.holding_days}天" if row.holding_days is not None else "–"
+        rows_html.append(
+            f'<tr>'
+            f'<td class="l mono">{_esc(lot.buy_date)}<div class="small dim">{days_txt}</div></td>'
+            f'<td class="l"><b>{_esc(lot.name)}</b> <span class="mono dim small">{_esc(lot.code)}.{_esc(lot.market)}</span>'
+            f'<div class="small dim">{type_lbl}{(" · " + _esc(lot.note)) if lot.note else ""}</div></td>'
+            f'<td class="mono">{lot.shares:,}<div class="small dim">{lot.shares / 1000:.2f}張</div></td>'
+            f'<td class="mono">{lot.buy_price:.2f}<div class="small dim">兩平 {row.breakeven_price:.2f}</div></td>'
+            f'<td class="mono">{row.buy_fee_used:,}<div class="small dim">{fee_tag}({lot.fee_discount}折)</div></td>'
+            f'<td class="mono">{row.total_cost:,}</td>'
+            f'<td class="mono"><b>{cur_p_txt}</b><div class="small dim">市值 {mv_txt}</div></td>'
+            f'<td class="mono dim">{sf_txt} / {st_txt}</td>'
+            f'<td class="mono"><b>{_fmt_ntd_pnl(row.unrealized_net_pnl)}</b></td>'
+            f'<td class="mono"><b>{_fmt_pct(row.net_roi_pct)}</b></td>'
+            f'</tr>'
+        )
+
+    return f"""
+    <section class="panel" id="portfolio">
+      <div class="sec-head">
+        <div>
+          <h2 style="margin:0;">03 · 持股成本與即時淨損益帳本（含賣出手續費與證交稅）</h2>
+          <div class="small dim mono">基準日 {portfolio.as_of_date} · 共 {portfolio.lot_count} 筆持股（已比對現價 {portfolio.priced_lot_count} 筆）</div>
+        </div>
+        <button type="button" class="btn primary no-print" data-open-pf="1">💼 管理 / 新增持股紀錄</button>
+      </div>
+      <div class="price-strip" style="margin-bottom:12px;">
+        <div class="p-cell"><div class="lbl">總投入成本 (含買進費)</div><div class="val mono">NT$ {portfolio.total_cost:,}</div></div>
+        <div class="p-cell"><div class="lbl">目前持股總市值</div><div class="val mono">NT$ {portfolio.total_market_value:,}</div></div>
+        <div class="p-cell"><div class="lbl">預估賣出費用 + 證交稅</div><div class="val mono dim">NT$ {tot_exit_cost:,} <span class="small">({portfolio.total_est_sell_fees:,}+{portfolio.total_est_sell_tax:,})</span></div></div>
+        <div class="p-cell"><div class="lbl">未實現淨損益 (已扣稅費)</div><div class="val mono">NT$ {pnl_html}</div></div>
+        <div class="p-cell"><div class="lbl">總淨報酬率</div><div class="val mono">{roi_html}</div></div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="l">購入日</th><th class="l">標的 / 稅別</th><th>股數</th><th>買價 / 兩平價</th>
+              <th>購入手續費</th><th>投入總成本</th><th>現價 / 市值</th><th>賣出費 / 證交稅</th>
+              <th>未實現淨損益</th><th>淨報酬%</th>
+            </tr>
+          </thead>
+          <tbody>{"".join(rows_html)}</tbody>
+        </table>
+      </div>
+    </section>
+    """
+
+
+def _render_backtest_section(backtest: Optional[BacktestReport]) -> str:
+    if backtest is None:
+        return """
+        <section class="panel" id="backtest">
+          <div class="sec-head">
+            <h2>04 · T+5 / T+10 公開帳本真實績效回測</h2>
+            <span class="badge">待執行</span>
+          </div>
+          <div class="small dim">雙擊 <code>run_backtest.bat</code> 即可驗證 <code>signals_ledger.jsonl</code> 的真實績效。</div>
+        </section>
+        """
+
+    h5 = backtest.horizons.get("5")
+    h10 = backtest.horizons.get("10")
+    primary = h5 or h10
+
+    kpi_html = ""
+    if primary:
+        kpi_html = f"""
+        <div class="price-strip" style="margin-bottom:12px;">
+          <div class="p-cell"><div class="lbl">T+{primary.horizon} 已到期 / 待到期</div><div class="val mono">{primary.evaluated_count} / {primary.pending_count} 筆</div></div>
+          <div class="p-cell"><div class="lbl">一字漲停不可成交</div><div class="val mono">{primary.untradable_count} 筆</div></div>
+          <div class="p-cell"><div class="lbl">T+{primary.horizon} 平均淨報酬 (扣成本)</div><div class="val mono">{_fmt_pct(primary.avg_net_return_pct)}</div></div>
+          <div class="p-cell"><div class="lbl">相對加權指數超額</div><div class="val mono">{_fmt_pct(primary.avg_excess_return_pct)}</div></div>
+          <div class="p-cell"><div class="lbl">勝率 / 跑贏大盤率</div><div class="val mono">{f"{primary.win_rate_pct}%" if primary.win_rate_pct is not None else "–"} / {f"{primary.beat_benchmark_rate_pct}%" if primary.beat_benchmark_rate_pct is not None else "–"}</div></div>
+        </div>
+        """
+
+    horizon_rows = ""
+    for h_key, summ in backtest.horizons.items():
+        horizon_rows += (
+            f'<tr>'
+            f'<td class="l mono"><b>T+{_esc(h_key)}</b></td>'
+            f'<td class="mono">{summ.total_signals}</td>'
+            f'<td class="mono">{summ.evaluated_count}</td>'
+            f'<td class="mono">{summ.pending_count}</td>'
+            f'<td class="mono">{summ.untradable_count}</td>'
+            f'<td class="mono">{_fmt_pct(summ.avg_gross_return_pct)}</td>'
+            f'<td class="mono">{_fmt_pct(summ.avg_net_return_pct)}</td>'
+            f'<td class="mono">{_fmt_pct(summ.avg_benchmark_return_pct)}</td>'
+            f'<td class="mono"><b>{_fmt_pct(summ.avg_excess_return_pct)}</b></td>'
+            f'<td class="mono">{f"{summ.win_rate_pct}%" if summ.win_rate_pct is not None else "–"}</td>'
+            f'</tr>'
+        )
+
+    trade_rows = ""
+    if primary and primary.trades:
+        status_map = {
+            "evaluated": '<span class="badge ok">已驗真</span>',
+            "pending": '<span class="badge accent">待到期</span>',
+            "untradable_limit_up": '<span class="badge warn">漲停不可成交</span>',
+            "missing_data": '<span class="badge bad">缺資料</span>',
+        }
+        for t in primary.trades[:20]:
+            trade_rows += (
+                f'<tr>'
+                f'<td class="l mono">{_esc(t.trade_date)}</td>'
+                f'<td class="l"><b>{_esc(t.name)}</b> <span class="mono dim">{_esc(t.code)}</span></td>'
+                f'<td>{_action_badge(t.final_action)}</td>'
+                f'<td>{status_map.get(t.status, t.status)}</td>'
+                f'<td class="mono">{f"{t.entry_date} ({t.entry_open})" if t.entry_open else "–"}</td>'
+                f'<td class="mono">{f"{t.exit_date} ({t.exit_close})" if t.exit_close else (f"剩 {t.remaining_trading_days} 日" if t.remaining_trading_days else "–")}</td>'
+                f'<td class="mono">{_fmt_pct(t.net_return_pct)}</td>'
+                f'<td class="mono">{_fmt_pct(t.excess_return_pct)}</td>'
+                f'</tr>'
+            )
+
+    notes_li = "".join(f"<li>{_esc(n)}</li>" for n in backtest.notes)
+    trade_table = (
+        f'<div class="scroll" style="margin-top:10px;"><table><thead><tr>'
+        f'<th class="l">訊號日</th><th class="l">標的</th><th>當時建議</th><th>狀態</th>'
+        f'<th>次日開盤進場</th><th>T+{primary.horizon} 退出 / 進度</th><th>淨報酬</th><th>超額報酬</th>'
+        f'</tr></thead><tbody>{trade_rows}</tbody></table></div>'
+        if trade_rows
+        else '<div class="small dim" style="margin-top:8px;">尚無訊號明細。</div>'
+    )
+
+    return f"""
+    <section class="panel" id="backtest">
+      <div class="sec-head">
+        <h2>04 · T+5 / T+10 公開帳本真實績效回測（next_open 口徑）</h2>
+        <span class="badge accent">累計 {backtest.ledger_records_total} 筆 · {backtest.unique_signal_days} 個交易日</span>
+      </div>
+      {kpi_html}
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="l">視窗</th><th>總訊號</th><th>已到期</th><th>待到期</th><th>不可成交</th>
+              <th>毛報酬</th><th>扣成本淨報酬</th><th>同期大盤</th><th>淨超額報酬</th><th>勝率</th>
+            </tr>
+          </thead>
+          <tbody>{horizon_rows}</tbody>
+        </table>
+      </div>
+      {trade_table}
+      <ul class="bullet-list dim small" style="margin-top:10px;">{notes_li}</ul>
+    </section>
+    """
+
+
+def render_html_report(
+    records: list[StockReportRecord],
+    generated_at: str,
+    model_id: str,
+    elapsed_sec: float,
+    watchlist_items: Optional[list[WatchlistItem]] = None,
+    backtest: Optional[BacktestReport] = None,
+    screener: Optional[MarketScreenerResult] = None,
+    portfolio: Optional[PortfolioSummary] = None,
+    holdings_lots: Optional[list[HoldingLot]] = None,
+    default_fee_discount: float = 0.6,
+    reconcile_notes: Optional[list[str]] = None,
+    security_directory: Optional[dict[str, list[str]]] = None,
+    market_prices: Optional[dict[str, float]] = None,
+) -> str:
+    trade_dates = [r.tech.date for r in records if r.tech is not None]
+    trade_date = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
+
+    valid_records = [r for r in records if r.tech and r.factors and r.risk]
+    avg_score = round(sum(r.risk.adjusted_score for r in valid_records) / len(valid_records), 1) if valid_records else 0.0
+    total_red_flags = sum(len(r.risk.red_flags) for r in valid_records)
+    strata_pass = sum(1 for r in records if r.ai_mode == "strata_verified")
+    total_foreign_5d = sum(r.chips.foreign_5d_lots for r in valid_records if r.chips is not None)
+    total_trust_5d = sum(r.chips.trust_5d_lots for r in valid_records if r.chips is not None)
+
+    wl_payload = [
+        it.model_dump()
+        for it in (watchlist_items if watchlist_items is not None else [r.item for r in records])
+    ]
+    lots_payload = [
+        lot.model_dump()
+        for lot in (holdings_lots if holdings_lots is not None else ([row.lot for row in portfolio.rows] if portfolio else []))
+    ]
+
+    # 內嵌全台股簡稱字典（靜態 HTML 也能離線 0ms 自動查出任何代號之官方名稱與上市/上櫃別）
+    embedded_dir: dict[str, list[str]] = {}
+    for code, meta in BUILTIN_FALLBACK_REGISTRY.items():
+        embedded_dir[code] = [meta["name"], meta["market"], infer_security_type(code)]
+    if security_directory:
+        embedded_dir.update(security_directory)
+    for r in records:
+        if r.item.name and r.item.name.upper() != r.item.code.upper():
+            embedded_dir.setdefault(r.item.code.upper(), [r.item.name, r.item.market, infer_security_type(r.item.code)])
+
+    # 內嵌已知現價表（自選股 + 持股 + 全市場 1,800+ 檔收盤價）
+    known_prices: dict[str, float] = {}
+    if market_prices:
+        for k, v in market_prices.items():
+            if v is not None and v > 0:
+                known_prices[str(k).upper()] = round(float(v), 2)
+    for r in valid_records:
+        if r.tech is not None:
+            known_prices[r.item.code.upper()] = r.tech.close
+    if portfolio:
+        for row in portfolio.rows:
+            if row.current_price is not None:
+                known_prices[row.lot.code.upper()] = row.current_price
+
+    reconcile_banner = ""
+    if reconcile_notes:
+        reconcile_banner = (
+            '<div class="ok-box" style="margin-top:12px;">🔧 <b>官方主檔自動校正</b>：'
+            + _esc("；".join(reconcile_notes))
+            + "</div>"
+        )
+
+    exposures = compute_sector_concentration(records)
+    over_buckets = [e.bucket for e in exposures if e.overconcentrated]
+    sector_bars = "".join(
+        f'<div class="bar-row"><span style="white-space:nowrap;">{_esc(e.bucket)}</span>'
+        f'<div class="bar-track"><div class="bar-fill" style="width:{min(100.0, max(6.0, e.share_pct)):.1f}%;background:{"var(--warn)" if e.overconcentrated else "var(--accent-hi)"}"></div></div>'
+        f'<span class="bar-num">{e.count} ({e.share_pct:.0f}%)</span></div>'
+        for e in exposures
+    )
+    sector_warn_html = (
+        f'<div class="warn-box" style="margin-top:8px;margin-bottom:0;">⚠️ 產業集中提醒：<b>{_esc("、".join(over_buckets))}</b> 佔自選股達 50% 以上，建議適度分散不同產業桶。</div>'
+        if over_buckets
+        else '<div class="small dim" style="margin-top:6px;">✓ 自選股產業桶分佈均衡，無單一板塊過度擁擠。</div>'
+    )
+
+    red_flag_cards: list[str] = []
+    for r in valid_records:
+        if r.risk and r.risk.red_flags:
+            red_flag_cards.append(
+                f'<div class="alert-card"><b>{_esc(r.item.code)} {_esc(r.item.name)}</b> '
+                f'<span class="badge bad">紅旗封頂</span>'
+                f'<div class="small" style="margin-top:4px;">{_esc("；".join(r.risk.red_flags))}</div></div>'
+            )
+    mine_body = (
+        "".join(red_flag_cards)
+        if red_flag_cards
+        else f'<div class="ok-box">✓ 已完成 {len(valid_records)} 檔自選股之官方重訊與財經新聞排雷，未檢出未解決之減持 / 搜索 / 違約 / 裁罰 / 下市紅旗。</div>'
+    )
+
+    overview_rows: list[str] = []
+    sorted_records = sorted(
+        records,
+        key=lambda r: (r.risk.adjusted_score if r.risk else -1.0),
+        reverse=True,
+    )
+    for idx, r in enumerate(sorted_records, start=1):
+        if not r.tech or not r.factors or not r.risk:
+            overview_rows.append(
+                f'<tr><td>{idx}</td><td class="l"><b>{_esc(r.item.name)}</b> <span class="mono dim">{_esc(r.item.code)}.{_esc(r.item.market)}</span></td>'
+                f'<td colspan="9" class="l dim">DataGate 阻斷：{_esc("; ".join(r.data_gate.blocking_errors))}</td></tr>'
+            )
+            continue
+        act = r.signal_gate.final_action if r.signal_gate else "觀望"
+        rr_txt = f'{r.signal_gate.computed_rr:.2f}x' if (r.signal_gate and r.signal_gate.computed_rr is not None) else "–"
+        f5_html = _fmt_lots(r.chips.foreign_5d_lots) if r.chips else '<span class="dim">–</span>'
+        t5_html = _fmt_lots(r.chips.trust_5d_lots) if r.chips else '<span class="dim">–</span>'
+        ov_txt = f"{r.factors.overhead_supply_pct:.0f}%" if r.factors.overhead_supply_pct is not None else "–"
+        pe_txt = f"{r.valuation.pe_ratio:.1f}" if (r.valuation and r.valuation.pe_ratio is not None) else "–"
+        overview_rows.append(
+            f'<tr>'
+            f'<td><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
+            f'<td class="l"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span></td>'
+            f'<td class="mono">{r.tech.close:.2f}</td>'
+            f'<td class="mono">{_fmt_pct(r.tech.pct_change)}</td>'
+            f'<td>{_render_mini_kline_svg(r.kline_20d)}</td>'
+            f'<td class="mono"><b>{r.risk.adjusted_score:.1f}</b></td>'
+            f'<td class="mono dim">{pe_txt}</td>'
+            f'<td class="mono">{f5_html} / {t5_html}</td>'
+            f'<td class="mono dim">{ov_txt}</td>'
+            f'<td>{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</td>'
+            f'<td class="mono">{rr_txt}</td>'
+            f'</tr>'
+        )
+
+    detail_cards: list[str] = []
+    for r in sorted_records:
+        if not r.tech or not r.factors or not r.risk:
+            continue
+        act = r.signal_gate.final_action if r.signal_gate else "觀望"
+        conf = r.ai_draft.confidence if r.ai_draft else "中"
+        buy_lo = r.ai_draft.buy_low if (r.ai_draft and r.ai_draft.buy_low) else r.factors.ref_buy_low
+        buy_hi = r.ai_draft.buy_high if (r.ai_draft and r.ai_draft.buy_high) else r.factors.ref_buy_high
+        sl = r.ai_draft.stop_loss if r.ai_draft else r.factors.ref_stop_loss
+        tp = r.ai_draft.target_price if r.ai_draft else r.factors.ref_target_price
+        rr = r.signal_gate.computed_rr if r.signal_gate else None
+
+        override_html = (
+            f'<div class="warn-box">⚠️ <b>守門員強制覆寫</b>：{_esc(r.signal_gate.override_reason)}</div>'
+            if (r.signal_gate and r.signal_gate.override_reason)
+            else ""
+        )
+        risk_flags_html = (
+            " ".join(f'<span class="badge warn">{_esc(fl)}</span>' for fl in r.risk.risk_flags)
+            if r.risk.risk_flags
+            else '<span class="badge ok">無顯著技術/籌碼異常</span>'
+        )
+
+        if r.valuation:
+            q_pills = "".join(
+                f'<span class="q-pill">{_esc(q.period)}: <b>{q.eps if q.eps is not None else "–"}</b></span>'
+                for q in r.valuation.quarterly_history[:6]
+            )
+            val_html = (
+                f'<div class="kv-grid">'
+                f'<div><span class="lbl">本益比 PE</span><b class="mono">{r.valuation.pe_ratio or "–"}</b></div>'
+                f'<div><span class="lbl">股價淨值比 PB</span><b class="mono">{r.valuation.pb_ratio or "–"}</b></div>'
+                f'<div><span class="lbl">殖利率</span><b class="mono">{f"{r.valuation.dividend_yield_pct}%" if r.valuation.dividend_yield_pct is not None else "–"}</b></div>'
+                f'<div><span class="lbl">近四季 EPS</span><b class="mono">{r.valuation.trailing_eps or "–"}</b></div>'
+                f'<div><span class="lbl">市值(億)</span><b class="mono">{r.valuation.market_cap_b or "–"}</b></div>'
+                f'</div>'
+                + (f'<div class="small dim" style="margin-top:6px;">近期單季 EPS：{q_pills}</div>' if q_pills else "")
+            )
+        else:
+            val_html = '<div class="small dim">ETF 或查無個股估值數據</div>'
+
+        rev_html = (
+            f'<div class="small" style="margin-top:6px;">最新月營收 (<b>{_esc(r.revenue.year_month)}</b>)：'
+            f'YoY {_fmt_pct(r.revenue.yoy_pct)} · MoM {_fmt_pct(r.revenue.mom_pct)} · 累計 YoY {_fmt_pct(r.revenue.cum_yoy_pct)}</div>'
+            if r.revenue
+            else '<div class="small dim" style="margin-top:6px;">月營收：無（ETF 或尚未申報）</div>'
+        )
+
+        chips_html = (
+            f'<div class="kv-grid">'
+            f'<div><span class="lbl">1日三大法人</span><b class="mono">{_fmt_lots(r.chips.total_1d_lots)} 張</b></div>'
+            f'<div><span class="lbl">5日外資</span><b class="mono">{_fmt_lots(r.chips.foreign_5d_lots)} 張</b> <span class="small dim">(連{r.chips.foreign_streak_days:+d}日)</span></div>'
+            f'<div><span class="lbl">5日投信</span><b class="mono">{_fmt_lots(r.chips.trust_5d_lots)} 張</b> <span class="small dim">(連{r.chips.trust_streak_days:+d}日)</span></div>'
+            f'<div><span class="lbl">5日自營商</span><b class="mono">{_fmt_lots(r.chips.dealer_5d_lots)} 張</b></div>'
+            f'</div>'
+            if r.chips
+            else '<div class="small dim">查無近期三大法人資料</div>'
+        )
+
+        if r.ai_draft:
+            cat_li = "".join(f"<li>{_esc(x)}</li>" for x in r.ai_draft.catalysts) or "<li class='dim'>無顯著新增催化</li>"
+            watch_li = "".join(f"<li>{_esc(x)}</li>" for x in r.ai_draft.watch_items) or "<li class='dim'>觀察月線支撐與量能</li>"
+            inv_li = "".join(f"<li>{_esc(x)}</li>" for x in r.ai_draft.invalidators) or "<li class='dim'>收盤有效跌破停損防守位</li>"
+            news_rows = ""
+            for nv in r.ai_draft.news_verdicts:
+                s_cls = "up" if nv.sentiment > 0 else ("down" if nv.sentiment < 0 else "dim")
+                s_txt = "利多" if nv.sentiment > 0 else ("利空" if nv.sentiment < 0 else "中性")
+                c_cls = "ok" if nv.credibility in ("官方", "已確認") else ("warn" if nv.credibility == "未證實" else "accent")
+                news_rows += (
+                    f'<tr><td class="mono small">{_esc(nv.news_id)}</td>'
+                    f'<td><span class="badge {c_cls}">{_esc(nv.credibility)}</span></td>'
+                    f'<td class="{s_cls}"><b>{s_txt}</b></td>'
+                    f'<td class="l">{_esc(nv.summary)}</td></tr>'
+                )
+            news_score = r.signal_gate.computed_news_score if r.signal_gate else 0.0
+            news_table = (
+                f'<div class="scroll" style="margin-top:8px;"><table><thead><tr><th>編號</th><th>可信度</th><th>方向</th><th class="l">查證摘要（Python 確定性加權總分：{news_score:+.1f}）</th></tr></thead><tbody>{news_rows}</tbody></table></div>'
+                if news_rows
+                else '<div class="small dim" style="margin-top:6px;">本期無需計分之重大消息。</div>'
+            )
+            ai_block = (
+                f'<div class="thesis-box"><div class="small dim">Strata 核心論點（耗時 {r.ai_elapsed_sec:.1f}s · 嘗試 {r.ai_attempts} 次）</div>'
+                f'<div style="font-weight:700;margin:3px 0 6px;">{_esc(r.ai_draft.thesis or r.ai_draft.rationale)}</div>'
+                f'<p class="prose">{_esc(r.ai_draft.rationale)}</p></div>'
+                f'<div class="grid three-col" style="margin-top:10px;">'
+                f'<div class="sub-panel"><h4 class="subhead">潛在催化</h4><ul class="bullet-list">{cat_li}</ul></div>'
+                f'<div class="sub-panel"><h4 class="subhead">後續追蹤</h4><ul class="bullet-list">{watch_li}</ul></div>'
+                f'<div class="sub-panel"><h4 class="subhead">推翻條件</h4><ul class="bullet-list">{inv_li}</ul></div>'
+                f'</div>'
+                f'{news_table}'
+            )
+        else:
+            ai_block = f'<div class="warn-box">目前為純量化規則降級模式（{_esc(r.ai_error or "未啟用 Strata")}），以下價位由 ATR 與 20 日支撐壓力確定性計算。</div>'
+
+        tech_reasons_li = "".join(f"<li>{_esc(x)}</li>" for x in r.tech.tech_reasons)
+        mode_badge = '<span class="badge accent">Strata 已驗證</span>' if r.ai_mode == "strata_verified" else '<span class="badge warn">規則降級</span>'
+
+        detail_cards.append(f"""
+        <article class="panel stock-card" id="stock-{_esc(r.item.code)}">
+          <div class="sec-head">
+            <div>
+              <h3 style="margin:0;font-size:17px;">{_esc(r.item.name)} <span class="mono dim">{_esc(r.item.code)}.{_esc(r.item.market)}</span></h3>
+              <div class="small dim mono">收盤 {r.tech.close:.2f} ({r.tech.pct_change:+.2f}%) · 成交 {r.tech.volume_lots} 張 (5日均 {r.tech.vol_ma5_lots}) · 日期 {r.tech.date}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              {_action_badge(act)}
+              <span class="badge">信心度：{_esc(conf)}</span>
+              {_risk_badge(r.risk.risk_level)}
+              {mode_badge}
+            </div>
+          </div>
+          {override_html}
+          <div class="price-strip">
+            <div class="p-cell"><div class="lbl">建議分批買進區間</div><div class="val mono">{buy_lo:.2f} ~ {buy_hi:.2f}</div></div>
+            <div class="p-cell"><div class="lbl">風險防守停損價</div><div class="val mono down">{sl:.2f}</div></div>
+            <div class="p-cell"><div class="lbl">反彈壓力目標價</div><div class="val mono up">{tp:.2f}</div></div>
+            <div class="p-cell"><div class="lbl">Python 複算風報比</div><div class="val mono">{f"{rr:.2f}x" if rr is not None else "–"}</div></div>
+            <div class="p-cell"><div class="lbl">風險調整綜合分</div><div class="val mono">{r.risk.adjusted_score:.1f} / 100</div></div>
+          </div>
+
+          <div class="grid two-col" style="margin-top:12px;">
+            <div class="sub-panel">
+              <h4 class="subhead">多因子評分與風險標籤（扣分 -{r.risk.risk_penalty}）</h4>
+              {_factor_bar("動能技術", r.factors.momentum)}
+              {_factor_bar("波動穩定", r.factors.stability)}
+              {_factor_bar("法人籌碼", r.factors.chips)}
+              {_factor_bar("估值營收", r.factors.value)}
+              <div style="margin-top:8px;display:flex;gap:5px;flex-wrap:wrap;">{risk_flags_html}</div>
+            </div>
+            <div class="sub-panel">
+              <h4 class="subhead">技術面與波動結構（技術分 {r.tech.tech_score:+d}）</h4>
+              <div class="small mono dim">MA5 {r.tech.ma5} · MA10 {r.tech.ma10} · MA20 {r.tech.ma20} · MA60 {r.tech.ma60 or "不足"}</div>
+              <div class="small mono dim" style="margin-bottom:6px;">KD({r.tech.kd_k}/{r.tech.kd_d}) · RSI14 {r.tech.rsi14} · ATR14 {r.tech.atr14} · 20日回撤 {r.factors.max_drawdown_20d_pct}% · 上方套牢 {r.factors.overhead_supply_pct}%</div>
+              <ul class="bullet-list">{tech_reasons_li}</ul>
+            </div>
+          </div>
+
+          <div class="grid two-col" style="margin-top:10px;">
+            <div class="sub-panel">
+              <h4 class="subhead">估值、季報 EPS 與月營收</h4>
+              {val_html}
+              {rev_html}
+            </div>
+            <div class="sub-panel">
+              <h4 class="subhead">三大法人籌碼動向（截至 {r.chips.latest_date if r.chips else "–"}）</h4>
+              {chips_html}
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">{ai_block}</div>
+        </article>
+        """)
+
+    screener_section = _render_screener_section(screener)
+    portfolio_section = _render_portfolio_section(portfolio)
+    backtest_section = _render_backtest_section(backtest)
+
+    return f"""<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台股本地 AI 雷達 · 量化投研日報 ({_esc(trade_date)})</title>
+<style>
+:root {{
+  --bg: #09090b; --surface: #111115; --sub: #17171d; --ink: #f4f4f5; --ink-2: #d4d4d8;
+  --muted: #8e8e9a; --border: rgba(255,255,255,0.09); --border-strong: rgba(255,255,255,0.18);
+  --glass: rgba(9,9,11,0.88); --accent: #3b82f6; --accent-hi: #60a5fa; --accent-soft: rgba(59,130,246,0.14);
+  --up: #f87171; --up-soft: rgba(248,113,113,0.13);
+  --down: #34d399; --down-soft: rgba(52,211,153,0.13);
+  --warn: #fbbf24; --warn-soft: rgba(251,191,36,0.14); --chip: rgba(255,255,255,0.06);
+  --font-sans: "Microsoft JhengHei", "PingFang TC", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}}
+:root[data-theme="light"] {{
+  --bg: #f8fafc; --surface: #ffffff; --sub: #f1f5f9; --ink: #0f172a; --ink-2: #334155;
+  --muted: #64748b; --border: rgba(15,23,42,0.1); --border-strong: rgba(15,23,42,0.2);
+  --glass: rgba(248,250,252,0.92); --accent: #1d4ed8; --accent-hi: #2563eb; --accent-soft: rgba(37,99,235,0.1);
+  --up: #dc2626; --up-soft: rgba(220,38,38,0.09);
+  --down: #059669; --down-soft: rgba(5,150,105,0.1);
+  --warn: #b45309; --warn-soft: rgba(180,83,9,0.1); --chip: rgba(15,23,42,0.06);
+}}
+* {{ box-sizing: border-box; }}
+body {{
+  margin: 0; background: var(--bg); color: var(--ink);
+  background-image: radial-gradient(ellipse 75% 300px at 50% -60px, var(--accent-soft), transparent 72%);
+  font: 13.5px/1.65 var(--font-sans); -webkit-font-smoothing: antialiased;
+}}
+a {{ color: var(--accent-hi); text-decoration: none; }}
+a:hover {{ text-decoration: underline; }}
+.topbar {{ position: sticky; top: 0; z-index: 40; background: var(--glass); border-bottom: 1px solid var(--border); backdrop-filter: blur(12px); }}
+.topbar-inner {{ max-width: 1220px; margin: 0 auto; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }}
+.brand {{ font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }}
+.actions {{ display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }}
+.btn {{ border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; font-weight: 500; }}
+.btn:hover {{ border-color: var(--accent-hi); color: var(--ink); }}
+.btn.primary {{ background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }}
+.btn.primary:hover {{ opacity: 0.92; }}
+.btn.danger {{ color: var(--up); border-color: rgba(248,113,113,0.35); background: var(--up-soft); padding: 2px 8px; font-size: 11px; }}
+.quick-add-btn {{ padding: 2px 8px; font-size: 11px; }}
+.filter-group {{ display: flex; gap: 6px; flex-wrap: wrap; }}
+main {{ max-width: 1220px; margin: 0 auto; padding: 22px 20px 60px; }}
+.eyebrow {{ font-family: var(--font-mono); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--accent-hi); }}
+h1 {{ margin: 4px 0 8px; font-size: 24px; }}
+.meta-row {{ font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }}
+.sec-pills {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }}
+.sec-pill {{ padding: 3px 10px; border-radius: 999px; font-size: 12px; color: var(--ink-2); background: var(--surface); border: 1px solid var(--border); }}
+.sec-pill:hover {{ border-color: var(--accent-hi); color: var(--accent-hi); text-decoration: none; }}
+.panel {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-top: 16px; }}
+.sec-head {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }}
+.sec-head h2 {{ margin: 0; font-size: 16px; }}
+.subhead {{ margin: 0 0 8px; font-size: 13px; color: var(--ink); }}
+.sub-panel {{ background: var(--sub); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; }}
+.kpi-strip {{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-top: 14px; }}
+.kpi-cell {{ background: var(--surface); padding: 12px 14px; }}
+.kpi-cell .lbl {{ font-size: 11px; color: var(--muted); }}
+.kpi-cell .val {{ font-size: 17px; font-weight: 700; margin-top: 2px; font-family: var(--font-mono); }}
+.price-strip {{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }}
+.p-cell {{ background: var(--sub); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; }}
+.p-cell .lbl {{ font-size: 11px; color: var(--muted); }}
+.p-cell .val {{ font-size: 14.5px; font-weight: 700; margin-top: 2px; }}
+@media (max-width: 860px) {{ .kpi-strip, .price-strip {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+.grid {{ display: grid; gap: 12px; }}
+.two-col {{ grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }}
+.three-col {{ grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }}
+.kv-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }}
+.kv-grid .lbl {{ display: block; font-size: 11px; color: var(--muted); }}
+.badge {{ display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 600; background: var(--chip); color: var(--muted); border: 1px solid var(--border); }}
+.badge.accent {{ color: var(--accent-hi); background: var(--accent-soft); border-color: rgba(59,130,246,0.3); }}
+.badge.ok {{ color: var(--down); background: var(--down-soft); border-color: rgba(52,211,153,0.3); }}
+.badge.bad {{ color: var(--up); background: var(--up-soft); border-color: rgba(248,113,113,0.35); }}
+.badge.warn {{ color: var(--warn); background: var(--warn-soft); border-color: rgba(251,191,36,0.35); }}
+.ok-box {{ padding: 10px 13px; border-radius: 8px; background: var(--down-soft); border: 1px solid rgba(52,211,153,0.28); color: var(--down); font-size: 12.5px; }}
+.warn-box {{ padding: 9px 12px; border-radius: 8px; background: var(--warn-soft); border: 1px solid rgba(251,191,36,0.35); color: var(--warn); font-size: 12.5px; margin-bottom: 10px; }}
+.alert-card {{ padding: 10px 12px; border-radius: 8px; background: var(--up-soft); border: 1px solid rgba(248,113,113,0.35); margin-bottom: 8px; }}
+.thesis-box {{ background: var(--sub); border-left: 3px solid var(--accent-hi); border-radius: 8px; padding: 11px 14px; }}
+.bar-row {{ display: grid; grid-template-columns: 96px 1fr 68px; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }}
+.bar-track {{ height: 7px; border-radius: 999px; background: var(--chip); overflow: hidden; }}
+.bar-fill {{ height: 100%; background: var(--accent-hi); border-radius: 999px; }}
+.bar-num {{ text-align: right; font-family: var(--font-mono); font-weight: 600; }}
+.q-pill {{ display: inline-block; margin: 2px 4px 0 0; padding: 1px 6px; border-radius: 4px; background: var(--chip); border: 1px solid var(--border); font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }}
+.scroll {{ overflow-x: auto; }}
+table {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }}
+th, td {{ padding: 8px 9px; text-align: right; border-bottom: 1px solid var(--border); font-size: 12px; white-space: nowrap; }}
+th {{ color: var(--muted); font-size: 11px; background: var(--sub); }}
+th.l, td.l {{ text-align: left; white-space: normal; }}
+.rank-num {{ display: inline-flex; justify-content: center; align-items: center; min-width: 20px; height: 20px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; background: var(--chip); color: var(--muted); }}
+.rank-num.top {{ background: var(--accent-soft); color: var(--accent-hi); font-weight: 700; }}
+.kline {{ width: 108px; height: 30px; display: inline-block; vertical-align: middle; }}
+.bullet-list {{ margin: 4px 0 0 18px; padding: 0; font-size: 12.5px; color: var(--ink-2); }}
+.bullet-list li {{ margin-bottom: 3px; }}
+.prose {{ margin: 0; font-size: 13px; color: var(--ink-2); }}
+.up {{ color: var(--up); }} .down {{ color: var(--down); }} .dim {{ color: var(--muted); }}
+.small {{ font-size: 11.5px; }} .mono {{ font-family: var(--font-mono); }}
+.stock-card, section[id] {{ scroll-margin-top: 64px; }}
+.modal-backdrop {{ display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 100; align-items: center; justify-content: center; padding: 16px; }}
+.modal-backdrop.open {{ display: flex; }}
+.modal {{ width: 100%; max-width: 960px; max-height: 92vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; padding: 18px 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.55); }}
+.form-row {{ display: grid; grid-template-columns: 105px 1fr 95px 1.1fr auto; gap: 8px; margin: 10px 0 12px; }}
+.pf-form-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0 10px; }}
+@media (max-width: 720px) {{ .form-row, .pf-form-grid {{ grid-template-columns: 1fr 1fr; }} }}
+label.fld {{ display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }}
+input, select {{ background: var(--sub); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 7px; padding: 6px 9px; font: inherit; font-size: 12.5px; width: 100%; }}
+.wl-toolbar {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }}
+.status-msg {{ font-size: 12px; padding: 7px 10px; border-radius: 7px; margin-top: 10px; display: none; }}
+.status-msg.show {{ display: block; }}
+.status-msg.ok {{ background: var(--down-soft); color: var(--down); border: 1px solid rgba(52,211,153,0.3); }}
+.status-msg.warn {{ background: var(--warn-soft); color: var(--warn); border: 1px solid rgba(251,191,36,0.3); }}
+.toast {{ position: fixed; bottom: 20px; right: 20px; z-index: 200; background: var(--surface); border: 1px solid var(--accent-hi); color: var(--ink); padding: 10px 14px; border-radius: 10px; font-size: 12.5px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); display: none; }}
+.toast.show {{ display: block; }}
+footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11.5px; }}
+@media print {{ .no-print, .topbar, .modal-backdrop, .toast {{ display: none !important; }} :root {{ --bg: #fff; --surface: #fff; --sub: #f8fafc; --ink: #111; --ink-2: #222; --muted: #555; --border: #ddd; }} }}
+</style>
+</head>
+<body>
+<nav class="topbar no-print">
+  <div class="topbar-inner">
+    <div class="brand">📡 台股本地 AI 雷達 · 量化投研控制台</div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="open-wl-btn">⚙️ 管理自選股</button>
+      <button type="button" class="btn primary" id="open-pf-btn">💼 管理持股紀錄</button>
+      <button type="button" class="btn" id="rescan-fast-btn" style="display:none;">⚡ 快速重掃(無AI)</button>
+      <button type="button" class="btn" id="rescan-ai-btn" style="display:none;">🤖 Strata 重掃</button>
+      <button type="button" class="btn" onclick="window.print()">列印 / PDF</button>
+      <button type="button" class="btn" id="theme-btn">切換亮色</button>
+    </div>
+  </div>
+</nav>
+
+<main>
+  <header>
+    <div class="eyebrow">LOCAL VERIFIED QUANTITATIVE &amp; PORTFOLIO RESEARCH · POWERED BY STRATA</div>
+    <h1>台股自選股、全市場績優篩選與持股損益日報 ({_esc(trade_date)})</h1>
+    <div class="meta-row">
+      <span>產出時間：{_esc(generated_at)}</span>
+      <span>· 本機模型：{_esc(model_id)}</span>
+      <span>· 總耗時：{elapsed_sec:.1f}s</span>
+      <span id="server-mode-badge" class="badge">靜態檔案模式</span>
+    </div>
+    <nav class="sec-pills no-print">
+      <a class="sec-pill" href="#mine-sweep">排雷與產業分散</a>
+      <a class="sec-pill" href="#overview">01 自選股總覽</a>
+      <a class="sec-pill" href="#screener">02 全市場績優雷達</a>
+      <a class="sec-pill" href="#portfolio">03 持股成本與損益</a>
+      <a class="sec-pill" href="#backtest">04 T+5 / T+10 回測</a>
+      <a class="sec-pill" href="#details">05 個股深度卡片</a>
+    </nav>
+    {reconcile_banner}
+  </header>
+
+  <section class="kpi-strip">
+    <div class="kpi-cell"><div class="lbl">掃描自選股</div><div class="val">{len(valid_records)} / {len(records)}</div></div>
+    <div class="kpi-cell"><div class="lbl">平均風險調整分</div><div class="val">{avg_score:.1f}</div></div>
+    <div class="kpi-cell"><div class="lbl">公告排雷紅旗</div><div class="val {"up" if total_red_flags else "down"}">{total_red_flags} 件</div></div>
+    <div class="kpi-cell"><div class="lbl">5日法人合計 (外 / 投)</div><div class="val">{_fmt_lots(total_foreign_5d)} / {_fmt_lots(total_trust_5d)}</div></div>
+    <div class="kpi-cell"><div class="lbl">Strata 驗證通過</div><div class="val">{strata_pass} / {len(records)}</div></div>
+  </section>
+
+  <section class="panel" id="mine-sweep">
+    <div class="sec-head">
+      <h2>⚠️ 公告排雷與產業桶集中度診斷</h2>
+      <span class="badge {"bad" if total_red_flags else "ok"}">{"檢出高風險紅旗" if total_red_flags else "全部通過排雷"}</span>
+    </div>
+    <div class="grid two-col">
+      <div>{mine_body}</div>
+      <div class="sub-panel">
+        <h4 class="subhead">自選股產業桶分佈（參考 AlphaSift 正交分散）</h4>
+        {sector_bars}
+        {sector_warn_html}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="overview">
+    <div class="sec-head">
+      <h2>01 · 自選股總覽與 20 日迷你 K 線</h2>
+      <span class="small dim">點擊股票名稱跳至深度卡片（台股配色：紅漲綠跌）</span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th class="l">標的</th><th>收盤</th><th>漲跌</th><th>近20日K線</th>
+            <th>綜合分</th><th>PE</th><th>5日外資/投信(張)</th><th>上方套牢</th><th>最終建議與風險</th><th>風報比</th>
+          </tr>
+        </thead>
+        <tbody>{"".join(overview_rows)}</tbody>
+      </table>
+    </div>
+  </section>
+
+  {screener_section}
+  {portfolio_section}
+  {backtest_section}
+
+  <section id="details" style="margin-top:18px;">
+    {"".join(detail_cards)}
+  </section>
+
+  <footer>
+    台股本地 AI 雷達（官方簡稱字典離線內嵌 + 全市場績優初篩 + 持股即時市價稅費損益帳本 + T+5/T+10 公開驗真）· 本報告僅供個人研究參考，非投資建議。
+  </footer>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<!-- 1. 自選股管理 Modal -->
+<div class="modal-backdrop no-print" id="wl-modal" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="sec-head" style="margin-bottom:6px;">
+      <h2 style="margin:0;">⚙️ 自選股清單管理（內建全台股官方簡稱字典）</h2>
+      <button type="button" class="btn" id="close-wl-btn">關閉</button>
+    </div>
+    <div class="small dim" id="wl-mode-hint"></div>
+
+    <div class="form-row">
+      <input type="text" id="wl-code" placeholder="代號 如 2412">
+      <input type="text" id="wl-name" placeholder="自動帶出官方簡稱">
+      <select id="wl-market">
+        <option value="TW">上市 TW</option>
+        <option value="TWO">上櫃 TWO</option>
+      </select>
+      <input type="text" id="wl-kw" placeholder="英文新聞關鍵字(選填)">
+      <button type="button" class="btn primary" id="wl-add-btn">＋ 新增</button>
+    </div>
+
+    <div class="scroll" style="max-height:280px;">
+      <table>
+        <thead><tr><th class="l">代號</th><th class="l">名稱</th><th>市場</th><th class="l">國際新聞關鍵字</th><th>操作</th></tr></thead>
+        <tbody id="wl-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="wl-toolbar">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <input type="file" id="wl-import-file" accept=".yaml,.yml,.json,.csv,.txt" style="display:none;">
+        <button type="button" class="btn" id="wl-reconcile-btn">🔧 一鍵校正全部名稱與市場</button>
+        <button type="button" class="btn" id="wl-import-btn">📥 匯入檔案</button>
+        <button type="button" class="btn" id="wl-export-yaml-btn">📤 匯出 YAML</button>
+        <button type="button" class="btn" id="wl-export-csv-btn">📤 匯出 CSV</button>
+      </div>
+      <div>
+        <button type="button" class="btn primary" id="wl-save-btn">💾 儲存至本機 config</button>
+      </div>
+    </div>
+    <div class="status-msg" id="wl-status"></div>
+  </div>
+</div>
+
+<!-- 2. 持股紀錄與即時市價損益 Modal -->
+<div class="modal-backdrop no-print" id="pf-modal" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="sec-head" style="margin-bottom:6px;">
+      <h2 style="margin:0;">💼 持股成本與即時市價損益帳本管理</h2>
+      <button type="button" class="btn" id="close-pf-btn">關閉</button>
+    </div>
+    <div class="small dim" id="pf-mode-hint">輸入股票代號立即帶出官方簡稱與最新市價，並同步精算購入手續費、賣出手續費、證交稅與淨損益（支援匯入 YAML / CSV / JSON）。</div>
+
+    <div class="pf-form-grid">
+      <label class="fld">股票代號<input type="text" id="pf-code" placeholder="如 2308 或 2412"></label>
+      <label class="fld">官方簡稱（自動帶出）<input type="text" id="pf-name" placeholder="自動帶出"></label>
+      <label class="fld">市場別<select id="pf-market"><option value="TW">上市 TW</option><option value="TWO">上櫃 TWO</option></select></label>
+      <label class="fld">稅別<select id="pf-type"><option value="stock">一般個股 (0.3% 稅)</option><option value="etf">股票型ETF (0.1% 稅)</option><option value="bond_etf">債券ETF (0% 免稅)</option></select></label>
+      <label class="fld">購入日期<input type="date" id="pf-date"></label>
+      <label class="fld">購入價格<input type="number" step="0.01" id="pf-price" placeholder="如 1090"></label>
+      <label class="fld">持股股數 (1張=1000)<input type="number" step="1" id="pf-shares" value="1000"></label>
+      <label class="fld">券商手續費折數<input type="number" step="0.01" id="pf-disc" value="{default_fee_discount}"></label>
+      <label class="fld">購入手續費 (留空自動算)<input type="number" step="1" id="pf-buyfee" placeholder="自動試算"></label>
+      <label class="fld" style="grid-column: span 2;">備註（選填）<input type="text" id="pf-note" placeholder="例如：核心長期存股 / 分批第一筆"></label>
+      <div style="display:flex;align-items:flex-end;"><button type="button" class="btn primary" id="pf-add-btn" style="width:100%;">＋ 新增持股</button></div>
+    </div>
+    <div class="sub-panel small mono" id="pf-live-preview" style="margin-bottom:10px;">
+      即時試算預覽：輸入代號、購入價格與股數後，立即同步比對最新市價並顯示賣出手續費、證交稅與淨損益。
+    </div>
+
+    <div class="scroll" style="max-height:280px;">
+      <table>
+        <thead>
+          <tr>
+            <th class="l">購入日</th><th class="l">標的</th><th>股數</th><th>買價 / 兩平</th>
+            <th>購入費</th><th>現價</th><th>賣出費+稅</th><th>未實現淨損益</th><th>淨報酬%</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="pf-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="wl-toolbar">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <input type="file" id="pf-import-file" accept=".yaml,.yml,.json,.csv,.txt" style="display:none;">
+        <button type="button" class="btn" id="pf-import-btn">📥 匯入持股檔 (YAML/CSV/JSON)</button>
+        <button type="button" class="btn" id="pf-export-yaml-btn">📤 匯出 holdings.yaml</button>
+        <button type="button" class="btn" id="pf-export-csv-btn">📤 匯出 CSV</button>
+      </div>
+      <div>
+        <button type="button" class="btn primary" id="pf-save-btn">💾 儲存持股至本機 config</button>
+      </div>
+    </div>
+    <div class="status-msg" id="pf-status"></div>
+  </div>
+</div>
+
+<script>
+(function() {{
+  var INITIAL_WATCHLIST = {_js_json(wl_payload)};
+  var INITIAL_HOLDINGS = {_js_json(lots_payload)};
+  var SECURITY_DIRECTORY = {_js_json(embedded_dir)};
+  var KNOWN_PRICES = {_js_json(known_prices)};
+  var TRADE_DATE = {_js_json(trade_date)};
+  var DEFAULT_DISC = {default_fee_discount};
+  var LS_HOLDINGS_KEY = "tw_stock_radar_holdings_draft_v1";
+
+  var watchlist = JSON.parse(JSON.stringify(INITIAL_WATCHLIST));
+  var holdings = JSON.parse(JSON.stringify(INITIAL_HOLDINGS));
+  var IS_SERVER_MODE = (window.location.protocol === "http:" || window.location.protocol === "https:");
+
+  // 靜態檔案模式下，若本機 config 尚未寫入但使用者先前曾在瀏覽器新增過持股，自動還原草稿
+  if (!IS_SERVER_MODE && !holdings.length) {{
+    try {{
+      var cachedH = JSON.parse(localStorage.getItem(LS_HOLDINGS_KEY) || "[]");
+      if (Array.isArray(cachedH) && cachedH.length) holdings = cachedH;
+    }} catch (e) {{}}
+  }}
+
+  var dateEl = document.getElementById("pf-date");
+  if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
+
+  function showToast(msg) {{
+    var t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function() {{ t.classList.remove("show"); }}, 3200);
+  }}
+
+  var themeBtn = document.getElementById("theme-btn");
+  var rootEl = document.documentElement;
+  themeBtn.addEventListener("click", function() {{
+    var cur = rootEl.getAttribute("data-theme") === "light" ? "dark" : "light";
+    rootEl.setAttribute("data-theme", cur);
+    themeBtn.textContent = cur === "light" ? "切換暗色" : "切換亮色";
+  }});
+
+  // 離線內嵌字典 + 線上控制台雙層查詢
+  function lookupLocalDir(rawCode) {{
+    var c = String(rawCode || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var rec = SECURITY_DIRECTORY[c];
+    if (rec && Array.isArray(rec)) {{
+      return {{ code: c, name: rec[0], market: rec[1] || "TW", security_type: rec[2] || (c.startsWith("00") ? "etf" : "stock") }};
+    }}
+    return null;
+  }}
+
+  function lookupOfficialCode(rawCode, onFound) {{
+    var c = String(rawCode || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    if (!c) return;
+    var localHit = lookupLocalDir(c);
+    if (localHit) onFound(localHit);
+    if (IS_SERVER_MODE) {{
+      fetch("/api/lookup?code=" + encodeURIComponent(c))
+        .then(function(r) {{ return r.ok ? r.json() : null; }})
+        .then(function(d) {{ if (d && d.ok && d.info) onFound(d.info); }})
+        .catch(function() {{}});
+    }}
+  }}
+
+  function fetchLiveQuoteIfNeeded(code, market, onDone) {{
+    var c = String(code || "").trim().toUpperCase();
+    if (!c) return;
+    if (KNOWN_PRICES[c] && KNOWN_PRICES[c] > 0) {{
+      if (onDone) onDone(KNOWN_PRICES[c]);
+      return;
+    }}
+    if (IS_SERVER_MODE) {{
+      fetch("/api/quote?code=" + encodeURIComponent(c) + "&market=" + encodeURIComponent(market || "TW"))
+        .then(function(r) {{ return r.ok ? r.json() : null; }})
+        .then(function(d) {{
+          if (d && d.ok && d.price > 0) {{
+            KNOWN_PRICES[c] = Number(d.price);
+            if (d.name) SECURITY_DIRECTORY[c] = [d.name, d.market || market || "TW", d.security_type || "stock"];
+            if (onDone) onDone(Number(d.price));
+          }}
+        }}).catch(function() {{}});
+    }}
+  }}
+
+  // 校正單筆持股的簡稱與市場
+  function normalizeLotNames(list) {{
+    list.forEach(function(l) {{
+      var hit = lookupLocalDir(l.code);
+      if (hit) {{
+        if (!l.name || String(l.name).trim().toUpperCase() === hit.code) l.name = hit.name;
+        l.market = hit.market;
+        if (!l.security_type) l.security_type = hit.security_type;
+      }}
+    }});
+  }}
+  normalizeLotNames(holdings);
+
+  // 全市場篩選切換
+  var scrFilterGroup = document.getElementById("scr-filter-group");
+  if (scrFilterGroup) {{
+    scrFilterGroup.addEventListener("click", function(e) {{
+      var b = e.target.closest("button[data-scr-filter]");
+      if (!b) return;
+      var target = b.getAttribute("data-scr-filter");
+      scrFilterGroup.querySelectorAll("button").forEach(function(btn) {{ btn.classList.toggle("primary", btn === b); }});
+      document.querySelectorAll("#scr-tbody tr").forEach(function(tr) {{
+        tr.style.display = (target === "all" || tr.getAttribute("data-scr-cat") === target) ? "" : "none";
+      }});
+    }});
+  }}
+
+  var modeBadge = document.getElementById("server-mode-badge");
+  var wlHint = document.getElementById("wl-mode-hint");
+  var wlSaveBtn = document.getElementById("wl-save-btn");
+  var pfSaveBtn = document.getElementById("pf-save-btn");
+  var rescanFastBtn = document.getElementById("rescan-fast-btn");
+  var rescanAiBtn = document.getElementById("rescan-ai-btn");
+
+  if (IS_SERVER_MODE) {{
+    modeBadge.textContent = "本機控制台模式（直接存檔、即時查價與重掃）";
+    modeBadge.className = "badge ok";
+    wlHint.textContent = "本機控制台模式：輸入代號即時帶出官方簡稱與上市櫃別，儲存後直接寫入 config/watchlist.yaml。";
+    rescanFastBtn.style.display = "inline-block";
+    rescanAiBtn.style.display = "inline-block";
+    fetch("/api/watchlist").then(function(r) {{ return r.ok ? r.json() : null; }}).then(function(d) {{
+      if (d && Array.isArray(d.watchlist)) {{ watchlist = d.watchlist; }}
+    }}).catch(function() {{}});
+    fetch("/api/holdings").then(function(r) {{ return r.ok ? r.json() : null; }}).then(function(d) {{
+      if (d && Array.isArray(d.holdings)) {{
+        holdings = d.holdings;
+        normalizeLotNames(holdings);
+        renderMainPortfolioSection();
+      }}
+    }}).catch(function() {{}});
+  }} else {{
+    modeBadge.textContent = "靜態檔案模式（已內建離線字典與全市場現價；雙擊 run_radar_web.bat 可直接存檔）";
+    wlHint.textContent = "靜態模式已內建全台股官方簡稱字典：可離線自動帶出名稱，編輯完成後點匯出覆蓋 config/watchlist.yaml。";
+    wlSaveBtn.textContent = "💾 匯出覆寫 watchlist.yaml";
+    pfSaveBtn.textContent = "💾 匯出覆寫 holdings.yaml";
+  }}
+
+  function esc(s) {{
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) {{
+      return ({{ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }}[c]);
+    }});
+  }}
+
+  function downloadFile(filename, content, mime) {{
+    var blob = new Blob([content], {{ type: mime }});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function() {{ URL.revokeObjectURL(url); }}, 1000);
+  }}
+
+  // ======================== 精準台股稅費計算核心（與 Python portfolio.py 完全一致） ========================
+  function calcFeeJs(amount, disc, shares) {{
+    if (!amount || amount <= 0) return 0;
+    var raw = Math.floor(amount * 0.001425 * Math.max(disc || 0, 0));
+    var minFee = (shares >= 1000) ? 20 : 1;
+    return Math.max(minFee, raw);
+  }}
+
+  function calcTaxRateJs(secType) {{
+    if (secType === "etf") return 0.001;
+    if (secType === "bond_etf") return 0.0;
+    return 0.003;
+  }}
+
+  function evalLotJs(lot) {{
+    var code = String(lot.code || "").trim().toUpperCase();
+    var shares = parseInt(lot.shares, 10) || 0;
+    var buyPrice = Number(lot.buy_price) || 0;
+    var disc = (lot.fee_discount !== undefined && lot.fee_discount !== null && lot.fee_discount !== "") ? Number(lot.fee_discount) : DEFAULT_DISC;
+    var secType = lot.security_type || (code.startsWith("00") ? (/^00\\d+B$/i.test(code) ? "bond_etf" : "etf") : "stock");
+    var buyGross = Math.round(buyPrice * shares);
+    var isAutoFee = (lot.buy_fee === null || lot.buy_fee === undefined || lot.buy_fee === "");
+    var buyFee = isAutoFee ? calcFeeJs(buyGross, disc, shares) : Math.max(0, parseInt(lot.buy_fee, 10) || 0);
+    var totalCost = buyGross + buyFee;
+    var taxRate = calcTaxRateJs(secType);
+    var drag = 0.001425 * Math.max(disc, 0) + taxRate;
+    var breakeven = shares > 0 ? (totalCost / (shares * (1 - drag))) : 0;
+
+    var curPrice = KNOWN_PRICES[code] || null;
+    var mv = null, sellFee = null, sellTax = null, netProceeds = null, pnl = null, roi = null;
+    if (curPrice && curPrice > 0 && shares > 0) {{
+      mv = Math.round(curPrice * shares);
+      sellFee = calcFeeJs(mv, disc, shares);
+      sellTax = Math.floor(mv * taxRate);
+      netProceeds = mv - sellFee - sellTax;
+      pnl = netProceeds - totalCost;
+      roi = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
+    }}
+    var holdDays = null;
+    if (lot.buy_date) {{
+      var d1 = new Date(lot.buy_date + "T00:00:00");
+      var d2 = new Date();
+      if (!isNaN(d1.getTime())) holdDays = Math.max(0, Math.floor((d2 - d1) / 86400000));
+    }}
+    return {{
+      code: code, name: lot.name || code, market: lot.market || "TW", secType: secType,
+      shares: shares, buyPrice: buyPrice, disc: disc, buyGross: buyGross,
+      buyFee: buyFee, isAutoFee: isAutoFee, totalCost: totalCost, breakeven: breakeven,
+      curPrice: curPrice, mv: mv, sellFee: sellFee, sellTax: sellTax,
+      netProceeds: netProceeds, pnl: pnl, roi: roi, holdDays: holdDays
+    }};
+  }}
+
+  function fmtSignedHtml(val, isPct) {{
+    if (val === null || val === undefined || isNaN(val)) return '<span class="dim">–</span>';
+    var cls = val > 0 ? "up" : (val < 0 ? "down" : "");
+    var sign = val > 0 ? "+" : "";
+    var txt = isPct ? (sign + Number(val).toFixed(2) + "%") : (sign + Math.round(val).toLocaleString());
+    return '<span class="' + cls + '">' + txt + '</span>';
+  }}
+
+  // 動態重繪主頁 Section 03（新增/刪除/匯入持股後立刻同步刷新主頁市價損益）
+  function renderMainPortfolioSection() {{
+    var sec = document.getElementById("portfolio");
+    if (!sec) return;
+    if (!holdings.length) {{
+      sec.innerHTML =
+        '<div class="sec-head"><h2>03 · 持股成本與即時淨損益帳本（含賣出手續費與證交稅）</h2>' +
+        '<button type="button" class="btn primary no-print" data-open-pf="1">💼 新增第一筆持股紀錄</button></div>' +
+        '<div class="small dim">尚未記錄持股。點擊「管理持股紀錄」即可填入購入日期、價格、股數與購入手續費，系統將即時比對市價與稅費。</div>';
+      return;
+    }}
+    var totCost = 0, totMv = 0, totSellFee = 0, totSellTax = 0, totPnl = 0, pricedCnt = 0, pricedCost = 0;
+    var typeLabelMap = {{ stock: "個股(0.3%稅)", etf: "ETF(0.1%稅)", bond_etf: "債券ETF(0%稅)" }};
+    var rowsHtml = holdings.map(function(lot) {{
+      var ev = evalLotJs(lot);
+      totCost += ev.totalCost;
+      if (ev.mv !== null && ev.pnl !== null) {{
+        pricedCnt += 1;
+        pricedCost += ev.totalCost;
+        totMv += ev.mv;
+        totSellFee += ev.sellFee;
+        totSellTax += ev.sellTax;
+        totPnl += ev.pnl;
+      }}
+      var feeTag = ev.isAutoFee ? "自動" : "實付";
+      return '<tr>' +
+        '<td class="l mono">' + esc(lot.buy_date) + '<div class="small dim">' + (ev.holdDays !== null ? (ev.holdDays + '天') : '–') + '</div></td>' +
+        '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim small">' + esc(ev.code) + '.' + esc(ev.market) + '</span>' +
+        '<div class="small dim">' + (typeLabelMap[ev.secType] || ev.secType) + (lot.note ? (' · ' + esc(lot.note)) : '') + '</div></td>' +
+        '<td class="mono">' + ev.shares.toLocaleString() + '<div class="small dim">' + (ev.shares / 1000).toFixed(2) + '張</div></td>' +
+        '<td class="mono">' + ev.buyPrice.toFixed(2) + '<div class="small dim">兩平 ' + ev.breakeven.toFixed(2) + '</div></td>' +
+        '<td class="mono">' + ev.buyFee.toLocaleString() + '<div class="small dim">' + feeTag + '(' + ev.disc + '折)</div></td>' +
+        '<td class="mono">' + ev.totalCost.toLocaleString() + '</td>' +
+        '<td class="mono"><b>' + (ev.curPrice ? ev.curPrice.toFixed(2) : '–') + '</b><div class="small dim">市值 ' + (ev.mv !== null ? ev.mv.toLocaleString() : '–') + '</div></td>' +
+        '<td class="mono dim">' + (ev.sellFee !== null ? ev.sellFee.toLocaleString() : '–') + ' / ' + (ev.sellTax !== null ? ev.sellTax.toLocaleString() : '–') + '</td>' +
+        '<td class="mono"><b>' + fmtSignedHtml(ev.pnl, false) + '</b></td>' +
+        '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b></td>' +
+        '</tr>';
+    }}).join("");
+
+    var totExit = totSellFee + totSellTax;
+    var totRoi = pricedCost > 0 ? (totPnl / pricedCost) * 100 : null;
+    sec.innerHTML =
+      '<div class="sec-head"><div><h2 style="margin:0;">03 · 持股成本與即時淨損益帳本（含賣出手續費與證交稅）</h2>' +
+      '<div class="small dim mono">基準日 ' + esc(TRADE_DATE) + ' · 共 ' + holdings.length + ' 筆持股（已比對現價 ' + pricedCnt + ' 筆）</div></div>' +
+      '<button type="button" class="btn primary no-print" data-open-pf="1">💼 管理 / 新增持股紀錄</button></div>' +
+      '<div class="price-strip" style="margin-bottom:12px;">' +
+      '<div class="p-cell"><div class="lbl">總投入成本 (含買進費)</div><div class="val mono">NT$ ' + totCost.toLocaleString() + '</div></div>' +
+      '<div class="p-cell"><div class="lbl">目前持股總市值</div><div class="val mono">NT$ ' + totMv.toLocaleString() + '</div></div>' +
+      '<div class="p-cell"><div class="lbl">預估賣出費用 + 證交稅</div><div class="val mono dim">NT$ ' + totExit.toLocaleString() + ' <span class="small">(' + totSellFee.toLocaleString() + '+' + totSellTax.toLocaleString() + ')</span></div></div>' +
+      '<div class="p-cell"><div class="lbl">未實現淨損益 (已扣稅費)</div><div class="val mono">NT$ ' + fmtSignedHtml(totPnl, false) + '</div></div>' +
+      '<div class="p-cell"><div class="lbl">總淨報酬率</div><div class="val mono">' + fmtSignedHtml(totRoi, true) + '</div></div>' +
+      '</div>' +
+      '<div class="scroll"><table><thead><tr>' +
+      '<th class="l">購入日</th><th class="l">標的 / 稅別</th><th>股數</th><th>買價 / 兩平價</th>' +
+      '<th>購入手續費</th><th>投入總成本</th><th>現價 / 市值</th><th>賣出費 / 證交稅</th>' +
+      '<th>未實現淨損益</th><th>淨報酬%</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>';
+  }}
+
+  // ======================== 自選股管理 ========================
+  function showWlStatus(msg, tone) {{
+    var el = document.getElementById("wl-status");
+    el.textContent = msg;
+    el.className = "status-msg show " + (tone || "ok");
+  }}
+
+  function wlToYaml(items) {{
+    var lines = ["watchlist:"];
+    items.forEach(function(it) {{
+      lines.push('  - code: "' + String(it.code || "").replace(/"/g, '\\"') + '"');
+      lines.push('    name: "' + String(it.name || "").replace(/"/g, '\\"') + '"');
+      lines.push('    market: "' + String(it.market || "TW") + '"');
+      if (it.en_keywords) lines.push('    en_keywords: "' + String(it.en_keywords).replace(/"/g, '\\"') + '"');
+    }});
+    return lines.join("\\n") + "\\n";
+  }}
+
+  function wlToCsv(items) {{
+    var lines = ["code,name,market,en_keywords"];
+    items.forEach(function(it) {{
+      lines.push([it.code || "", it.name || "", it.market || "TW", it.en_keywords || ""].map(function(v) {{
+        var s = String(v);
+        return s.indexOf(",") >= 0 ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }}).join(","));
+    }});
+    return lines.join("\\n") + "\\n";
+  }}
+
+  function renderWlTable() {{
+    var tbody = document.getElementById("wl-tbody");
+    tbody.innerHTML = watchlist.map(function(it, idx) {{
+      return '<tr>' +
+        '<td class="l mono"><b>' + esc(it.code) + '</b></td>' +
+        '<td class="l">' + esc(it.name) + '</td>' +
+        '<td><span class="badge">' + esc(it.market) + '</span></td>' +
+        '<td class="l dim small">' + esc(it.en_keywords || "–") + '</td>' +
+        '<td><button type="button" class="btn danger" data-remove-idx="' + idx + '">移除</button></td>' +
+        '</tr>';
+    }}).join("");
+  }}
+
+  var wlModal = document.getElementById("wl-modal");
+  document.getElementById("open-wl-btn").addEventListener("click", function() {{ renderWlTable(); wlModal.classList.add("open"); }});
+  document.getElementById("close-wl-btn").addEventListener("click", function() {{ wlModal.classList.remove("open"); }});
+  wlModal.addEventListener("click", function(e) {{ if (e.target === wlModal) wlModal.classList.remove("open"); }});
+
+  document.getElementById("wl-code").addEventListener("blur", function() {{
+    var code = this.value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    if (!code) return;
+    lookupOfficialCode(code, function(info) {{
+      document.getElementById("wl-name").value = info.name;
+      document.getElementById("wl-market").value = info.market;
+      showWlStatus("已帶出官方簡稱：" + info.code + " " + info.name + "（" + info.market + "）", "ok");
+    }});
+  }});
+
+  document.getElementById("wl-add-btn").addEventListener("click", function() {{
+    var code = document.getElementById("wl-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var name = document.getElementById("wl-name").value.trim();
+    var market = document.getElementById("wl-market").value;
+    var kw = document.getElementById("wl-kw").value.trim();
+    if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{ showWlStatus("請輸入有效台股代號（4~6 碼，如 2412、6263、00981A）", "warn"); return; }}
+    if (watchlist.some(function(x) {{ return x.code === code; }})) {{ showWlStatus("代號 " + code + " 已在清單中。", "warn"); return; }}
+    var hit = lookupLocalDir(code);
+    if (hit) {{
+      if (!name) name = hit.name;
+      market = hit.market;
+    }}
+    watchlist.push({{ code: code, name: name || code, market: market, en_keywords: kw }});
+    document.getElementById("wl-code").value = "";
+    document.getElementById("wl-name").value = "";
+    document.getElementById("wl-kw").value = "";
+    renderWlTable();
+    showWlStatus("已加入 " + code + " " + (name || code) + " (" + market + ")，請按儲存寫入設定檔。", "ok");
+  }});
+
+  document.getElementById("wl-tbody").addEventListener("click", function(e) {{
+    var btn = e.target.closest("button[data-remove-idx]");
+    if (!btn) return;
+    var idx = parseInt(btn.getAttribute("data-remove-idx"), 10);
+    if (!isNaN(idx)) {{
+      var removed = watchlist.splice(idx, 1)[0];
+      renderWlTable();
+      showWlStatus("已移除 " + removed.code + " " + removed.name + "。", "warn");
+    }}
+  }});
+
+  document.getElementById("wl-reconcile-btn").addEventListener("click", function() {{
+    var notes = [];
+    watchlist = watchlist.map(function(it) {{
+      var hit = lookupLocalDir(it.code);
+      if (hit && (it.name !== hit.name || it.market !== hit.market)) {{
+        notes.push(it.code + "→" + hit.name + "(" + hit.market + ")");
+        return Object.assign({{}}, it, {{ name: hit.name, market: hit.market }});
+      }}
+      return it;
+    }});
+    renderWlTable();
+    if (IS_SERVER_MODE) {{
+      fetch("/api/watchlist/reconcile", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ watchlist: watchlist }})
+      }}).then(function(r) {{ return r.json(); }}).then(function(res) {{
+        if (res.ok) {{
+          watchlist = res.watchlist;
+          renderWlTable();
+          var allN = (res.notes && res.notes.length) ? res.notes : notes;
+          showWlStatus(allN.length ? ("✓ 已自動校正：" + allN.join("；")) : "✓ 全部代號、簡稱與市場別皆正確！", "ok");
+        }}
+      }});
+    }} else {{
+      showWlStatus(notes.length ? ("✓ 已離線校正：" + notes.join("；") + "（記得按匯出覆寫 watchlist.yaml）") : "✓ 全部代號、簡稱與市場別皆正確！", "ok");
+    }}
+  }});
+
+  document.addEventListener("click", function(e) {{
+    var openPf = e.target.closest("[data-open-pf]");
+    if (openPf) {{ openPfModal(); return; }}
+    var b = e.target.closest("button.quick-add-btn");
+    if (!b) return;
+    var code = b.getAttribute("data-code");
+    var name = b.getAttribute("data-name");
+    var market = b.getAttribute("data-market");
+    if (watchlist.some(function(x) {{ return x.code === code; }})) {{ showToast(code + " " + name + " 已在自選股清單中。"); return; }}
+    watchlist.push({{ code: code, name: name, market: market, en_keywords: "" }});
+    if (IS_SERVER_MODE) {{
+      fetch("/api/watchlist", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ watchlist: watchlist }})
+      }}).then(function(r) {{ return r.json(); }}).then(function(res) {{
+        if (res.ok) {{ b.textContent = "✓ 已加入"; b.disabled = true; showToast("已寫入自選股：" + code + " " + name); }}
+      }});
+    }} else {{
+      b.textContent = "✓ 已暫存";
+      showToast("已暫存 " + code + " " + name + "，請開「管理自選股」匯出覆蓋 watchlist.yaml。");
+    }}
+  }});
+
+  document.getElementById("wl-export-yaml-btn").addEventListener("click", function() {{
+    downloadFile("watchlist.yaml", wlToYaml(watchlist), "text/yaml;charset=utf-8");
+    showWlStatus("已匯出 watchlist.yaml。", "ok");
+  }});
+  document.getElementById("wl-export-csv-btn").addEventListener("click", function() {{
+    downloadFile("watchlist.csv", "\\uFEFF" + wlToCsv(watchlist), "text/csv;charset=utf-8");
+    showWlStatus("已匯出 watchlist.csv。", "ok");
+  }});
+
+  var wlFileInput = document.getElementById("wl-import-file");
+  document.getElementById("wl-import-btn").addEventListener("click", function() {{ wlFileInput.click(); }});
+  wlFileInput.addEventListener("change", function() {{
+    var f = wlFileInput.files && wlFileInput.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function() {{
+      try {{
+        var txt = String(reader.result || "").replace(/^\\uFEFF/, "").trim();
+        var out = [];
+        if (f.name.toLowerCase().endsWith(".json") || txt.startsWith("[") || txt.startsWith("{{")) {{
+          var obj = JSON.parse(txt);
+          var arr = Array.isArray(obj) ? obj : (obj.watchlist || []);
+          arr.forEach(function(r) {{ if (r && r.code) out.push({{ code: String(r.code).trim().toUpperCase(), name: String(r.name || "").trim(), market: (String(r.market || "TW").toUpperCase() === "TWO" ? "TWO" : "TW"), en_keywords: r.en_keywords || "" }}); }});
+        }} else if (f.name.toLowerCase().endsWith(".yaml") || f.name.toLowerCase().endsWith(".yml") || txt.indexOf("watchlist:") >= 0) {{
+          var cur = null;
+          txt.split(/\\r?\\n/).forEach(function(raw) {{
+            var ln = raw.trim();
+            if (!ln || ln.startsWith("#") || ln === "watchlist:") return;
+            if (ln.startsWith("- ")) {{ if (cur && cur.code) out.push(cur); cur = {{ code: "", name: "", market: "TW", en_keywords: "" }}; ln = ln.slice(2).trim(); }}
+            if (cur && ln.indexOf(":") > 0) {{
+              var i = ln.indexOf(":"); var k = ln.slice(0, i).trim(); var v = ln.slice(i + 1).trim().replace(/^["']|["']$/g, "");
+              if (k === "code") cur.code = v.toUpperCase(); else if (k === "name") cur.name = v; else if (k === "market") cur.market = v.toUpperCase() === "TWO" ? "TWO" : "TW"; else if (k === "en_keywords") cur.en_keywords = v;
+            }}
+          }});
+          if (cur && cur.code) out.push(cur);
+        }} else {{
+          txt.split(/\\r?\\n/).forEach(function(raw, idx) {{
+            var ln = raw.trim(); if (!ln || ln.startsWith("#")) return;
+            if (idx === 0 && (ln.toLowerCase().indexOf("code") >= 0 || ln.indexOf("代號") >= 0)) return;
+            var p = ln.split(/[,;\\t]+/).map(function(s) {{ return s.trim().replace(/^"|"$/g, ""); }});
+            if (p[0]) out.push({{ code: p[0].toUpperCase().replace(/\\.TWO$|\\.TW$/i, ""), name: p[1] || "", market: (p[2] && (p[2].toUpperCase() === "TWO" || p[2] === "上櫃")) ? "TWO" : "TW", en_keywords: p[3] || "" }});
+          }});
+        }}
+        if (!out.length) throw new Error("未解析出有效股票代號");
+        // 自動補齊官方簡稱與上市櫃別
+        watchlist = out.map(function(it) {{
+          var hit = lookupLocalDir(it.code);
+          return hit ? Object.assign({{}}, it, {{ name: hit.name, market: hit.market }}) : Object.assign({{}}, it, {{ name: it.name || it.code }});
+        }});
+        renderWlTable();
+        showWlStatus("已匯入並自動對照官方簡稱共 " + watchlist.length + " 檔，請按儲存。", "ok");
+      }} catch (err) {{ showWlStatus("匯入失敗：" + err.message, "warn"); }}
+      wlFileInput.value = "";
+    }};
+    reader.readAsText(f, "utf-8");
+  }});
+
+  wlSaveBtn.addEventListener("click", function() {{
+    if (IS_SERVER_MODE) {{
+      fetch("/api/watchlist", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ watchlist: watchlist }})
+      }}).then(function(r) {{ return r.json(); }}).then(function(res) {{
+        if (res.ok) {{ watchlist = res.watchlist; renderWlTable(); showWlStatus("✓ 已校正並儲存至 config/watchlist.yaml（共 " + res.count + " 檔）！", "ok"); }}
+        else showWlStatus("儲存失敗：" + (res.error || ""), "warn");
+      }});
+    }} else {{
+      downloadFile("watchlist.yaml", wlToYaml(watchlist), "text/yaml;charset=utf-8");
+      showWlStatus("已匯出 watchlist.yaml，請覆蓋至 config/watchlist.yaml。", "ok");
+    }}
+  }});
+
+  // ======================== 持股紀錄與即時損益管理 ========================
+  function showPfStatus(msg, tone) {{
+    var el = document.getElementById("pf-status");
+    el.textContent = msg;
+    el.className = "status-msg show " + (tone || "ok");
+  }}
+
+  function saveLocalDraft() {{
+    try {{ localStorage.setItem(LS_HOLDINGS_KEY, JSON.stringify(holdings)); }} catch (e) {{}}
+  }}
+
+  function updatePfPreview() {{
+    var code = document.getElementById("pf-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var price = parseFloat(document.getElementById("pf-price").value);
+    var shares = parseInt(document.getElementById("pf-shares").value, 10);
+    var disc = parseFloat(document.getElementById("pf-disc").value);
+    var buyFeeRaw = document.getElementById("pf-buyfee").value.trim();
+    var secType = document.getElementById("pf-type").value;
+    var box = document.getElementById("pf-live-preview");
+    if (!price || price <= 0 || !shares || shares <= 0) {{
+      var curOnly = KNOWN_PRICES[code];
+      var hitOnly = lookupLocalDir(code);
+      if (hitOnly || curOnly) {{
+        box.textContent = "已鎖定標的：" + (hitOnly ? (hitOnly.name + " (" + hitOnly.code + "." + hitOnly.market + ")") : code) +
+          (curOnly ? (" ｜ 最新市價：" + curOnly.toFixed(2)) : " ｜ 請輸入購入價格與股數進行損益試算");
+      }} else {{
+        box.textContent = "即時試算預覽：請輸入股票代號、購入價格與股數，即可立即同步比對最新市價與稅後淨損益。";
+      }}
+      return;
+    }}
+    var ev = evalLotJs({{
+      code: code,
+      name: document.getElementById("pf-name").value.trim() || code,
+      market: document.getElementById("pf-market").value,
+      security_type: secType,
+      buy_date: document.getElementById("pf-date").value,
+      buy_price: price,
+      shares: shares,
+      buy_fee: buyFeeRaw === "" ? null : buyFeeRaw,
+      fee_discount: isNaN(disc) ? DEFAULT_DISC : disc
+    }});
+    var baseTxt = "買進金額 " + ev.buyGross.toLocaleString() + " + 購入手續費 " + ev.buyFee.toLocaleString() +
+      " = 總成本 " + ev.totalCost.toLocaleString() + " ｜ 損益兩平價 " + ev.breakeven.toFixed(2);
+    if (ev.curPrice && ev.pnl !== null) {{
+      var sign = ev.pnl >= 0 ? "+" : "";
+      box.innerHTML = esc(baseTxt) +
+        " ｜ 對照市價 <b>" + ev.curPrice.toFixed(2) + "</b>（賣出費 " + ev.sellFee.toLocaleString() + " + 證交稅 " + ev.sellTax.toLocaleString() +
+        "）→ 淨損益 <b>" + fmtSignedHtml(ev.pnl, false) + " (" + fmtSignedHtml(ev.roi, true) + ")</b>";
+    }} else {{
+      box.textContent = baseTxt + " ｜ （此代號尚未載入最新市價，儲存後重掃即自動比對）";
+    }}
+  }}
+
+  ["pf-code", "pf-price", "pf-shares", "pf-disc", "pf-buyfee", "pf-type"].forEach(function(id) {{
+    var el = document.getElementById(id);
+    if (el) {{ el.addEventListener("input", updatePfPreview); el.addEventListener("change", updatePfPreview); }}
+  }});
+
+  function syncPfCodeLookup() {{
+    var code = document.getElementById("pf-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    if (!code) return;
+    if (/^00\\d+B$/i.test(code)) document.getElementById("pf-type").value = "bond_etf";
+    else if (code.startsWith("00")) document.getElementById("pf-type").value = "etf";
+    else document.getElementById("pf-type").value = "stock";
+
+    lookupOfficialCode(code, function(info) {{
+      document.getElementById("pf-name").value = info.name;
+      document.getElementById("pf-market").value = info.market;
+      if (info.security_type) document.getElementById("pf-type").value = info.security_type;
+      updatePfPreview();
+    }});
+    fetchLiveQuoteIfNeeded(code, document.getElementById("pf-market").value, function() {{
+      updatePfPreview();
+      renderPfTable();
+      renderMainPortfolioSection();
+    }});
+    updatePfPreview();
+  }}
+  document.getElementById("pf-code").addEventListener("blur", syncPfCodeLookup);
+  document.getElementById("pf-code").addEventListener("change", syncPfCodeLookup);
+
+  function pfToYaml(lots) {{
+    if (!lots.length) return "holdings: []\\n";
+    var lines = ["holdings:"];
+    lots.forEach(function(l) {{
+      lines.push('  - lot_id: "' + String(l.lot_id || ("L_" + Date.now())) + '"');
+      lines.push('    code: "' + String(l.code) + '"');
+      lines.push('    name: "' + String(l.name || l.code).replace(/"/g, '\\"') + '"');
+      lines.push('    market: "' + String(l.market || "TW") + '"');
+      lines.push('    security_type: "' + String(l.security_type || "stock") + '"');
+      lines.push('    buy_date: "' + String(l.buy_date) + '"');
+      lines.push('    buy_price: ' + Number(l.buy_price));
+      lines.push('    shares: ' + parseInt(l.shares, 10));
+      if (l.buy_fee !== null && l.buy_fee !== undefined && l.buy_fee !== "") lines.push('    buy_fee: ' + parseInt(l.buy_fee, 10));
+      lines.push('    fee_discount: ' + Number(l.fee_discount || DEFAULT_DISC));
+      if (l.note) lines.push('    note: "' + String(l.note).replace(/"/g, '\\"') + '"');
+    }});
+    return lines.join("\\n") + "\\n";
+  }}
+
+  function pfToCsv(lots) {{
+    var lines = ["lot_id,code,name,market,security_type,buy_date,buy_price,shares,buy_fee,fee_discount,note"];
+    lots.forEach(function(l) {{
+      lines.push([l.lot_id || "", l.code, l.name || "", l.market || "TW", l.security_type || "stock", l.buy_date, l.buy_price, l.shares, (l.buy_fee == null ? "" : l.buy_fee), l.fee_discount || DEFAULT_DISC, l.note || ""].join(","));
+    }});
+    return lines.join("\\n") + "\\n";
+  }}
+
+  // 同時支援匯入 holdings.yaml / .yml / .json / .csv
+  function parseHoldingsFileText(text, filename) {{
+    var txt = String(text || "").replace(/^\\uFEFF/, "").trim();
+    if (!txt) throw new Error("檔案內容為空");
+    var lower = String(filename || "").toLowerCase();
+    var rawRows = [];
+
+    if (lower.endsWith(".json") || txt.startsWith("[") || txt.startsWith("{{")) {{
+      var obj = JSON.parse(txt);
+      rawRows = Array.isArray(obj) ? obj : (obj.holdings || []);
+    }} else if (lower.endsWith(".yaml") || lower.endsWith(".yml") || txt.indexOf("holdings:") >= 0 || txt.indexOf("- lot_id:") >= 0 || txt.indexOf("- code:") >= 0) {{
+      var cur = null;
+      txt.split(/\\r?\\n/).forEach(function(raw) {{
+        var ln = raw.trim();
+        if (!ln || ln.startsWith("#") || ln.startsWith("holdings:")) return;
+        if (ln.startsWith("- ")) {{
+          if (cur && cur.code) rawRows.push(cur);
+          cur = {{}};
+          ln = ln.slice(2).trim();
+        }}
+        if (cur && ln.indexOf(":") > 0) {{
+          var i = ln.indexOf(":");
+          var k = ln.slice(0, i).trim();
+          var v = ln.slice(i + 1).trim().replace(/^["']|["']$/g, "");
+          cur[k] = (v === "null" || v === "None" || v === "") ? null : v;
+        }}
+      }});
+      if (cur && cur.code) rawRows.push(cur);
+    }} else {{
+      var lines = txt.split(/\\r?\\n/).filter(function(l) {{ return l.trim() && !l.trim().startsWith("#"); }});
+      if (!lines.length) throw new Error("CSV 無資料");
+      var headers = lines[0].split(/[,;\\t]+/).map(function(h) {{ return h.trim().replace(/^"|"$/g, ""); }});
+      for (var rIdx = 1; rIdx < lines.length; rIdx++) {{
+        var cols = lines[rIdx].split(/[,;\\t]+/).map(function(c) {{ return c.trim().replace(/^"|"$/g, ""); }});
+        var row = {{}};
+        headers.forEach(function(h, ci) {{ row[h] = cols[ci]; }});
+        rawRows.push(row);
+      }}
+    }}
+
+    var imported = [];
+    rawRows.forEach(function(row, idx) {{
+      if (!row) return;
+      var code = String(row.code || row["代號"] || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+      var bp = parseFloat(String(row.buy_price || row["購入價格"] || "").replace(/,/g, ""));
+      var sh = parseInt(String(row.shares || row["股數"] || "").replace(/,/g, ""), 10);
+      if (!code || !bp || bp <= 0 || !sh || sh <= 0) return;
+      var hit = lookupLocalDir(code);
+      var rawFee = (row.buy_fee !== undefined) ? row.buy_fee : row["購入手續費"];
+      imported.push({{
+        lot_id: String(row.lot_id || ("L_" + Date.now().toString(36) + idx)),
+        code: code,
+        name: (hit ? hit.name : (row.name || row["名稱"] || code)),
+        market: hit ? hit.market : ((String(row.market || row["市場"] || "TW").toUpperCase() === "TWO") ? "TWO" : "TW"),
+        security_type: row.security_type || (hit ? hit.security_type : (code.startsWith("00") ? "etf" : "stock")),
+        buy_date: String(row.buy_date || row["購入日期"] || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        buy_price: bp,
+        shares: sh,
+        buy_fee: (rawFee === null || rawFee === undefined || String(rawFee).trim() === "") ? null : Math.max(0, parseInt(String(rawFee).replace(/,/g, ""), 10) || 0),
+        fee_discount: (row.fee_discount !== null && row.fee_discount !== undefined && String(row.fee_discount).trim() !== "") ? parseFloat(row.fee_discount) : DEFAULT_DISC,
+        note: String(row.note || row["備註"] || "")
+      }});
+    }});
+    if (!imported.length) throw new Error("未找到有效持股列（請確認檔案內含 code / buy_price / shares）");
+    return imported;
+  }}
+
+  function renderPfTable() {{
+    var tbody = document.getElementById("pf-tbody");
+    if (!holdings.length) {{
+      tbody.innerHTML = '<tr><td colspan="10" class="dim" style="text-align:center;">尚無持股紀錄</td></tr>';
+      return;
+    }}
+    tbody.innerHTML = holdings.map(function(l, idx) {{
+      var ev = evalLotJs(l);
+      var exitTxt = (ev.sellFee !== null && ev.sellTax !== null)
+        ? ((ev.sellFee + ev.sellTax).toLocaleString() + '<div class="small dim">' + ev.sellFee + '+' + ev.sellTax + '</div>')
+        : '<span class="dim">–</span>';
+      return '<tr>' +
+        '<td class="l mono">' + esc(l.buy_date) + '</td>' +
+        '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim">' + esc(ev.code) + '.' + esc(ev.market) + '</span></td>' +
+        '<td class="mono">' + ev.shares.toLocaleString() + '</td>' +
+        '<td class="mono">' + ev.buyPrice.toFixed(2) + '<div class="small dim">兩平 ' + ev.breakeven.toFixed(2) + '</div></td>' +
+        '<td class="mono">' + ev.buyFee.toLocaleString() + '<div class="small dim">' + (ev.isAutoFee ? '自動' : '實付') + '</div></td>' +
+        '<td class="mono"><b>' + (ev.curPrice ? ev.curPrice.toFixed(2) : '<span class="dim">待查</span>') + '</b></td>' +
+        '<td class="mono dim">' + exitTxt + '</td>' +
+        '<td class="mono"><b>' + fmtSignedHtml(ev.pnl, false) + '</b></td>' +
+        '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b></td>' +
+        '<td><button type="button" class="btn danger" data-pf-del="' + idx + '">移除</button></td>' +
+        '</tr>';
+    }}).join("");
+  }}
+
+  var pfModal = document.getElementById("pf-modal");
+  function openPfModal() {{
+    normalizeLotNames(holdings);
+    renderPfTable();
+    updatePfPreview();
+    pfModal.classList.add("open");
+    holdings.forEach(function(l) {{
+      if (!KNOWN_PRICES[l.code]) {{
+        fetchLiveQuoteIfNeeded(l.code, l.market, function() {{ renderPfTable(); renderMainPortfolioSection(); }});
+      }}
+    }});
+  }}
+  document.getElementById("open-pf-btn").addEventListener("click", openPfModal);
+  document.getElementById("close-pf-btn").addEventListener("click", function() {{ pfModal.classList.remove("open"); }});
+  pfModal.addEventListener("click", function(e) {{ if (e.target === pfModal) pfModal.classList.remove("open"); }});
+
+  document.getElementById("pf-add-btn").addEventListener("click", function() {{
+    var code = document.getElementById("pf-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var name = document.getElementById("pf-name").value.trim();
+    var market = document.getElementById("pf-market").value;
+    var secType = document.getElementById("pf-type").value;
+    var buyDate = document.getElementById("pf-date").value;
+    var buyPrice = parseFloat(document.getElementById("pf-price").value);
+    var shares = parseInt(document.getElementById("pf-shares").value, 10);
+    var disc = parseFloat(document.getElementById("pf-disc").value);
+    var buyFeeRaw = document.getElementById("pf-buyfee").value.trim();
+    var note = document.getElementById("pf-note").value.trim();
+
+    if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{ showPfStatus("請輸入有效股票代號", "warn"); return; }}
+    if (!buyDate) {{ showPfStatus("請選擇購入日期", "warn"); return; }}
+    if (!buyPrice || buyPrice <= 0) {{ showPfStatus("請輸入有效購入價格", "warn"); return; }}
+    if (!shares || shares <= 0) {{ showPfStatus("請輸入有效股數（1張=1000股）", "warn"); return; }}
+
+    var hit = lookupLocalDir(code);
+    if (hit) {{
+      if (!name) name = hit.name;
+      market = hit.market;
+    }}
+
+    holdings.push({{
+      lot_id: "L_" + Date.now().toString(36),
+      code: code,
+      name: name || code,
+      market: market,
+      security_type: secType,
+      buy_date: buyDate,
+      buy_price: buyPrice,
+      shares: shares,
+      buy_fee: buyFeeRaw === "" ? null : Math.max(0, parseInt(buyFeeRaw, 10) || 0),
+      fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
+      note: note
+    }});
+    saveLocalDraft();
+    document.getElementById("pf-code").value = "";
+    document.getElementById("pf-name").value = "";
+    document.getElementById("pf-price").value = "";
+    document.getElementById("pf-buyfee").value = "";
+    document.getElementById("pf-note").value = "";
+    renderPfTable();
+    renderMainPortfolioSection();
+    updatePfPreview();
+    fetchLiveQuoteIfNeeded(code, market, function() {{ renderPfTable(); renderMainPortfolioSection(); }});
+    showPfStatus("✓ 已新增 " + (name || code) + " (" + code + ") 並立即更新損益！請按「儲存」寫入 config/holdings.yaml。", "ok");
+  }});
+
+  document.getElementById("pf-tbody").addEventListener("click", function(e) {{
+    var b = e.target.closest("button[data-pf-del]");
+    if (!b) return;
+    var idx = parseInt(b.getAttribute("data-pf-del"), 10);
+    if (!isNaN(idx)) {{
+      holdings.splice(idx, 1);
+      saveLocalDraft();
+      renderPfTable();
+      renderMainPortfolioSection();
+      showPfStatus("已移除該筆持股並同步更新損益表（按「儲存」寫入檔案）。", "warn");
+    }}
+  }});
+
+  document.getElementById("pf-export-yaml-btn").addEventListener("click", function() {{
+    downloadFile("holdings.yaml", pfToYaml(holdings), "text/yaml;charset=utf-8");
+    showPfStatus("已匯出 holdings.yaml。", "ok");
+  }});
+  document.getElementById("pf-export-csv-btn").addEventListener("click", function() {{
+    downloadFile("holdings.csv", "\\uFEFF" + pfToCsv(holdings), "text/csv;charset=utf-8");
+    showPfStatus("已匯出 holdings.csv。", "ok");
+  }});
+
+  var pfImport = document.getElementById("pf-import-file");
+  document.getElementById("pf-import-btn").addEventListener("click", function() {{ pfImport.click(); }});
+  pfImport.addEventListener("change", function() {{
+    var f = pfImport.files && pfImport.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function() {{
+      try {{
+        holdings = parseHoldingsFileText(reader.result, f.name);
+        saveLocalDraft();
+        renderPfTable();
+        renderMainPortfolioSection();
+        holdings.forEach(function(l) {{
+          if (!KNOWN_PRICES[l.code]) fetchLiveQuoteIfNeeded(l.code, l.market, function() {{ renderPfTable(); renderMainPortfolioSection(); }});
+        }});
+        showPfStatus("✓ 成功匯入 " + holdings.length + " 筆持股並立即比對市價損益！請按「儲存」寫入設定檔。", "ok");
+      }} catch (err) {{ showPfStatus("匯入失敗：" + err.message, "warn"); }}
+      pfImport.value = "";
+    }};
+    reader.readAsText(f, "utf-8");
+  }});
+
+  pfSaveBtn.addEventListener("click", function() {{
+    saveLocalDraft();
+    if (IS_SERVER_MODE) {{
+      fetch("/api/holdings", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ holdings: holdings }})
+      }}).then(function(r) {{ return r.json(); }}).then(function(res) {{
+        if (res.ok) {{
+          holdings = res.holdings;
+          normalizeLotNames(holdings);
+          renderPfTable();
+          renderMainPortfolioSection();
+          showPfStatus("✓ 已寫入 config/holdings.yaml（共 " + res.count + " 筆）並同步損益表！", "ok");
+        }} else showPfStatus("儲存失敗：" + (res.error || ""), "warn");
+      }});
+    }} else {{
+      downloadFile("holdings.yaml", pfToYaml(holdings), "text/yaml;charset=utf-8");
+      showPfStatus("已匯出 holdings.yaml（同時已暫存於瀏覽器），請覆蓋至 config/holdings.yaml。", "ok");
+    }}
+  }});
+
+  // 若初始有載入自 localStorage 的草稿，立刻渲染至主頁 Section 03
+  if (!IS_SERVER_MODE && holdings.length && !INITIAL_HOLDINGS.length) {{
+    renderMainPortfolioSection();
+  }}
+
+  function triggerScan(useAi) {{
+    if (!IS_SERVER_MODE) return;
+    modeBadge.textContent = useAi ? "Strata 掃描中（請稍候）..." : "快速純量化＋全市場績優股＋持股損益重算中...";
+    modeBadge.className = "badge warn";
+    fetch("/api/scan", {{
+      method: "POST",
+      headers: {{ "Content-Type": "application/json" }},
+      body: JSON.stringify({{ use_ai: useAi }})
+    }}).then(function(r) {{ return r.json(); }}).then(function(res) {{
+      if (!res.ok) {{ modeBadge.textContent = "掃描啟動失敗：" + (res.error || ""); modeBadge.className = "badge bad"; return; }}
+      var timer = setInterval(function() {{
+        fetch("/api/scan/status").then(function(r) {{ return r.json(); }}).then(function(st) {{
+          if (!st.running) {{
+            clearInterval(timer);
+            if (st.last_error) {{ modeBadge.textContent = "掃描錯誤：" + st.last_error; modeBadge.className = "badge bad"; }}
+            else window.location.reload();
+          }}
+        }}).catch(function() {{ clearInterval(timer); }});
+      }}, 2500);
+    }});
+  }}
+  rescanFastBtn.addEventListener("click", function() {{ triggerScan(false); }});
+  rescanAiBtn.addEventListener("click", function() {{ triggerScan(true); }});
+}})();
+</script>
+</body>
+</html>
+"""
+
+
+def write_html_report(path: Path, content: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    os.replace(tmp, path)
+    return path

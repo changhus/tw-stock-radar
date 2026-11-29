@@ -1,0 +1,582 @@
+from __future__ import annotations
+import argparse
+import datetime
+import json
+import os
+import sys
+import time
+import webbrowser
+from pathlib import Path
+from typing import Any, Mapping, Optional
+import yaml
+from radar.ai.strata_client import StrataAnalyst
+from radar.backtest import run_ledger_backtest
+from radar.engines.portfolio import compute_portfolio_summary
+from radar.engines.scoring import (
+    assess_deterministic_risk,
+    compute_factor_scores,
+    extract_kline_20d,
+)
+from radar.engines.screener import screen_quality_trend_stocks
+from radar.engines.technicals import compute_technicals
+from radar.fetchers.cache import LocalDiskCache
+from radar.fetchers.chips import ChipsFetcher
+from radar.fetchers.fundamentals import RevenueFetcher
+from radar.fetchers.market_snapshot import FullMarketSnapshotFetcher
+from radar.fetchers.mops import MopsFetcher, mops_to_news_items
+from radar.fetchers.news import fetch_stock_news
+from radar.fetchers.price import fetch_latest_close_map, fetch_price_history
+from radar.fetchers.registry import SecurityRegistry
+from radar.fetchers.valuation import fetch_valuation_snapshot
+from radar.ledger import append_signals_ledger
+from radar.notify import dispatch_notifications
+from radar.portfolio_store import load_holdings, save_holdings
+from radar.reporters.html_report import render_html_report, write_html_report
+from radar.reporters.markdown_report import render_markdown_report, write_markdown_report
+from radar.schemas import (
+    BacktestReport,
+    GateResult,
+    MarketScreenerResult,
+    PortfolioSummary,
+    StockReportRecord,
+)
+from radar.timer import LiveSpinnerTimer, format_duration
+from radar.verifiers.data_gate import verify_input_data
+from radar.watchlist_store import load_watchlist, save_watchlist
+
+
+GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+GROQ_OPENAI_BASE_URL = "https://api.groq.com/openai/v1"
+DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
+
+
+def resolve_runtime_config(
+    settings: Mapping[str, Any],
+    project_root: Path,
+    environ: Optional[Mapping[str, str]] = None,
+    platform_name: Optional[str] = None,
+) -> dict[str, Any]:
+    """依環境變數與執行平台決定 LLM 端點、模型、金鑰與快取目錄（支援本機 Strata、Groq 與 Gemini API）。"""
+    env = os.environ if environ is None else environ
+    plat = os.name if platform_name is None else platform_name
+    strata_cfg = settings.get("strata", {}) or {}
+    paths_cfg = settings.get("paths", {}) or {}
+
+    groq_key = (env.get("GROQ_API_KEY") or "").strip()
+    gemini_key = (env.get("GEMINI_API_KEY") or "").strip()
+    custom_key = (env.get("RADAR_LLM_API_KEY") or "").strip()
+    custom_base = (env.get("RADAR_LLM_BASE_URL") or "").strip()
+    custom_model = (env.get("RADAR_LLM_MODEL") or "").strip()
+
+    api_key = custom_key or groq_key or gemini_key or None
+    if custom_base:
+        base_url = custom_base.rstrip("/")
+        provider = "cloud_openai"
+    elif groq_key or (custom_key.startswith("gsk_")):
+        base_url = GROQ_OPENAI_BASE_URL
+        provider = "groq"
+    elif gemini_key:
+        base_url = GEMINI_OPENAI_BASE_URL
+        provider = "gemini"
+    else:
+        base_url = str(strata_cfg.get("base_url", "http://127.0.0.1:47831/v1")).rstrip("/")
+        provider = "strata"
+
+    if custom_model:
+        model_id = custom_model
+    elif provider == "groq":
+        model_id = DEFAULT_GROQ_MODEL
+    elif provider == "gemini":
+        model_id = DEFAULT_GEMINI_MODEL
+    else:
+        model_id = str(strata_cfg.get("model_id", "unsloth-ud-q4_k_xl"))
+
+    env_cache = (env.get("RADAR_CACHE_DIR") or "").strip()
+    if env_cache:
+        cache_dir = env_cache
+    elif plat != "nt":
+        cache_dir = str(project_root / ".cache" / "tw_stock_radar")
+    else:
+        cache_dir = str(paths_cfg.get("local_cache_dir", r"D:\strata_cache\tw_stock_radar"))
+
+    is_ci = str(env.get("CI") or "").strip().lower() in ("1", "true", "yes")
+    is_cloud = provider != "strata"
+    delay_env = (env.get("RADAR_LLM_DELAY_SEC") or "").strip()
+    if delay_env:
+        request_delay_sec = float(delay_env)
+    else:
+        request_delay_sec = 2.0 if provider in ("gemini", "groq") else 0.0
+
+    return {
+        "provider": provider,
+        "base_url": base_url,
+        "model_id": model_id,
+        "api_key": api_key,
+        "use_stream": False if is_cloud else bool(strata_cfg.get("use_stream", True)),
+        "request_delay_sec": request_delay_sec,
+        "cache_dir": cache_dir,
+        "show_live_timer": (not is_ci) and sys.stdout.isatty(),
+        "report_url": (env.get("RADAR_REPORT_URL") or "").strip(),
+        "run_label": (env.get("RADAR_RUN_LABEL") or "").strip(),
+    }
+
+
+def _rule_fallback_gate(factors_rr: float, red_flags: list[str], adjusted_score: float, min_rr: float) -> GateResult:
+    if red_flags:
+        return GateResult(
+            passed=True,
+            final_action="避開",
+            override_reason=f"純規則排雷紅旗：{'; '.join(red_flags[:2])}",
+            computed_rr=factors_rr,
+            computed_news_score=-2.0,
+        )
+    if adjusted_score >= 68.0 and factors_rr >= min_rr:
+        act = "分批低接"
+    elif adjusted_score >= 55.0:
+        act = "續抱"
+    elif adjusted_score <= 38.0:
+        act = "減碼"
+    else:
+        act = "觀望"
+    return GateResult(passed=True, final_action=act, computed_rr=factors_rr, computed_news_score=0.0)
+
+
+def run_daily_radar(
+    project_root: Path,
+    use_ai: bool = True,
+    open_browser: bool = True,
+    skip_backtest: bool = False,
+    skip_screener: bool = False,
+    force_notify: bool = False,
+) -> tuple[Path, Path]:
+    t0 = time.time()
+    settings = yaml.safe_load((project_root / "config" / "settings.yaml").read_text(encoding="utf-8"))
+    weights_cfg = yaml.safe_load((project_root / "config" / "scoring_weights.yaml").read_text(encoding="utf-8"))
+
+    f_cfg = settings.get("fetchers", {})
+    dg_cfg = settings.get("data_gate", {})
+    strata_cfg = settings.get("strata", {})
+    bt_cfg = settings.get("backtest", {})
+    scr_cfg = settings.get("screener", {})
+    pf_cfg = settings.get("portfolio", {})
+    notify_cfg = settings.get("notify", {})
+    risk_cfg = weights_cfg.get("risk", {})
+    cred_weights = weights_cfg.get("news_credibility", {})
+    min_rr = float(risk_cfg.get("min_risk_reward_ratio", 1.5))
+
+    runtime = resolve_runtime_config(settings=settings, project_root=project_root)
+    cache = LocalDiskCache(runtime["cache_dir"])
+
+    registry = SecurityRegistry(
+        cache=cache,
+        timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+        ttl_minutes=int(f_cfg.get("registry_ttl_minutes", 1440)),
+    )
+    mops_fetcher = MopsFetcher(
+        cache=cache,
+        timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+        ttl_minutes=int(f_cfg.get("cache_ttl_minutes", 60)),
+    )
+    rev_fetcher = RevenueFetcher(
+        cache=cache,
+        timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+        ttl_minutes=180,
+    )
+    chips_fetcher = ChipsFetcher(
+        cache=cache,
+        timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+        target_days=int(f_cfg.get("chips_target_days", 5)),
+        max_lookback_days=int(f_cfg.get("chips_max_lookback_days", 14)),
+    )
+
+    model_id = str(runtime["model_id"]) if use_ai else "純量化規則模式(無AI)"
+    analyst = (
+        StrataAnalyst(
+            base_url=str(runtime["base_url"]),
+            model_id=model_id,
+            api_key=runtime["api_key"],
+            timeout_sec=int(strata_cfg.get("total_timeout_sec", strata_cfg.get("timeout_sec", 180))),
+            connect_timeout_sec=int(strata_cfg.get("connect_timeout_sec", 15)),
+            token_timeout_sec=int(strata_cfg.get("token_timeout_sec", 90)),
+            temperature=float(strata_cfg.get("temperature", 0.1)),
+            max_tokens=int(strata_cfg.get("max_tokens", 1400)),
+            reasoning_effort=strata_cfg.get("reasoning_effort", "low"),
+            enable_thinking=bool(strata_cfg.get("enable_thinking", False)),
+            use_stream=bool(runtime["use_stream"]),
+            max_retries=int(strata_cfg.get("max_retries", 1)),
+            request_delay_sec=float(runtime["request_delay_sec"]),
+            min_rr=min_rr,
+            credibility_weights=cred_weights,
+            show_live_timer=bool(runtime["show_live_timer"]),
+        )
+        if use_ai
+        else None
+    )
+
+    # 1. 載入自選股並以官方台股主檔自動校正簡稱與上市/上櫃別
+    wl_path = project_root / "config" / "watchlist.yaml"
+    raw_items = load_watchlist(wl_path)
+    items, reconcile_notes = registry.reconcile_watchlist(raw_items)
+    if reconcile_notes:
+        save_watchlist(wl_path, items)
+
+    records: list[StockReportRecord] = []
+    stock_durations: list[float] = []
+    known_price_map: dict[str, tuple[float, str]] = {}
+
+    start_clock = datetime.datetime.now().strftime("%H:%M:%S")
+    print(f"=== 台股本地 AI 雷達啟動 [{start_clock}]（模式：{'Strata 串流極速驗證' if use_ai else '快速純量化'}）===")
+    print(f"自選股共 {len(items)} 檔 ｜ 本機快取：{cache.cache_dir}")
+    for note in reconcile_notes:
+        print(f"  [主檔自動校正] {note}")
+    print()
+
+    for idx, item in enumerate(items, start=1):
+        stock_t0 = time.time()
+        now_clock = datetime.datetime.now().strftime("%H:%M:%S")
+        total_so_far = format_duration(stock_t0 - t0)
+        print(f"[{idx}/{len(items)}] {item.code} {item.name} ({item.market})  [開始 {now_clock} | 累計 {total_so_far}]")
+
+        with LiveSpinnerTimer(label=f"{item.code} 抓取行情、重訊、營收、籌碼、估值與新聞...", enabled=True) as fetch_timer:
+            tp = time.time()
+            price_df, h_price = fetch_price_history(item.code, item.market, period="6mo")
+            if not h_price.ok:
+                alt_market = "TWO" if item.market == "TW" else "TW"
+                alt_df, alt_health = fetch_price_history(item.code, alt_market, period="6mo")
+                if alt_health.ok:
+                    price_df, h_price = alt_df, alt_health
+                    item = item.model_copy(update={"market": alt_market})
+                    reconcile_notes.append(f"{item.code} 行情自動切換市場 -> {alt_market}")
+            dt_price = time.time() - tp
+
+            tm = time.time()
+            mops_list, h_mops = mops_fetcher.get_for_stock(item.code, item.market)
+            rev_snap, h_rev = rev_fetcher.get_for_stock(item.code, item.market)
+            chips_snap, h_chips = chips_fetcher.get_for_stock(item.code, item.market)
+            dt_official = time.time() - tm
+
+            tv = time.time()
+            val_snap, h_val = fetch_valuation_snapshot(item.code, item.market, cache=cache)
+            sec_info = registry.lookup(item.code)
+            if val_snap is not None and sec_info is not None and sec_info.industry:
+                val_snap = val_snap.model_copy(update={"industry": sec_info.industry})
+            dt_val = time.time() - tv
+
+            tn = time.time()
+            rss_news, h_news = fetch_stock_news(
+                item,
+                max_tw=int(f_cfg.get("max_tw_news", 4)),
+                max_intl=int(f_cfg.get("max_intl_news", 2)),
+                timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+            )
+            dt_news = time.time() - tn
+
+        print(
+            f"  -> 資料抓取完成 ({fetch_timer.elapsed_sec:.1f}s：行情 {dt_price:.1f}s / 官方 {dt_official:.1f}s / 估值 {dt_val:.1f}s / 新聞 {dt_news:.1f}s)"
+        )
+
+        gate = verify_input_data(
+            item=item,
+            price_df=price_df,
+            source_healths=[h_price, h_mops, h_rev, h_chips, h_val, h_news],
+            max_lag_calendar_days=int(dg_cfg.get("max_price_lag_calendar_days", 6)),
+        )
+        combined_news = mops_to_news_items(mops_list) + rss_news
+
+        if not gate.passed:
+            print(f"  -> DataGate 阻斷：{'; '.join(gate.blocking_errors)}\n")
+            records.append(StockReportRecord(item=item, data_gate=gate, news=combined_news, ai_mode="blocked"))
+            continue
+
+        tech = compute_technicals(price_df)
+        known_price_map[item.code.upper()] = (tech.close, tech.date)
+        kline_20d = extract_kline_20d(price_df)
+        factors = compute_factor_scores(price_df, tech, valuation=val_snap, revenue=rev_snap, chips=chips_snap)
+        risk = assess_deterministic_risk(tech, factors, combined_news, valuation=val_snap, chips=chips_snap)
+
+        ref_rr = round((factors.ref_target_price - tech.close) / max(tech.close - factors.ref_stop_loss, 0.01), 2)
+
+        ai_draft = None
+        sig_gate = None
+        ai_mode = "rule_fallback"
+        attempts = 0
+        ai_sec = 0.0
+        ai_err = None
+
+        if analyst is not None:
+            ai_draft, sig_gate, attempts, ai_sec, ai_err = analyst.analyze_stock(
+                item=item,
+                tech=tech,
+                factors=factors,
+                risk=risk,
+                valuation=val_snap,
+                revenue=rev_snap,
+                chips=chips_snap,
+                news=combined_news,
+            )
+            if ai_draft is not None and sig_gate is not None and sig_gate.passed:
+                ai_mode = "strata_verified"
+                print(
+                    f"  -> Strata PASS ({ai_sec:.1f}s, {attempts}次) ｜ 建議：{sig_gate.final_action} ｜ 風報比：{sig_gate.computed_rr}x ｜ 綜合分：{risk.adjusted_score}"
+                )
+            else:
+                print(f"  -> Strata 降級為規則模式 ({ai_sec:.1f}s，原因：{ai_err})")
+                ai_draft = None
+                sig_gate = _rule_fallback_gate(ref_rr, risk.red_flags, risk.adjusted_score, min_rr)
+        else:
+            sig_gate = _rule_fallback_gate(ref_rr, risk.red_flags, risk.adjusted_score, min_rr)
+            print(
+                f"  -> 規則完成 ｜ 建議：{sig_gate.final_action} ｜ 風報比：{ref_rr}x ｜ 綜合分：{risk.adjusted_score}"
+            )
+
+        stock_elapsed = time.time() - stock_t0
+        stock_durations.append(stock_elapsed)
+        remaining = len(items) - idx
+        if remaining > 0:
+            avg_per_stock = sum(stock_durations) / len(stock_durations)
+            eta_str = format_duration(avg_per_stock * remaining)
+            print(f"  -> 本檔耗時 {stock_elapsed:.1f}s ｜ 累計 {format_duration(time.time() - t0)} ｜ 預估剩餘約 {eta_str}\n")
+        else:
+            print(f"  -> 本檔耗時 {stock_elapsed:.1f}s ｜ 累計 {format_duration(time.time() - t0)}\n")
+
+        records.append(
+            StockReportRecord(
+                item=item,
+                data_gate=gate,
+                tech=tech,
+                valuation=val_snap,
+                revenue=rev_snap,
+                chips=chips_snap,
+                news=combined_news,
+                kline_20d=kline_20d,
+                factors=factors,
+                risk=risk,
+                ai_draft=ai_draft,
+                signal_gate=sig_gate,
+                ai_mode=ai_mode,
+                ai_attempts=attempts,
+                ai_elapsed_sec=ai_sec,
+                ai_error=ai_err,
+            )
+        )
+
+    # 2. 全市場趨勢績優股初篩（順便收集全台股最新收盤價供離線持股損益即時比對）
+    screener_res: Optional[MarketScreenerResult] = None
+    market_price_map: dict[str, float] = {k: v[0] for k, v in known_price_map.items()}
+    trade_dates = [r.tech.date for r in records if r.tech is not None]
+    latest_tdate = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
+
+    if not skip_screener and bool(scr_cfg.get("enabled", True)):
+        try:
+            with LiveSpinnerTimer(label="掃描全台股上市櫃 1,800+ 檔績優趨勢股（估值＋營收＋5日法人＋排雷）...", enabled=True) as scr_t:
+                mkt_fetcher = FullMarketSnapshotFetcher(
+                    cache=cache,
+                    registry=registry,
+                    mops_fetcher=mops_fetcher,
+                    rev_fetcher=rev_fetcher,
+                    chips_fetcher=chips_fetcher,
+                    timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+                )
+                all_rows = mkt_fetcher.fetch_all_common_stocks()
+                for row in all_rows:
+                    if row.close > 0:
+                        market_price_map.setdefault(row.code.upper(), row.close)
+                        known_price_map.setdefault(row.code.upper(), (row.close, latest_tdate))
+                screener_res = screen_quality_trend_stocks(
+                    all_rows,
+                    min_turnover_m=float(scr_cfg.get("min_turnover_m", 50.0)),
+                    max_pe=float(scr_cfg.get("max_pe", 35.0)),
+                    max_per_sector=int(scr_cfg.get("max_per_sector", 3)),
+                    top_n_add=int(scr_cfg.get("top_n_add", 10)),
+                    top_n_hold=int(scr_cfg.get("top_n_hold", 10)),
+                )
+            print(
+                f"  -> 全市場初篩完成 ({scr_t.elapsed_sec:.1f}s)：掃描 {screener_res.universe_scanned} 檔，"
+                f"建議加碼 {len(screener_res.add_picks)} 檔 / 建議續抱 {len(screener_res.hold_picks)} 檔"
+            )
+        except Exception as exc:
+            print(f"  -> 全市場初篩略過（{exc}）")
+
+    # 3. 持股成本與即時稅費損益計算（同步校正持股簡稱與市場別）
+    holdings_path = project_root / "config" / "holdings.yaml"
+    default_disc = float(pf_cfg.get("default_fee_discount", 0.6))
+    lots = load_holdings(holdings_path, default_fee_discount=default_disc)
+    lots_updated = False
+    fixed_lots = []
+    for lot in lots:
+        info = registry.lookup(lot.code)
+        if info is not None and (lot.name != info.name or lot.market != info.market):
+            fixed_lots.append(lot.model_copy(update={"name": info.name, "market": info.market}))
+            lots_updated = True
+        else:
+            fixed_lots.append(lot)
+    lots = fixed_lots
+    if lots_updated:
+        save_holdings(holdings_path, lots, default_fee_discount=default_disc)
+
+    portfolio_summary: Optional[PortfolioSummary] = None
+    if lots:
+        missing_targets = [
+            (l.code, l.market)
+            for l in lots
+            if l.code.upper() not in known_price_map
+        ]
+        if missing_targets:
+            unique_missing = list(dict.fromkeys(missing_targets))
+            fetched_map = fetch_latest_close_map(unique_missing)
+            known_price_map.update(fetched_map)
+            for c, (p, _) in fetched_map.items():
+                market_price_map[c.upper()] = p
+        portfolio_summary = compute_portfolio_summary(
+            lots=lots,
+            price_map=known_price_map,
+            min_fee_regular=int(pf_cfg.get("min_fee_regular", 20)),
+            min_fee_odd_lot=int(pf_cfg.get("min_fee_odd_lot", 1)),
+        )
+        print(
+            f"  -> 持股損益結算完成（{portfolio_summary.lot_count} 筆）：總成本 NT${portfolio_summary.total_cost:,} ｜ "
+            f"未實現淨損益 NT${portfolio_summary.total_unrealized_net_pnl:+,} ({portfolio_summary.total_net_roi_pct}%)"
+        )
+
+    out_base = project_root / settings.get("paths", {}).get("output_dir", "outputs")
+    ledger_path = out_base / "ledger" / "signals_ledger.jsonl"
+    append_signals_ledger(ledger_path, records)
+
+    # 4. 公開帳本 T+5 / T+10 真實回測（注入官方主檔簡稱表，徹底消除歷史帳本 2412 2412 與冗長全銜）
+    entries_all = registry.ensure_loaded()
+    official_name_map = {k: v.name for k, v in entries_all.items()}
+    official_market_map = {k: v.market for k, v in entries_all.items()}
+    bt_report: Optional[BacktestReport] = None
+    if not skip_backtest:
+        try:
+            print("正在執行公開帳本 T+5 / T+10 真實回測...")
+            bt_report = run_ledger_backtest(
+                project_root=project_root,
+                horizons=tuple(int(x) for x in bt_cfg.get("horizons", [5, 10])),
+                cost_bps_stock=int(bt_cfg.get("round_trip_cost_bps", 45)),
+                cost_bps_etf=int(bt_cfg.get("etf_round_trip_cost_bps", 25)),
+                benchmark_symbol=str(bt_cfg.get("benchmark_symbol", "^TWII")),
+                benchmark_name=str(bt_cfg.get("benchmark_name", "台灣加權指數")),
+                limit_up_threshold_pct=float(bt_cfg.get("limit_up_threshold_pct", 9.5)),
+                name_map=official_name_map,
+                market_map=official_market_map,
+            )
+        except Exception as exc:
+            print(f"  -> 回測略過（{exc}）")
+
+    elapsed = round(time.time() - t0, 2)
+    today_str = datetime.date.today().strftime("%Y-%m-%d")
+    generated_at = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    md_path = out_base / "reports" / f"StockRadar_{today_str}.md"
+    html_path = out_base / "reports" / f"StockRadar_{today_str}.html"
+    audit_path = out_base / "audits" / f"audit_{today_str}.json"
+
+    write_markdown_report(
+        md_path,
+        render_markdown_report(
+            records,
+            generated_at,
+            model_id,
+            elapsed,
+            screener=screener_res,
+            portfolio=portfolio_summary,
+        ),
+    )
+    html_content = render_html_report(
+        records,
+        generated_at,
+        model_id,
+        elapsed,
+        watchlist_items=items,
+        backtest=bt_report,
+        screener=screener_res,
+        portfolio=portfolio_summary,
+        holdings_lots=lots,
+        default_fee_discount=default_disc,
+        reconcile_notes=reconcile_notes,
+        security_directory=registry.compact_directory(),
+        market_prices=market_price_map,
+    )
+    write_html_report(html_path, html_content)
+    # 同步輸出最新報表為 index.html，方便 GitHub Pages 固定網址直接開啟
+    write_html_report(html_path.parent / "index.html", html_content)
+
+    audit_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_audit = audit_path.with_suffix(".tmp")
+    tmp_audit.write_text(
+        json.dumps(
+            {
+                "generated_at": generated_at,
+                "model_id": model_id,
+                "elapsed_sec": elapsed,
+                "reconcile_notes": reconcile_notes,
+                "records": [r.model_dump() for r in records],
+                "screener": screener_res.model_dump() if screener_res else None,
+                "portfolio": portfolio_summary.model_dump() if portfolio_summary else None,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    os.replace(tmp_audit, audit_path)
+
+    summary_lines = [
+        f"• {r.item.code} {r.item.name}: {r.tech.close} ({r.tech.pct_change:+.2f}%) | 綜合分 {r.risk.adjusted_score} | {r.signal_gate.final_action if r.signal_gate else '觀望'}"
+        for r in records
+        if r.tech and r.risk
+    ]
+    if runtime["report_url"]:
+        summary_lines.append("")
+        summary_lines.append(f"📊 完整圖表日報：{runtime['report_url']}")
+    run_label = runtime["run_label"]
+    notify_title = (
+        f"台股 AI 雷達 [{run_label}] ({latest_tdate})"
+        if run_label
+        else f"台股 AI 雷達 ({latest_tdate})"
+    )
+    dedup_key = f"{latest_tdate}_{run_label}" if run_label else latest_tdate
+    notify_logs = dispatch_notifications(
+        raw_urls=str(notify_cfg.get("urls", "")),
+        trade_date=dedup_key,
+        title=notify_title,
+        body="\n".join(summary_lines) or "今日掃描完成",
+        lock_dir=cache.cache_dir,
+        force=force_notify,
+    )
+    for nl in notify_logs:
+        print(f"  -> 通知：{nl}")
+
+    print(f"\n=== 掃描完成（總耗時 {format_duration(elapsed)} / {elapsed:.1f}s）===")
+    print(f"視覺化日報 (HTML)：{html_path}")
+    print(f"文字版日報 (MD)  ：{md_path}")
+    print(f"驗證證據 (Audit) ：{audit_path}")
+    print(f"公開帳本 (Ledger)：{ledger_path}")
+
+    if open_browser:
+        try:
+            webbrowser.open(html_path.resolve().as_uri())
+        except Exception:
+            pass
+    return html_path, md_path
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="台股本地 AI 雷達每日掃描")
+    parser.add_argument("--no-ai", action="store_true", help="僅執行確定性量化掃描，不呼叫本機 Strata")
+    parser.add_argument("--no-open", action="store_true", help="完成後不自動開啟瀏覽器")
+    parser.add_argument("--skip-backtest", action="store_true", help="略過 T+N 帳本回測")
+    parser.add_argument("--skip-screener", action="store_true", help="略過全市場績優股初篩")
+    parser.add_argument("--force-notify", action="store_true", help="忽略同日防重複鎖強制推播")
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[2]
+    run_daily_radar(
+        root,
+        use_ai=not args.no_ai,
+        open_browser=not args.no_open,
+        skip_backtest=args.skip_backtest,
+        skip_screener=args.skip_screener,
+        force_notify=args.force_notify,
+    )

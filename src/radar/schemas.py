@@ -1,0 +1,387 @@
+from __future__ import annotations
+from typing import Literal, Optional
+from pydantic import BaseModel, Field
+
+MarketType = Literal["TW", "TWO"]
+ActionType = Literal["分批低接", "續抱", "觀望", "減碼", "避開"]
+ConfidenceType = Literal["高", "中", "低"]
+CredibilityType = Literal["官方", "已確認", "多方報導", "未證實"]
+RiskLevelType = Literal["low", "medium", "high"]
+SecurityCategoryType = Literal["stock", "etf", "bond_etf"]
+ScreenerActionType = Literal["建議加碼", "建議續抱"]
+
+
+class WatchlistItem(BaseModel):
+    code: str
+    name: str
+    market: MarketType = "TW"
+    en_keywords: Optional[str] = None
+
+
+class SecurityInfo(BaseModel):
+    code: str
+    name: str
+    market: MarketType
+    industry: str = ""
+    security_type: SecurityCategoryType = "stock"
+
+
+class TechSnapshot(BaseModel):
+    date: str
+    close: float
+    pct_change: float
+    volume_lots: int
+    vol_ma5_lots: int
+    ma5: float
+    ma10: float
+    ma20: float
+    ma60: Optional[float] = None
+    kd_k: float
+    kd_d: float
+    rsi14: float
+    macd_hist: float
+    atr14: float
+    support_20d: float
+    resistance_20d: float
+    tech_score: int
+    tech_reasons: list[str]
+
+
+class QuarterlyEpsItem(BaseModel):
+    period: str
+    eps: Optional[float] = None
+    revenue_b: Optional[float] = None
+    net_income_b: Optional[float] = None
+
+
+class ValuationSnapshot(BaseModel):
+    code: str
+    sector: str = ""
+    industry: str = ""
+    pe_ratio: Optional[float] = None
+    pb_ratio: Optional[float] = None
+    dividend_yield_pct: Optional[float] = None
+    trailing_eps: Optional[float] = None
+    forward_eps: Optional[float] = None
+    book_value: Optional[float] = None
+    market_cap_b: Optional[float] = None
+    quarterly_history: list[QuarterlyEpsItem] = Field(default_factory=list)
+
+
+class FactorScores(BaseModel):
+    momentum: float
+    stability: float
+    chips: float
+    value: float
+    composite_score: float
+    volatility_20d_pct: Optional[float] = None
+    max_drawdown_20d_pct: Optional[float] = None
+    pullback_to_ma20_pct: Optional[float] = None
+    overhead_supply_pct: Optional[float] = None
+    ref_buy_low: float
+    ref_buy_high: float
+    ref_stop_loss: float
+    ref_target_price: float
+
+
+class RiskAssessment(BaseModel):
+    risk_score: float
+    risk_level: RiskLevelType
+    risk_penalty: float
+    red_flags: list[str] = Field(default_factory=list)
+    risk_flags: list[str] = Field(default_factory=list)
+    red_flag_capped: bool = False
+    adjusted_score: float
+
+
+class MopsRecord(BaseModel):
+    news_id: str
+    code: str
+    company_name: str
+    market: MarketType
+    announce_date: str
+    announce_time: str = ""
+    subject: str
+
+
+class MonthlyRevenueSnapshot(BaseModel):
+    code: str
+    company_name: str
+    market: MarketType
+    year_month: str
+    revenue_k: Optional[float] = None
+    mom_pct: Optional[float] = None
+    yoy_pct: Optional[float] = None
+    cum_revenue_k: Optional[float] = None
+    cum_yoy_pct: Optional[float] = None
+
+
+class DailyChipsRecord(BaseModel):
+    date: str
+    foreign_lots: int
+    trust_lots: int
+    dealer_lots: int
+    total_lots: int
+
+
+class ChipsSnapshot(BaseModel):
+    code: str
+    market: MarketType
+    latest_date: str
+    days_collected: int
+    foreign_1d_lots: int
+    trust_1d_lots: int
+    dealer_1d_lots: int
+    total_1d_lots: int
+    foreign_5d_lots: int
+    trust_5d_lots: int
+    dealer_5d_lots: int
+    total_5d_lots: int
+    foreign_streak_days: int
+    trust_streak_days: int
+    daily_records: list[DailyChipsRecord] = Field(default_factory=list)
+
+
+class NewsItem(BaseModel):
+    news_id: str
+    source: str
+    published_at: str
+    title: str
+    is_official: bool = False
+
+
+class SourceHealth(BaseModel):
+    source_name: str
+    ok: bool
+    record_count: int = 0
+    from_cache: bool = False
+    error: Optional[str] = None
+
+
+class DataGateResult(BaseModel):
+    passed: bool
+    blocking_errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    source_health: list[SourceHealth] = Field(default_factory=list)
+
+
+class StockDataBundle(BaseModel):
+    item: WatchlistItem
+    tech: Optional[TechSnapshot] = None
+    valuation: Optional[ValuationSnapshot] = None
+    mops: list[MopsRecord] = Field(default_factory=list)
+    revenue: Optional[MonthlyRevenueSnapshot] = None
+    chips: Optional[ChipsSnapshot] = None
+    news: list[NewsItem] = Field(default_factory=list)
+    data_gate: DataGateResult
+
+
+class NewsVerdict(BaseModel):
+    news_id: str
+    sentiment: Literal[-1, 0, 1]
+    credibility: CredibilityType
+    summary: str
+
+
+class AISignalDraft(BaseModel):
+    action: ActionType
+    confidence: ConfidenceType
+    buy_low: Optional[float] = None
+    buy_high: Optional[float] = None
+    stop_loss: float
+    target_price: float
+    thesis: str = ""
+    catalysts: list[str] = Field(default_factory=list)
+    watch_items: list[str] = Field(default_factory=list)
+    invalidators: list[str] = Field(default_factory=list)
+    news_verdicts: list[NewsVerdict] = Field(default_factory=list)
+    rationale: str
+
+
+class GateResult(BaseModel):
+    passed: bool
+    violations: list[str] = Field(default_factory=list)
+    final_action: ActionType
+    override_reason: Optional[str] = None
+    computed_rr: Optional[float] = None
+    computed_news_score: float = 0.0
+
+
+class StockReportRecord(BaseModel):
+    item: WatchlistItem
+    data_gate: DataGateResult
+    tech: Optional[TechSnapshot] = None
+    valuation: Optional[ValuationSnapshot] = None
+    revenue: Optional[MonthlyRevenueSnapshot] = None
+    chips: Optional[ChipsSnapshot] = None
+    news: list[NewsItem] = Field(default_factory=list)
+    kline_20d: list[list[float]] = Field(default_factory=list)
+    factors: Optional[FactorScores] = None
+    risk: Optional[RiskAssessment] = None
+    ai_draft: Optional[AISignalDraft] = None
+    signal_gate: Optional[GateResult] = None
+    ai_mode: Literal["strata_verified", "rule_fallback", "blocked"] = "rule_fallback"
+    ai_attempts: int = 0
+    ai_elapsed_sec: float = 0.0
+    ai_error: Optional[str] = None
+
+
+class SectorExposureItem(BaseModel):
+    bucket: str
+    count: int
+    share_pct: float
+    codes: list[str] = Field(default_factory=list)
+    overconcentrated: bool = False
+
+
+class BacktestTradeEval(BaseModel):
+    trade_date: str
+    code: str
+    name: str
+    market: MarketType
+    final_action: str
+    adjusted_score: Optional[float] = None
+    horizon: int
+    status: Literal["evaluated", "pending", "untradable_limit_up", "missing_data"]
+    entry_date: Optional[str] = None
+    entry_open: Optional[float] = None
+    exit_date: Optional[str] = None
+    exit_close: Optional[float] = None
+    gross_return_pct: Optional[float] = None
+    net_return_pct: Optional[float] = None
+    benchmark_return_pct: Optional[float] = None
+    excess_return_pct: Optional[float] = None
+    remaining_trading_days: Optional[int] = None
+    note: str = ""
+
+
+class BacktestHorizonSummary(BaseModel):
+    horizon: int
+    total_signals: int = 0
+    evaluated_count: int = 0
+    pending_count: int = 0
+    untradable_count: int = 0
+    missing_count: int = 0
+    avg_gross_return_pct: Optional[float] = None
+    avg_net_return_pct: Optional[float] = None
+    avg_benchmark_return_pct: Optional[float] = None
+    avg_excess_return_pct: Optional[float] = None
+    win_rate_pct: Optional[float] = None
+    beat_benchmark_rate_pct: Optional[float] = None
+    actionable_count: int = 0
+    actionable_avg_net_return_pct: Optional[float] = None
+    actionable_avg_excess_pct: Optional[float] = None
+    trades: list[BacktestTradeEval] = Field(default_factory=list)
+
+
+class BacktestReport(BaseModel):
+    generated_at: str
+    entry_mode: str = "next_open"
+    cost_bps_stock: int = 45
+    cost_bps_etf: int = 25
+    benchmark_symbol: str = "^TWII"
+    benchmark_name: str = "台灣加權指數"
+    ledger_records_total: int = 0
+    unique_signal_days: int = 0
+    horizons: dict[str, BacktestHorizonSummary] = Field(default_factory=dict)
+    notes: list[str] = Field(default_factory=list)
+
+
+class MarketCandidateRow(BaseModel):
+    code: str
+    name: str
+    market: MarketType
+    industry: str = ""
+    close: float
+    pct_change: float = 0.0
+    volume_lots: int = 0
+    turnover_m: float = 0.0
+    pe_ratio: Optional[float] = None
+    pb_ratio: Optional[float] = None
+    dividend_yield_pct: Optional[float] = None
+    rev_yoy_pct: Optional[float] = None
+    rev_cum_yoy_pct: Optional[float] = None
+    foreign_5d_lots: int = 0
+    trust_5d_lots: int = 0
+    total_5d_lots: int = 0
+    foreign_streak_days: int = 0
+    trust_streak_days: int = 0
+    has_red_flag: bool = False
+
+
+class ScreenerPick(BaseModel):
+    code: str
+    name: str
+    market: MarketType
+    industry: str
+    recommendation: ScreenerActionType
+    score: float
+    close: float
+    pct_change: float
+    turnover_m: float
+    pe_ratio: Optional[float] = None
+    pb_ratio: Optional[float] = None
+    dividend_yield_pct: Optional[float] = None
+    rev_yoy_pct: Optional[float] = None
+    rev_cum_yoy_pct: Optional[float] = None
+    foreign_5d_lots: int = 0
+    trust_5d_lots: int = 0
+    total_5d_lots: int = 0
+    reasons: list[str] = Field(default_factory=list)
+
+
+class MarketScreenerResult(BaseModel):
+    generated_at: str
+    universe_scanned: int = 0
+    passed_liquidity: int = 0
+    red_flag_excluded: int = 0
+    add_picks: list[ScreenerPick] = Field(default_factory=list)
+    hold_picks: list[ScreenerPick] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class HoldingLot(BaseModel):
+    lot_id: str
+    code: str
+    name: str
+    market: MarketType = "TW"
+    security_type: SecurityCategoryType = "stock"
+    buy_date: str
+    buy_price: float
+    shares: int
+    buy_fee: Optional[int] = None
+    fee_discount: float = 0.6
+    note: str = ""
+
+
+class HoldingPnLRow(BaseModel):
+    lot: HoldingLot
+    current_price: Optional[float] = None
+    price_date: str = ""
+    holding_days: Optional[int] = None
+    buy_gross: int
+    buy_fee_used: int
+    buy_fee_is_auto: bool
+    total_cost: int
+    market_value: Optional[int] = None
+    est_sell_fee: Optional[int] = None
+    est_sell_tax: Optional[int] = None
+    tax_rate_pct: float
+    net_proceeds: Optional[int] = None
+    unrealized_net_pnl: Optional[int] = None
+    net_roi_pct: Optional[float] = None
+    breakeven_price: float
+
+
+class PortfolioSummary(BaseModel):
+    as_of_date: str
+    lot_count: int = 0
+    priced_lot_count: int = 0
+    total_cost: int = 0
+    total_market_value: int = 0
+    total_buy_fees: int = 0
+    total_est_sell_fees: int = 0
+    total_est_sell_tax: int = 0
+    total_unrealized_net_pnl: int = 0
+    total_net_roi_pct: Optional[float] = None
+    rows: list[HoldingPnLRow] = Field(default_factory=list)
