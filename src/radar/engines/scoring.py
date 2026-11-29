@@ -7,12 +7,14 @@ import pandas as pd
 from radar.schemas import (
     ChipsSnapshot,
     FactorScores,
+    MarginSnapshot,
     MonthlyRevenueSnapshot,
     NewsItem,
     RegulatoryAlertItem,
     RiskAssessment,
     SectorExposureItem,
     StockReportRecord,
+    TdccSnapshot,
     TechSnapshot,
     ValuationSnapshot,
 )
@@ -269,6 +271,8 @@ def assess_deterministic_risk(
     valuation: Optional[ValuationSnapshot] = None,
     chips: Optional[ChipsSnapshot] = None,
     regulatory_alerts: Optional[list[RegulatoryAlertItem]] = None,
+    margin: Optional[MarginSnapshot] = None,
+    tdcc: Optional[TdccSnapshot] = None,
     max_penalty: float = 18.0,
 ) -> RiskAssessment:
     points = 0.0
@@ -300,6 +304,17 @@ def assess_deterministic_risk(
     if chips is not None and chips.foreign_streak_days <= -4:
         points += 3.0
         flags.append(f"外資連續賣超({abs(chips.foreign_streak_days)}日)")
+
+    if margin is not None and margin.margin_balance >= 500 and margin.margin_change_5d > 0:
+        prev_m = max(margin.margin_balance - margin.margin_change_5d, 1)
+        surge_pct = margin.margin_change_5d / prev_m * 100.0
+        if surge_pct >= 15.0 and tech.close < tech.ma20:
+            points += 2.0
+            flags.append(f"月線下融資5日急增(+{margin.margin_change_5d}張)")
+
+    if tdcc is not None and tdcc.whale_400_wow_diff is not None and tdcc.whale_400_wow_diff <= -1.0:
+        points += 2.0
+        flags.append(f"集保400張大戶週減({tdcc.whale_400_wow_diff:+.2f}%)")
 
     red_flags = scan_adverse_red_flags(news_items)
     if regulatory_alerts:

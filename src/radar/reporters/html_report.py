@@ -8,6 +8,12 @@ from typing import Optional
 from radar.engines.scoring import compute_sector_concentration
 from radar.engines.screener import SCREENER_THEME_ORDER
 from radar.fetchers.registry import BUILTIN_FALLBACK_REGISTRY, infer_security_type
+from radar.reporters.portfolio_m5 import (
+    PORTFOLIO_M5_CSS,
+    PORTFOLIO_M5_JS,
+    render_m5_pnl_calendar_box,
+    render_m5_portfolio_pro_controls,
+)
 from radar.reporters.pro_views import (
     PRO_VIEWS_CSS,
     PRO_VIEWS_JS,
@@ -378,8 +384,10 @@ def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
         </div>
       </div>
       {empty_hint}
+      {render_m5_portfolio_pro_controls()}
+      {render_m5_pnl_calendar_box()}
       <div class="filter-group no-print" id="pf-owner-tabs" style="margin-bottom:12px;"></div>
-      <div class="price-strip" id="pf-kpi-strip" style="margin-bottom:12px;">
+      <div class="price-strip pf-amt" id="pf-kpi-strip" style="margin-bottom:12px;">
         <div class="p-cell"><div class="lbl">持股成本 / 現值</div><div class="val mono">NT$ {tot_cost:,} / {tot_mv:,}</div></div>
         <div class="p-cell"><div class="lbl">未實現淨損益 (扣稅費 {tot_exit_cost:,})</div><div class="val mono">NT$ {_fmt_ntd_pnl(tot_unr)}</div></div>
         <div class="p-cell"><div class="lbl">已實現賣出淨損益</div><div class="val mono">NT$ {_fmt_ntd_pnl(tot_real)}</div></div>
@@ -389,7 +397,7 @@ def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
 
       <div class="sub-panel" style="margin-bottom:12px;">
         <h4 class="subhead">👥 依購買者績效統計總表（未實現 ＋ 已實現 ＋ 現金股利）</h4>
-        <div class="scroll">
+        <div class="scroll pf-amt">
           <table>
             <thead>
               <tr>
@@ -603,6 +611,7 @@ def render_html_report(
     market_prices: Optional[dict[str, float]] = None,
     global_markets: Optional[list[GlobalMarketQuote]] = None,
     market_dashboard: Optional[MarketDashboardData] = None,
+    us_series_1y: Optional[dict[str, dict[str, object]]] = None,
 ) -> str:
     trade_dates = [r.tech.date for r in records if r.tech is not None]
     trade_date = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
@@ -651,6 +660,36 @@ def render_html_report(
             }
             for a in (r.regulatory_alerts or [])
         ]
+        margin_obj = None
+        if r.margin is not None:
+            margin_obj = {
+                "date": r.margin.latest_date,
+                "balance": r.margin.margin_balance,
+                "chg1d": r.margin.margin_change_1d,
+                "chg5d": r.margin.margin_change_5d,
+                "util": r.margin.margin_utilization_pct,
+                "short_bal": r.margin.short_balance,
+                "short_chg1d": r.margin.short_change_1d,
+                "smr": r.margin.short_margin_ratio_pct,
+                "daily": [
+                    [m.date, m.margin_balance, m.margin_change, m.short_balance, m.short_change]
+                    for m in r.margin.daily_records
+                ],
+            }
+        tdcc_obj = None
+        if r.tdcc is not None:
+            tdcc_obj = {
+                "date": r.tdcc.latest_date,
+                "holders": r.tdcc.total_holders,
+                "retail": r.tdcc.retail_under10_pct,
+                "mid": r.tdcc.mid_10_400_pct,
+                "w400": r.tdcc.whale_400_pct,
+                "w1000": r.tdcc.whale_1000_pct,
+                "w400_h": r.tdcc.whale_400_holders,
+                "w1000_h": r.tdcc.whale_1000_holders,
+                "w400_wow": r.tdcc.whale_400_wow_diff,
+                "w1000_wow": r.tdcc.whale_1000_wow_diff,
+            }
         stock_series_payload[r.item.code] = {
             "name": r.item.name,
             "market": r.item.market,
@@ -672,6 +711,8 @@ def render_html_report(
             "macd": r.macd_1y,
             "intraday": r.intraday_5m,
             "chips_daily": chips_daily_arr,
+            "margin": margin_obj,
+            "tdcc": tdcc_obj,
             "alerts": alerts_arr,
             "tf": r.tf_metrics,
         }
@@ -705,6 +746,8 @@ def render_html_report(
                     "disp": c_row.is_disposal,
                     "not": c_row.is_notice,
                     "lu": c_row.is_limit_up,
+                    "w400": c_row.whale_400_pct,
+                    "smr": c_row.short_margin_ratio_pct,
                 }
             )
     screener_industry_payload: dict[str, list[dict[str, object]]] = {}
@@ -878,6 +921,21 @@ def render_html_report(
             else '<div class="small dim" style="margin-top:6px;">月營收：無（ETF 或尚未申報）</div>'
         )
 
+        m4_extra = ""
+        if r.tdcc is not None:
+            wow_s = f" (週 {r.tdcc.whale_400_wow_diff:+.2f}%)" if r.tdcc.whale_400_wow_diff is not None else ""
+            m4_extra += (
+                f'<div class="small mono" style="margin-top:6px;">🐋 <b>集保大戶</b> ({_esc(r.tdcc.latest_date)})：'
+                f'400張以上 <b class="up">{r.tdcc.whale_400_pct:.1f}%</b>{wow_s} · '
+                f'1000張以上 <b>{r.tdcc.whale_1000_pct:.1f}%</b> · 散戶&lt;10張 {r.tdcc.retail_under10_pct:.1f}% · 股東 {r.tdcc.total_holders:,} 人</div>'
+            )
+        if r.margin is not None:
+            smr_s = f"{r.margin.short_margin_ratio_pct:.2f}%" if r.margin.short_margin_ratio_pct is not None else "–"
+            m4_extra += (
+                f'<div class="small mono" style="margin-top:4px;">💳 <b>融資融券</b> ({_esc(r.margin.latest_date)})：'
+                f'融資 <b>{r.margin.margin_balance:,}</b> 張 (日 {_fmt_lots(r.margin.margin_change_1d)} / 5日 {_fmt_lots(r.margin.margin_change_5d)}) · '
+                f'融券 <b>{r.margin.short_balance:,}</b> 張 · 券資比 <b>{smr_s}</b></div>'
+            )
         chips_html = (
             f'<div class="kv-grid">'
             f'<div><span class="lbl">1日三大法人</span><b class="mono">{_fmt_lots(r.chips.total_1d_lots)} 張</b></div>'
@@ -887,7 +945,7 @@ def render_html_report(
             f'</div>'
             if r.chips
             else '<div class="small dim">查無近期三大法人資料</div>'
-        )
+        ) + m4_extra
 
         if r.ai_draft:
             cat_li = "".join(f"<li>{_esc(x)}</li>" for x in r.ai_draft.catalysts) or "<li class='dim'>無顯著新增催化</li>"
@@ -1137,6 +1195,7 @@ input, select {{ background: var(--sub); color: var(--ink); border: 1px solid va
 footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 15.5px; }}
 @media print {{ .no-print, .topbar, .modal-backdrop, .toast, .bottom-ticker {{ display: none !important; }} :root {{ --bg: #fff; --surface: #fff; --sub: #f8fafc; --ink: #111; --ink-2: #222; --muted: #555; --border: #ddd; }} }}
 {PRO_VIEWS_CSS}
+{PORTFOLIO_M5_CSS}
 </style>
 </head>
 <body>
@@ -1321,7 +1380,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="pf-form-grid">
       <label class="fld">股票代號<input type="text" id="pf-code" placeholder="如 2308 或 2412"></label>
       <label class="fld">官方簡稱（自動帶出）<input type="text" id="pf-name" placeholder="自動帶出"></label>
-      <label class="fld">市場別<select id="pf-market"><option value="TW">上市 TW</option><option value="TWO">上櫃 TWO</option></select></label>
+      <label class="fld">市場別<select id="pf-market"><option value="TW">上市 TW</option><option value="TWO">上櫃 TWO</option><option value="US">美股 US</option></select></label>
       <label class="fld">稅別<select id="pf-type"><option value="stock">一般個股 (0.3% 稅)</option><option value="etf">股票型ETF (0.1% 稅)</option><option value="bond_etf">債券ETF (0% 免稅)</option></select></label>
       <label class="fld">購入日期<input type="date" id="pf-date"></label>
       <label class="fld">購入價格<input type="number" step="0.01" id="pf-price" placeholder="如 1090"></label>
@@ -1373,6 +1432,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var STOCK_SERIES = {_js_json(stock_series_payload)};
   var HOT_RANKINGS = {_js_json(hot_rankings_payload)};
   var ALL_MARKET_CANDIDATES = {_js_json(all_candidates_payload)};
+  var US_SERIES_1Y = {_js_json(us_series_1y or {})};
+  var USD_TWD_RATE = {market_dashboard.usd_twd_rate if market_dashboard else 32.5};
   var SCREENER_INDUSTRIES = {_js_json(screener_industry_payload)};
   var SECURITY_DIRECTORY = {_js_json(embedded_dir)};
   var KNOWN_PRICES = {_js_json(known_prices)};
@@ -2181,7 +2242,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var buyFeeRaw = document.getElementById("pf-buyfee").value.trim();
     var note = document.getElementById("pf-note").value.trim();
 
-    if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{ showPfStatus("請輸入有效股票代號", "warn"); return; }}
+    if (!/^[0-9A-Z.-]{{1,10}}$/.test(code)) {{ showPfStatus("請輸入有效股票代號（台股如 2330 或美股如 TSM、NVDA）", "warn"); return; }}
     if (!buyDate) {{ showPfStatus("請選擇購入日期", "warn"); return; }}
     if (!buyPrice || buyPrice <= 0) {{ showPfStatus("請輸入有效購入價格", "warn"); return; }}
     if (!shares || shares <= 0) {{ showPfStatus("請輸入有效股數（1張=1000股）", "warn"); return; }}
@@ -2932,6 +2993,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
 
 {PRO_VIEWS_JS}
+{PORTFOLIO_M5_JS}
 
   renderWlOwnerTabs();
   renderPortfolioBook();

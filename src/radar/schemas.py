@@ -3,6 +3,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 MarketType = Literal["TW", "TWO"]
+HoldingMarketType = Literal["TW", "TWO", "US"]
 ActionType = Literal["分批低接", "續抱", "觀望", "減碼", "避開"]
 ConfidenceType = Literal["高", "中", "低"]
 CredibilityType = Literal["官方", "已確認", "多方報導", "未證實"]
@@ -33,7 +34,7 @@ class GlobalMarketQuote(BaseModel):
 class MarketIndexQuote(BaseModel):
     symbol: str
     name: str
-    category: Literal["tw_index", "tw_sector", "futures", "fx"]
+    category: Literal["tw_index", "tw_sector", "futures", "fx", "macro"]
     trade_date: str = ""
     close: float
     change: float = 0.0
@@ -81,6 +82,10 @@ class HotStockItem(BaseModel):
     turnover_m: float = 0.0
     is_limit_up: bool = False
     is_limit_down: bool = False
+    margin_balance: Optional[int] = None
+    short_margin_ratio_pct: Optional[float] = None
+    whale_400_pct: Optional[float] = None
+    whale_1000_pct: Optional[float] = None
 
 
 class MarketDashboardData(BaseModel):
@@ -88,9 +93,61 @@ class MarketDashboardData(BaseModel):
     trade_date: str = ""
     major_indices: list[MarketIndexQuote] = Field(default_factory=list)
     sector_indices: list[MarketIndexQuote] = Field(default_factory=list)
+    macro_indicators: list[MarketIndexQuote] = Field(default_factory=list)
     futures_chips: Optional[FuturesChipsSummary] = None
     breadth: Optional[MarketBreadthSnapshot] = None
     hot_rankings: dict[str, list[HotStockItem]] = Field(default_factory=dict)
+    usd_twd_rate: float = 32.5
+
+
+class DailyMarginRecord(BaseModel):
+    date: str
+    margin_balance: int
+    margin_change: int = 0
+    short_balance: int = 0
+    short_change: int = 0
+    offset_lots: int = 0
+
+
+class MarginSnapshot(BaseModel):
+    code: str
+    market: MarketType
+    latest_date: str = ""
+    margin_balance: int = 0
+    margin_change_1d: int = 0
+    margin_change_5d: int = 0
+    margin_utilization_pct: Optional[float] = None
+    short_balance: int = 0
+    short_change_1d: int = 0
+    short_change_5d: int = 0
+    short_margin_ratio_pct: Optional[float] = None
+    daily_records: list[DailyMarginRecord] = Field(default_factory=list)
+
+
+class TdccWeeklyRecord(BaseModel):
+    date: str
+    total_holders: int = 0
+    retail_under10_pct: float = 0.0
+    mid_10_400_pct: float = 0.0
+    whale_400_pct: float = 0.0
+    whale_1000_pct: float = 0.0
+    whale_400_holders: int = 0
+    whale_1000_holders: int = 0
+
+
+class TdccSnapshot(BaseModel):
+    code: str
+    latest_date: str = ""
+    total_holders: int = 0
+    retail_under10_pct: float = 0.0
+    mid_10_400_pct: float = 0.0
+    whale_400_pct: float = 0.0
+    whale_1000_pct: float = 0.0
+    whale_400_holders: int = 0
+    whale_1000_holders: int = 0
+    whale_400_wow_diff: Optional[float] = None
+    whale_1000_wow_diff: Optional[float] = None
+    weekly_history: list[TdccWeeklyRecord] = Field(default_factory=list)
 
 
 class RegulatoryAlertItem(BaseModel):
@@ -265,6 +322,8 @@ class StockDataBundle(BaseModel):
     mops: list[MopsRecord] = Field(default_factory=list)
     revenue: Optional[MonthlyRevenueSnapshot] = None
     chips: Optional[ChipsSnapshot] = None
+    margin: Optional[MarginSnapshot] = None
+    tdcc: Optional[TdccSnapshot] = None
     news: list[NewsItem] = Field(default_factory=list)
     data_gate: DataGateResult
 
@@ -307,6 +366,8 @@ class StockReportRecord(BaseModel):
     valuation: Optional[ValuationSnapshot] = None
     revenue: Optional[MonthlyRevenueSnapshot] = None
     chips: Optional[ChipsSnapshot] = None
+    margin: Optional[MarginSnapshot] = None
+    tdcc: Optional[TdccSnapshot] = None
     news: list[NewsItem] = Field(default_factory=list)
     kline_20d: list[list[float]] = Field(default_factory=list)
     ohlc_1y: list[list[float]] = Field(default_factory=list)
@@ -419,6 +480,10 @@ class MarketCandidateRow(BaseModel):
     alert_summary: str = ""
     is_limit_up: bool = False
     is_limit_down: bool = False
+    margin_balance: Optional[int] = None
+    short_margin_ratio_pct: Optional[float] = None
+    whale_400_pct: Optional[float] = None
+    whale_1000_pct: Optional[float] = None
 
 
 class ScreenerPick(BaseModel):
@@ -463,7 +528,7 @@ class HoldingLot(BaseModel):
     owner: str = "自選股1"
     code: str
     name: str
-    market: MarketType = "TW"
+    market: HoldingMarketType = "TW"
     security_type: SecurityCategoryType = "stock"
     buy_date: str
     buy_price: float
@@ -478,7 +543,7 @@ class RealizedTrade(BaseModel):
     owner: str = "自選股1"
     code: str
     name: str
-    market: MarketType = "TW"
+    market: HoldingMarketType = "TW"
     security_type: SecurityCategoryType = "stock"
     buy_date: str
     sell_date: str

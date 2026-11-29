@@ -95,6 +95,35 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
         else ""
     )
 
+    # 2.5 總經與市場恐慌溫度計（VIX 恐慌指數、美債10年殖利率、美元指數 DXY）
+    macro_html = ""
+    if dashboard.macro_indicators:
+        m_cards: list[str] = []
+        for mq in dashboard.macro_indicators:
+            cls = "up" if mq.pct_change > 0 else ("down" if mq.pct_change < 0 else "")
+            spark = _render_sparkline_svg(mq.sparkline, mq.pct_change >= 0)
+            tone_cls = "bad" if ("極度" in mq.note or "警戒" in mq.note or "壓抑" in mq.note or "強勢" in mq.note) else ("ok" if ("低恐慌" in mq.note or "寬鬆" in mq.note or "弱勢" in mq.note) else "accent")
+            val_fmt = f"{mq.close:.3f}%" if mq.symbol == "^TNX" else f"{mq.close:,.2f}"
+            chg_digits = 3 if mq.symbol == "^TNX" else 2
+            m_cards.append(
+                f'<div class="mkt-card macro-card">'
+                f'<div class="mkt-card-top"><div>'
+                f'<div class="mkt-lbl">🌡️ {_e(mq.name)} <span class="mono dim">{_e(mq.symbol)}</span></div>'
+                f'<div class="mkt-val mono {cls}">{val_fmt}</div>'
+                f"</div>{spark}</div>"
+                f'<div class="mkt-chg mono">{_fmt_signed_num(mq.change, chg_digits)} ({_fmt_signed_pct(mq.pct_change)})</div>'
+                f'<div style="margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">'
+                f'<span class="badge {tone_cls}" style="font-size:13px;">{_e(mq.note or "正常區間")}</span>'
+                f'<span class="small dim mono">{_e(mq.trade_date)}</span>'
+                f"</div></div>"
+            )
+        macro_html = (
+            f'<div class="macro-strip" id="macro-thermometer">'
+            f'<div class="small dim" style="font-weight:700;margin-bottom:6px;">🌡️ 全球總經與恐慌風險溫度計（VIX 恐慌指數 · 美國 10 年期公債殖利率 · 美元指數）</div>'
+            f'<div class="mkt-card-grid">{"".join(m_cards)}</div>'
+            f"</div>"
+        )
+
     # 3. 台指期三大法人淨未平倉
     fc_html = ""
     fc = dashboard.futures_chips
@@ -217,6 +246,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
         <span class="badge accent mono">基準日 {_e(dashboard.trade_date)}</span>
       </div>
       <div class="mkt-card-grid">{"".join(major_cards)}</div>
+      {macro_html}
       {sector_strip}
       {fc_html}
       {bottom_grid}
@@ -239,6 +269,16 @@ def render_bottom_ticker_bar(
                     f'<span class="bt-item"><b>{_e(q.name)}</b> '
                     f'<span class="mono">{q.close:,.2f}</span> '
                     f'<span class="mono">{_fmt_signed_pct(q.pct_change)}</span></span>'
+                )
+        for mq in dashboard.macro_indicators:
+            if mq.symbol in ("^VIX", "^TNX") and mq.symbol not in seen:
+                seen.add(mq.symbol)
+                lbl = "VIX" if mq.symbol == "^VIX" else "美債10Y"
+                val_s = f"{mq.close:.2f}%" if mq.symbol == "^TNX" else f"{mq.close:.2f}"
+                items.append(
+                    f'<span class="bt-item"><b>{lbl}</b> '
+                    f'<span class="mono">{val_s}</span> '
+                    f'<span class="mono">{_fmt_signed_pct(mq.pct_change)}</span></span>'
                 )
     if global_markets:
         for gq in global_markets:
@@ -297,12 +337,14 @@ def render_watchlist_view_switcher_and_panes() -> tuple[str, str]:
               <label><input type="checkbox" id="sp-chk-vol" checked> 成交量</label>
               <label><input type="checkbox" id="sp-chk-foreign" checked> 外資</label>
               <label><input type="checkbox" id="sp-chk-trust" checked> 投信</label>
+              <label><input type="checkbox" id="sp-chk-margin" checked> 融資餘額</label>
               <label><input type="checkbox" id="sp-chk-macd"> MACD</label>
             </div>
           </div>
           <div class="split-hover-bar mono small" id="split-hover-bar">移動滑鼠至 K 線圖上檢視逐日價量與法人明細</div>
           <div class="split-chart-stage" id="split-main-chart"></div>
           <div class="split-sub-stage" id="split-sub-charts"></div>
+          <div class="grid two-col" id="split-m4-cards" style="margin-top:12px;"></div>
           <div class="grid two-col" style="margin-top:12px;">
             <div class="sub-panel">
               <h4 class="subhead" style="margin-bottom:6px;">⏱️ 當日 09:00–13:30 分時走勢（5分K ＋ 昨收基準）</h4>
@@ -447,6 +489,8 @@ def render_screener_pro_mode_tabs_and_panes(
             <label><input type="checkbox" value="for_5d_500"> 外資 5 日買超 ≥ 500 張</label>
             <label><input type="checkbox" value="trust_5d_200"> 投信 5 日買超 ≥ 200 張</label>
             <label><input type="checkbox" value="both_buy" checked> 土洋同買（外資&gt;0 且 投信&gt;0）</label>
+            <label><input type="checkbox" value="whale_50"> 🐋 集保 400 張以上大戶 ≥ 50%</label>
+            <label><input type="checkbox" value="short_ratio_10"> 🔥 券資比 ≥ 10%（高軋空潛力）</label>
 
             <div class="cs-group-title">⚡ 價量與官方排雷</div>
             <label><input type="checkbox" value="turn_gt_50" checked> 日成交額 ≥ 5,000 萬</label>
@@ -521,6 +565,13 @@ def render_screener_pro_mode_tabs_and_panes(
 PRO_VIEWS_CSS = r"""
 /* === M1 大盤籌碼儀表板 === */
 .mkt-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.macro-strip { margin-top: 10px; padding: 10px 12px; background: var(--sub); border: 1px solid var(--border); border-radius: 10px; }
+.macro-card { background: var(--surface); }
+.tdcc-bar-track { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--chip); margin: 8px 0 6px; }
+.tdcc-s-retail { background: #34d399; }
+.tdcc-s-mid { background: #60a5fa; }
+.tdcc-s-w400 { background: #fbbf24; }
+.tdcc-s-w1000 { background: #f87171; }
 .mkt-card { background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
 .mkt-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .mkt-lbl { font-size: 14.5px; color: var(--muted); font-weight: 600; }
@@ -804,6 +855,7 @@ PRO_VIEWS_JS = r"""
     var showVol = !document.getElementById("sp-chk-vol") || document.getElementById("sp-chk-vol").checked;
     var showFor = !document.getElementById("sp-chk-foreign") || document.getElementById("sp-chk-foreign").checked;
     var showTr = !document.getElementById("sp-chk-trust") || document.getElementById("sp-chk-trust").checked;
+    var showMargin = !document.getElementById("sp-chk-margin") || document.getElementById("sp-chk-margin").checked;
     var showMacd = document.getElementById("sp-chk-macd") && document.getElementById("sp-chk-macd").checked;
 
     // 2. Main Interactive Big K-Line + Volume Profile SVG
@@ -1002,6 +1054,29 @@ PRO_VIEWS_JS = r"""
       if (showFor) renderChipSub("外資每日買賣超", 1);
       if (showTr) renderChipSub("投信每日買賣超", 2);
 
+      if (showMargin && p.margin && Array.isArray(p.margin.daily) && p.margin.daily.length) {
+        var mMap = {};
+        p.margin.daily.forEach(function(r) { mMap[r[0]] = r; });
+        var mBals = dates.map(function(d) { return mMap[d] ? Number(mMap[d][1]) : null; });
+        var validM = mBals.filter(function(x) { return x !== null; });
+        if (validM.length >= 2) {
+          var mLo = Math.min.apply(null, validM), mHi = Math.max.apply(null, validM);
+          var mSpan = Math.max(mHi - mLo, 1);
+          var mPts = [];
+          for (var mi2 = 0; mi2 < mBals.length; mi2++) {
+            if (mBals[mi2] === null) continue;
+            var mx2 = sPadL + (mi2 + 0.5) * sStep;
+            var my2 = sPadT + (1 - (mBals[mi2] - mLo) / mSpan) * sPlotH;
+            mPts.push(mx2.toFixed(1) + "," + my2.toFixed(1));
+          }
+          var mArea = (sPadL + 0.5 * sStep).toFixed(1) + "," + (sH - sPadB) + " " + mPts.join(" ") + " " + (sPadL + (mBals.length - 0.5) * sStep).toFixed(1) + "," + (sH - sPadB);
+          subHtml.push(
+            '<div class="split-sub-card"><div class="small mono" style="margin-bottom:2px;">💳 融資餘額走勢 · 最新 <b>' + Number(p.margin.balance || 0).toLocaleString() + '</b> 張 (日 ' + fmtSignedHtml(p.margin.chg1d, false) + ' / 5日 ' + fmtSignedHtml(p.margin.chg5d, false) + ') · 券資比 <b>' + (p.margin.smr !== null && p.margin.smr !== undefined ? Number(p.margin.smr).toFixed(2) + "%" : "–") + '</b></div>' +
+            '<svg viewBox="0 0 ' + sW + ' ' + sH + '"><polygon points="' + mArea + '" fill="#fbbf24" fill-opacity="0.14"/><polyline fill="none" stroke="#fbbf24" stroke-width="1.6" points="' + mPts.join(" ") + '"/></svg></div>'
+          );
+        }
+      }
+
       if (showMacd && macd.length) {
         var mMax = 0;
         macd.forEach(function(b) { mMax = Math.max(mMax, Math.abs(b[0]), Math.abs(b[1]), Math.abs(b[2])); });
@@ -1024,6 +1099,48 @@ PRO_VIEWS_JS = r"""
         subHtml.push('<div class="split-sub-card"><div class="small mono dim" style="margin-bottom:2px;">MACD (12, 26, 9)</div><svg viewBox="0 0 ' + sW + ' ' + sH + '">' + ms.join("") + '</svg></div>');
       }
       subHost.innerHTML = subHtml.join("");
+    }
+
+    // 3.5 M4 集保大戶 (TDCC) + 融資融券卡片
+    var m4Box = document.getElementById("split-m4-cards");
+    if (m4Box) {
+      var td = p.tdcc;
+      var mg = p.margin;
+      var tdHtml = '<div class="sub-panel"><h4 class="subhead" style="margin-bottom:4px;">🐋 集保大戶持股分級（TDCC 官方' + (td && td.date ? (" · " + escHtml(td.date)) : "") + '）</h4>';
+      if (td) {
+        var w400Only = Math.max(0, Number(td.w400 || 0) - Number(td.w1000 || 0));
+        var wowTxt = (td.w400_wow !== null && td.w400_wow !== undefined) ? (' · 週增減 ' + fmtSignedHtml(td.w400_wow, true)) : ' · 週趨勢累積中';
+        tdHtml += '<div class="small mono">總股東 <b>' + Number(td.holders || 0).toLocaleString() + '</b> 人 ｜ 400張以上大戶 <b class="up">' + Number(td.w400 || 0).toFixed(2) + '%</b> (' + Number(td.w400_h || 0).toLocaleString() + '人)' + wowTxt + '</div>' +
+          '<div class="tdcc-bar-track">' +
+          '<div class="tdcc-s-retail" style="width:' + Number(td.retail || 0).toFixed(1) + '%" title="散戶 <10張"></div>' +
+          '<div class="tdcc-s-mid" style="width:' + Number(td.mid || 0).toFixed(1) + '%" title="中實戶 10~400張"></div>' +
+          '<div class="tdcc-s-w400" style="width:' + w400Only.toFixed(1) + '%" title="大戶 400~1000張"></div>' +
+          '<div class="tdcc-s-w1000" style="width:' + Number(td.w1000 || 0).toFixed(1) + '%" title="超級大戶 ≥1000張"></div></div>' +
+          '<div class="small mono" style="display:flex;gap:10px;flex-wrap:wrap;">' +
+          '<span style="color:#34d399;">■ 散戶&lt;10張 ' + Number(td.retail || 0).toFixed(1) + '%</span>' +
+          '<span style="color:#60a5fa;">■ 中實戶 ' + Number(td.mid || 0).toFixed(1) + '%</span>' +
+          '<span style="color:#fbbf24;">■ 400~1000張 ' + w400Only.toFixed(1) + '%</span>' +
+          '<span style="color:#f87171;">■ ≥1000張 ' + Number(td.w1000 || 0).toFixed(1) + '%</span></div>';
+      } else {
+        tdHtml += '<div class="small dim">尚無此標的集保分級資料</div>';
+      }
+      tdHtml += '</div>';
+
+      var mgHtml = '<div class="sub-panel"><h4 class="subhead" style="margin-bottom:4px;">💳 融資融券與券資比（官方' + (mg && mg.date ? (" · " + escHtml(mg.date)) : "") + '）</h4>';
+      if (mg) {
+        var smrVal = (mg.smr !== null && mg.smr !== undefined) ? (Number(mg.smr).toFixed(2) + "%") : "–";
+        var utilVal = (mg.util !== null && mg.util !== undefined) ? (Number(mg.util).toFixed(2) + "%") : "–";
+        mgHtml += '<div class="kv-grid">' +
+          '<div><span class="lbl">融資餘額</span><b class="mono">' + Number(mg.balance || 0).toLocaleString() + ' 張</b> <span class="small mono">(' + fmtSignedHtml(mg.chg1d, false) + ')</span></div>' +
+          '<div><span class="lbl">融資5日增減</span><b class="mono">' + fmtSignedHtml(mg.chg5d, false) + ' 張</b></div>' +
+          '<div><span class="lbl">融券餘額</span><b class="mono">' + Number(mg.short_bal || 0).toLocaleString() + ' 張</b> <span class="small mono">(' + fmtSignedHtml(mg.short_chg1d, false) + ')</span></div>' +
+          '<div><span class="lbl">券資比 / 使用率</span><b class="mono ' + ((mg.smr || 0) >= 10 ? "up" : "") + '">' + smrVal + '</b> <span class="small dim mono">/ ' + utilVal + '</span></div>' +
+          '</div>';
+      } else {
+        mgHtml += '<div class="small dim">此標的未開放信用交易或暫無融資融券資料</div>';
+      }
+      mgHtml += '</div>';
+      m4Box.innerHTML = tdHtml + mgHtml;
     }
 
     // 4. Intraday 5m chart
@@ -1206,6 +1323,8 @@ PRO_VIEWS_JS = r"""
     for_5d_500: function(r) { return (r.f5 || 0) >= 500; },
     trust_5d_200: function(r) { return (r.t5 || 0) >= 200; },
     both_buy: function(r) { return (r.f5 || 0) > 0 && (r.t5 || 0) > 0; },
+    whale_50: function(r) { return r.w400 !== null && r.w400 !== undefined && r.w400 >= 50.0; },
+    short_ratio_10: function(r) { return r.smr !== null && r.smr !== undefined && r.smr >= 10.0; },
     turn_gt_50: function(r) { return (r.tm || 0) >= 50; },
     turn_gt_200: function(r) { return (r.tm || 0) >= 200; },
     pct_gt_0: function(r) { return (r.pct || 0) > 0; },
@@ -1282,9 +1401,11 @@ PRO_VIEWS_JS = r"""
       var kBtn = (STOCK_SERIES && STOCK_SERIES[r.c])
         ? ' <button type="button" class="btn" data-jump-split="' + escHtml(r.c) + '" style="padding:3px 8px;font-size:14px;">🖥️K線</button>'
         : '';
+      var w400Sub = (r.w400 !== null && r.w400 !== undefined) ? (' · 🐋大戶 ' + Number(r.w400).toFixed(0) + '%') : '';
+      var smrSub = (r.smr !== null && r.smr !== undefined && r.smr >= 10) ? (' · 🔥券資比 ' + Number(r.smr).toFixed(1) + '%') : '';
       return '<tr>' +
         '<td class="l"><b>' + escHtml(r.n) + '</b> <span class="mono dim small">' + escHtml(r.c) + '.' + escHtml(r.m) + '</span>' + alTag +
-        '<div class="small dim">' + escHtml(r.i) + '</div></td>' +
+        '<div class="small dim">' + escHtml(r.i) + w400Sub + smrSub + '</div></td>' +
         '<td class="mono"><b>' + Number(r.p).toFixed(2) + '</b></td>' +
         '<td class="mono">' + fmtSignedHtml(r.pct, true) + '</td>' +
         '<td class="mono dim">' + Math.round(Number(r.tm || 0)).toLocaleString() + '</td>' +

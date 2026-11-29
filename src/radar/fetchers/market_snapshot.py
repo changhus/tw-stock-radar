@@ -7,6 +7,7 @@ from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
 from radar.fetchers.http_client import create_tw_session
+from radar.fetchers.margin_tdcc import MarginFetcher, TdccFetcher
 from radar.fetchers.mops import MopsFetcher, mops_to_news_items
 from radar.fetchers.registry import SecurityRegistry
 from radar.fetchers.regulatory import RegulatoryAlertFetcher
@@ -48,6 +49,8 @@ class FullMarketSnapshotFetcher:
         rev_fetcher: Optional[RevenueFetcher] = None,
         chips_fetcher: Optional[ChipsFetcher] = None,
         regulatory_fetcher: Optional[RegulatoryAlertFetcher] = None,
+        margin_fetcher: Optional[MarginFetcher] = None,
+        tdcc_fetcher: Optional[TdccFetcher] = None,
         timeout_sec: int = 15,
         ttl_minutes: int = 60,
     ) -> None:
@@ -57,6 +60,8 @@ class FullMarketSnapshotFetcher:
         self.rev_fetcher = rev_fetcher or RevenueFetcher(cache=cache, timeout_sec=timeout_sec)
         self.chips_fetcher = chips_fetcher or ChipsFetcher(cache=cache, timeout_sec=timeout_sec)
         self.regulatory_fetcher = regulatory_fetcher or RegulatoryAlertFetcher(cache=cache, timeout_sec=timeout_sec)
+        self.margin_fetcher = margin_fetcher
+        self.tdcc_fetcher = tdcc_fetcher
         self.timeout_sec = timeout_sec
         self.ttl_minutes = ttl_minutes
 
@@ -143,6 +148,8 @@ class FullMarketSnapshotFetcher:
                     alert_parts.append(f"注意({a.count}次)")
             chg_f = float(change_val) if change_val is not None else 0.0
             is_lu, is_ld = detect_tw_limit_status(close, chg_f)
+            margin_snap = self.margin_fetcher.get_for_stock(code, market, include_1y_history=False) if self.margin_fetcher else None
+            tdcc_snap = self.tdcc_fetcher.get_for_stock(code) if self.tdcc_fetcher else None
 
             candidates.append(
                 MarketCandidateRow(
@@ -172,6 +179,10 @@ class FullMarketSnapshotFetcher:
                     alert_summary=" / ".join(alert_parts),
                     is_limit_up=is_lu,
                     is_limit_down=is_ld,
+                    margin_balance=margin_snap.margin_balance if margin_snap else None,
+                    short_margin_ratio_pct=margin_snap.short_margin_ratio_pct if margin_snap else None,
+                    whale_400_pct=tdcc_snap.whale_400_pct if tdcc_snap else None,
+                    whale_1000_pct=tdcc_snap.whale_1000_pct if tdcc_snap else None,
                 )
             )
 

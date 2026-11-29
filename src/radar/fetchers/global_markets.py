@@ -75,3 +75,45 @@ def fetch_global_market_quotes(
         except Exception:
             continue
     return quotes
+
+
+DEFAULT_US_PORTFOLIO_SYMBOLS: list[str] = ["TSM", "NVDA", "AAPL", "MSFT", "GOOGL", "AMZN", "META", "TSLA", "SPY", "QQQ"]
+
+
+def fetch_us_close_series_1y(
+    extra_symbols: list[str] | None = None,
+) -> dict[str, dict[str, object]]:
+    """抓取常見美股與使用者美股庫存近 1 年每日收盤序列，供 M5 台美股庫存分析與紅綠報酬日曆計算。"""
+    syms = list(dict.fromkeys(DEFAULT_US_PORTFOLIO_SYMBOLS + [s.upper() for s in (extra_symbols or []) if s]))
+    if not syms:
+        return {}
+    try:
+        df = yf.download(
+            tickers=syms,
+            period="1y",
+            interval="1d",
+            group_by="ticker",
+            auto_adjust=False,
+            progress=False,
+            threads=True,
+        )
+    except Exception:
+        return {}
+    if df is None or df.empty:
+        return {}
+    is_multi = isinstance(df.columns, pd.MultiIndex)
+    out: dict[str, dict[str, object]] = {}
+    for sym in syms:
+        try:
+            sub = df[sym] if (is_multi and sym in df.columns.get_level_values(0)) else (df if not is_multi else None)
+            if sub is None or "Close" not in sub.columns:
+                continue
+            closes = sub["Close"].dropna().astype(float)
+            if closes.empty:
+                continue
+            dates = [str(idx.date()) if hasattr(idx, "date") else str(idx)[:10] for idx in closes.index]
+            vals = [round(float(x), 2) for x in closes.tolist()]
+            out[sym.upper()] = {"dates": dates, "closes": vals, "close": vals[-1]}
+        except Exception:
+            continue
+    return out

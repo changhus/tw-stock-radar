@@ -30,6 +30,37 @@ GLOBAL_FUTURES_FX: list[tuple[str, str, str]] = [
     ("TWD=X", "美元 / 台幣", "fx"),
 ]
 
+GLOBAL_MACRO_TARGETS: list[tuple[str, str, str]] = [
+    ("^VIX", "VIX 恐慌指數", "macro"),
+    ("^TNX", "美債10年殖利率(%)", "macro"),
+    ("DX-Y.NYB", "美元指數 DXY", "macro"),
+]
+
+
+def classify_macro_regime(symbol: str, value: float) -> str:
+    """依總經指標區間標註確定性風險溫度，協助判斷隔日台股風險偏好。"""
+    if symbol == "^VIX":
+        if value < 15.0:
+            return "低恐慌 · 風險偏好高"
+        if value < 20.0:
+            return "溫和正常區間"
+        if value < 30.0:
+            return "警戒區 · 波動放大"
+        return "極度恐慌 · 嚴控部位"
+    if symbol == "^TNX":
+        if value >= 4.5:
+            return "高利率壓抑成長股估值"
+        if value >= 4.0:
+            return "偏高區間 · 留意科技股波動"
+        return "中性寬鬆區間"
+    if symbol == "DX-Y.NYB":
+        if value >= 105.0:
+            return "強勢美元 · 外資偏保守"
+        if value >= 100.0:
+            return "中性偏強區間"
+        return "弱勢美元 · 利多新興市場"
+    return ""
+
 
 def _f(val: Any) -> Optional[float]:
     if val is None:
@@ -182,9 +213,19 @@ class MarketOverviewFetcher:
         except Exception:
             return None
 
-    def fetch(self) -> tuple[list[MarketIndexQuote], list[MarketIndexQuote], Optional[FuturesChipsSummary]]:
+    def fetch_full(
+        self,
+    ) -> tuple[
+        list[MarketIndexQuote],
+        list[MarketIndexQuote],
+        list[MarketIndexQuote],
+        Optional[FuturesChipsSummary],
+        float,
+    ]:
         major: list[MarketIndexQuote] = []
         sectors: list[MarketIndexQuote] = []
+        macro: list[MarketIndexQuote] = []
+        usd_twd_rate: float = 32.5
 
         # 1. TWSE FMTQIK（加權 20 日走勢＋官方成交金額）
         fmt_data = self._get_json("mkt_twse_fmtqik", TWSE_FMTQIK_URL)
@@ -292,9 +333,10 @@ class MarketOverviewFetcher:
         if isinstance(fi_payload, dict) and isinstance(fi_payload.get("data"), list):
             futures_chips = parse_finmind_tx_insti(fi_payload["data"])
 
-        # 5. 美股期貨（小道瓊、小那斯達克、小標普）與美元/台幣匯率
+        # 5. 美股期貨、美元/台幣匯率 ＋ 總經溫度計（VIX 恐慌指數、美債10年殖利率、美元指數 DXY）
+        all_yf_targets = GLOBAL_FUTURES_FX + GLOBAL_MACRO_TARGETS
         try:
-            yf_syms = [s for s, _, _ in GLOBAL_FUTURES_FX]
+            yf_syms = [s for s, _, _ in all_yf_targets]
             df = yf.download(
                 tickers=yf_syms,
                 period="1mo",
@@ -306,7 +348,7 @@ class MarketOverviewFetcher:
             )
             if df is not None and not df.empty:
                 is_multi = isinstance(df.columns, pd.MultiIndex)
-                for sym, label, cat in GLOBAL_FUTURES_FX:
+                for sym, label, cat in all_yf_targets:
                     try:
                         sub = df[sym] if (is_multi and sym in df.columns.get_level_values(0)) else (df if not is_multi else None)
                         if sub is None or "Close" not in sub.columns:
@@ -320,21 +362,31 @@ class MarketOverviewFetcher:
                         pct = (chg / c_prev * 100.0) if c_prev > 0 else 0.0
                         dt_idx = closes.index[-1]
                         dt_str = str(dt_idx.date()) if hasattr(dt_idx, "date") else str(dt_idx)[:10]
-                        major.append(
-                            MarketIndexQuote(
-                                symbol=sym,
-                                name=label,
-                                category=cat,  # type: ignore[arg-type]
-                                trade_date=dt_str,
-                                close=round(c_now, 2),
-                                change=round(chg, 2),
-                                pct_change=round(pct, 2),
-                                sparkline=[round(float(x), 3) for x in closes.tail(15).tolist()],
-                            )
+                        digits = 3 if sym == "^TNX" else 2
+                        quote = MarketIndexQuote(
+                            symbol=sym,
+                            name=label,
+                            category=cat,  # type: ignore[arg-type]
+                            trade_date=dt_str,
+                            close=round(c_now, digits),
+                            change=round(chg, digits),
+                            pct_change=round(pct, 2),
+                            sparkline=[round(float(x), 3) for x in closes.tail(15).tolist()],
+                            note=classify_macro_regime(sym, c_now) if cat == "macro" else "",
                         )
+                        if sym == "TWD=X" and c_now > 20.0:
+                            usd_twd_rate = round(c_now, 3)
+                        if cat == "macro":
+                            macro.append(quote)
+                        else:
+                            major.append(quote)
                     except Exception:
                         continue
         except Exception:
             pass
 
+        return major, sectors, macro, futures_chips, usd_twd_rate
+
+    def fetch(self) -> tuple[list[MarketIndexQuote], list[MarketIndexQuote], Optional[FuturesChipsSummary]]:
+        major, sectors, _, futures_chips, _ = self.fetch_full()
         return major, sectors, futures_chips

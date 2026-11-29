@@ -153,6 +153,13 @@ def format_action_grouped_summary(
             tw_parts.append(f"漲 {br.up_count} / 跌 {br.down_count} (漲停 {br.limit_up_count} / 跌停 {br.limit_down_count})")
         if tw_parts:
             lines.append("🇹🇼 台股大盤：" + " | ".join(tw_parts))
+        macro_parts = [
+            f"{mq.name.replace('(%)', '')} {mq.close:.2f} ({mq.change:+.2f})"
+            for mq in (getattr(market_dashboard, "macro_indicators", []) or [])
+            if mq.symbol in ("^VIX", "^TNX", "DX-Y.NYB")
+        ]
+        if macro_parts:
+            lines.append("🌡️ 總經風險：" + " | ".join(macro_parts))
 
     if global_markets:
         us_brief = " | ".join(

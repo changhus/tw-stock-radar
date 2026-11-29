@@ -26,7 +26,8 @@ from radar.engines.technicals import compute_technicals
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
-from radar.fetchers.global_markets import fetch_global_market_quotes
+from radar.fetchers.global_markets import fetch_global_market_quotes, fetch_us_close_series_1y
+from radar.fetchers.margin_tdcc import MarginFetcher, TdccFetcher
 from radar.fetchers.market_overview import MarketOverviewFetcher
 from radar.fetchers.market_snapshot import FullMarketSnapshotFetcher
 from radar.fetchers.mops import MopsFetcher, mops_to_news_items
@@ -206,6 +207,18 @@ def run_daily_radar(
         timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
         ttl_minutes=int(f_cfg.get("cache_ttl_minutes", 60)),
     )
+    out_base_early = project_root / settings.get("paths", {}).get("output_dir", "outputs")
+    margin_fetcher = MarginFetcher(
+        cache=cache,
+        timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
+        ttl_minutes=int(f_cfg.get("cache_ttl_minutes", 60)),
+    )
+    tdcc_fetcher = TdccFetcher(
+        cache=cache,
+        history_path=out_base_early / "ledger" / "tdcc_history.jsonl",
+        timeout_sec=30,
+        ttl_minutes=240,
+    )
 
     model_id = str(runtime["model_id"]) if use_ai else "純量化規則模式(無AI)"
     analyst = (
@@ -310,6 +323,8 @@ def run_daily_radar(
         known_price_map[item.code.upper()] = (tech.close, tech.date)
         kline_20d = extract_kline_20d(price_df)
         reg_alerts = regulatory_fetcher.get_for_code(item.code)
+        margin_snap = margin_fetcher.get_for_stock(item.code, item.market, include_1y_history=True, ref_date=tech.date)
+        tdcc_snap = tdcc_fetcher.get_for_stock(item.code)
         factors = compute_factor_scores(price_df, tech, valuation=val_snap, revenue=rev_snap, chips=chips_snap)
         risk = assess_deterministic_risk(
             tech,
@@ -318,6 +333,8 @@ def run_daily_radar(
             valuation=val_snap,
             chips=chips_snap,
             regulatory_alerts=reg_alerts,
+            margin=margin_snap,
+            tdcc=tdcc_snap,
         )
 
         ref_rr = round((factors.ref_target_price - tech.close) / max(tech.close - factors.ref_stop_loss, 0.01), 2)
@@ -338,6 +355,8 @@ def run_daily_radar(
                 valuation=val_snap,
                 revenue=rev_snap,
                 chips=chips_snap,
+                margin=margin_snap,
+                tdcc=tdcc_snap,
                 news=combined_news,
             )
             if ai_draft is not None and sig_gate is not None and sig_gate.passed:
@@ -388,6 +407,8 @@ def run_daily_radar(
                 valuation=val_snap,
                 revenue=rev_snap,
                 chips=chips_snap,
+                margin=margin_snap,
+                tdcc=tdcc_snap,
                 news=combined_news,
                 kline_20d=kline_20d,
                 ohlc_1y=ohlc_1y,
@@ -412,7 +433,11 @@ def run_daily_radar(
             )
         )
 
-    # 1.5 批次抓取自選股最新交易日 5 分 K 走勢（供 M2 左右分欄看盤室與多圖走勢牆使用）
+    # 1.5 批次抓取自選股最新交易日 5 分 K 走勢 + 持久化每週集保大戶歷史
+    try:
+        tdcc_fetcher.persist_watchlist_snapshots([r.item.code for r in records])
+    except Exception:
+        pass
     try:
         wl_targets = [(r.item.code, r.item.market) for r in records if r.tech is not None]
         if wl_targets:
@@ -443,6 +468,8 @@ def run_daily_radar(
                     rev_fetcher=rev_fetcher,
                     chips_fetcher=chips_fetcher,
                     regulatory_fetcher=regulatory_fetcher,
+                    margin_fetcher=margin_fetcher,
+                    tdcc_fetcher=tdcc_fetcher,
                     timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
                 )
                 all_market_rows = mkt_fetcher.fetch_all_common_stocks()
@@ -471,40 +498,44 @@ def run_daily_radar(
         except Exception as exc:
             print(f"  -> 全市場初篩略過（{exc}）")
 
-    # 2.2 組合 M1 大盤籌碼儀表板（加權/櫃買/台指期/類股/美股期貨/全市場漲跌分布/6大熱股排行）
+    # 2.2 組合 M1 大盤籌碼儀表板（加權/櫃買/台指期/類股/美股期貨/VIX與美債/全市場漲跌分布/6大熱股排行）
     try:
         mo_fetcher = MarketOverviewFetcher(
             cache=cache,
             timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
         )
-        major_idx, sector_idx, futures_chips = mo_fetcher.fetch()
+        major_idx, sector_idx, macro_idx, futures_chips, usd_twd_rate = mo_fetcher.fetch_full()
         breadth_snap = compute_market_breadth(all_market_rows, trade_date=latest_tdate) if all_market_rows else None
         hot_ranks = compute_hot_rankings(all_market_rows, top_n=20) if all_market_rows else {}
-        if major_idx or breadth_snap or hot_ranks:
+        if major_idx or macro_idx or breadth_snap or hot_ranks:
             market_dashboard = MarketDashboardData(
                 generated_at=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 trade_date=latest_tdate,
                 major_indices=major_idx,
                 sector_indices=sector_idx,
+                macro_indicators=macro_idx,
                 futures_chips=futures_chips,
                 breadth=breadth_snap,
                 hot_rankings=hot_ranks,
+                usd_twd_rate=usd_twd_rate,
             )
             br_txt = (
                 f"漲 {breadth_snap.up_count} / 跌 {breadth_snap.down_count} (漲停 {breadth_snap.limit_up_count} / 跌停 {breadth_snap.limit_down_count})"
                 if breadth_snap
                 else "無全市場廣度"
             )
-            print(f"  -> 大盤籌碼儀表板完成（主指標 {len(major_idx)} / 類股 {len(sector_idx)} ｜ {br_txt}）")
+            print(f"  -> 大盤籌碼儀表板完成（主指標 {len(major_idx)} / 總經 {len(macro_idx)} / 類股 {len(sector_idx)} ｜ {br_txt}）")
     except Exception as exc:
         print(f"  -> 大盤籌碼儀表板略過（{exc}）")
 
-    # 2.5 抓取前一日重要美股與印度股市收盤總覽
+    # 2.5 抓取前一日重要美股與印度股市收盤總覽 + 美股 1 年收盤序列（供 M5 台美庫存與報酬日曆）
     global_markets = []
+    us_series_1y: dict[str, dict[str, object]] = {}
     try:
         global_markets = fetch_global_market_quotes()
+        us_series_1y = fetch_us_close_series_1y()
         if global_markets:
-            print(f"  -> 國際股市前日收盤完成（美股＋印度共 {len(global_markets)} 項指標）")
+            print(f"  -> 國際股市前日收盤完成（美股＋印度共 {len(global_markets)} 項指標 · 美股序列 {len(us_series_1y)} 檔）")
     except Exception as exc:
         print(f"  -> 國際股市抓取略過（{exc}）")
 
@@ -614,6 +645,7 @@ def run_daily_radar(
         market_prices=market_price_map,
         global_markets=global_markets,
         market_dashboard=market_dashboard,
+        us_series_1y=us_series_1y,
     )
     write_html_report(html_path, html_content)
     # 同步輸出最新報表為 index.html，方便 GitHub Pages 固定網址直接開啟

@@ -11,9 +11,11 @@ from radar.schemas import (
     ChipsSnapshot,
     FactorScores,
     GateResult,
+    MarginSnapshot,
     MonthlyRevenueSnapshot,
     NewsItem,
     RiskAssessment,
+    TdccSnapshot,
     TechSnapshot,
     ValuationSnapshot,
     WatchlistItem,
@@ -111,6 +113,8 @@ def build_stock_analysis_prompt(
     revenue: Optional[MonthlyRevenueSnapshot],
     chips: Optional[ChipsSnapshot],
     news: list[NewsItem],
+    margin: Optional[MarginSnapshot] = None,
+    tdcc: Optional[TdccSnapshot] = None,
 ) -> str:
     """極簡高密度 Prompt（較初版縮減約 65% 輸入 Token，大幅降低本地模型推理耗時）。"""
     val_brief = (
@@ -192,6 +196,26 @@ def build_stock_analysis_prompt(
         "估值": val_brief,
         "月營收": rev_brief,
         "法人籌碼": chips_brief,
+        "融資融券": (
+            {
+                "融資餘額張": margin.margin_balance,
+                "融資5日增減": margin.margin_change_5d,
+                "融券餘額張": margin.short_balance,
+                "券資比%": margin.short_margin_ratio_pct,
+            }
+            if margin
+            else None
+        ),
+        "集保大戶": (
+            {
+                "400張以上%": tdcc.whale_400_pct,
+                "1000張以上%": tdcc.whale_1000_pct,
+                "散戶<10張%": tdcc.retail_under10_pct,
+                "週增減%": tdcc.whale_400_wow_diff,
+            }
+            if tdcc
+            else None
+        ),
         "消息清單": news_brief,
     }
 
@@ -426,6 +450,8 @@ class StrataAnalyst:
         revenue: Optional[MonthlyRevenueSnapshot],
         chips: Optional[ChipsSnapshot],
         news: list[NewsItem],
+        margin: Optional[MarginSnapshot] = None,
+        tdcc: Optional[TdccSnapshot] = None,
     ) -> tuple[Optional[AISignalDraft], Optional[GateResult], int, float, Optional[str]]:
         t0 = time.time()
         valid_news_ids = {n.news_id for n in news}
@@ -438,6 +464,8 @@ class StrataAnalyst:
             revenue=revenue,
             chips=chips,
             news=news,
+            margin=margin,
+            tdcc=tdcc,
         )
         messages: list[dict[str, str]] = [
             {
