@@ -238,7 +238,7 @@ class StrataAnalyst:
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model_id = model_id
-        self.api_key = (api_key or "").strip() or None
+        self.api_key = (api_key or "").replace("\ufeff", "").strip() or None
         self.timeout_sec = timeout_sec
         self.connect_timeout_sec = connect_timeout_sec
         self.token_timeout_sec = token_timeout_sec

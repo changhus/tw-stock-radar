@@ -2,20 +2,29 @@ name: 台股 AI 雷達雲端排程
 
 on:
   schedule:
-    # 台北時間 (UTC+8) 週一至週五 08:30 盤前掃描
+    # 修改推播頻率就在這裡（UTC 時間 = 台北時間減 8 小時；1-5 代表週一至週五，週末六日不執行）：
+    # 台北時間 週一至週五 08:30 盤前掃描（若不想盤前推播，刪掉下面這行即可）
     - cron: "30 0 * * 1-5"
-    # 台北時間 (UTC+8) 週一至週五 15:30 盤後掃描
+    # 台北時間 週一至週五 15:30 盤後掃描
     - cron: "30 7 * * 1-5"
   workflow_dispatch:
     inputs:
       use_ai:
-        description: "啟用 Gemini AI 分析（true / false）"
+        description: "啟用雲端 AI 分析（true / false）"
         required: false
         default: "true"
         type: choice
         options:
           - "true"
           - "false"
+      send_notify:
+        description: "是否推播至 Discord（週末測試可選 false 只更新網頁不吵人）"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
       run_label:
         description: "通知標題標籤"
         required: false
@@ -74,6 +83,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RADAR_NOTIFY_URLS: ${{ secrets.RADAR_NOTIFY_URLS }}
+          RADAR_NOTIFY_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.send_notify || vars.RADAR_NOTIFY_ENABLED || 'true' }}
           RADAR_LLM_MODEL: ${{ vars.RADAR_LLM_MODEL }}
           RADAR_REPORT_URL: ${{ steps.meta.outputs.report_url }}
           RADAR_RUN_LABEL: ${{ steps.meta.outputs.run_label }}
@@ -83,7 +93,11 @@ jobs:
             echo "未偵測到雲端 AI 金鑰或手動關閉 AI，切換為純量化規則模式 (--no-ai)"
             EXTRA_ARGS="--no-ai"
           fi
-          python -m radar.main --no-open --force-notify $EXTRA_ARGS
+          NOTIFY_FLAG=""
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.send_notify }}" = "true" ]; then
+            NOTIFY_FLAG="--force-notify"
+          fi
+          python -m radar.main --no-open $NOTIFY_FLAG $EXTRA_ARGS
 
       - name: 打包最新 HTML 日報供 GitHub Pages 發佈
         uses: actions/upload-pages-artifact@v3

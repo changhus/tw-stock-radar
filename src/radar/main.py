@@ -566,14 +566,22 @@ def run_daily_radar(
         else f"台股 AI 雷達 ({latest_tdate})"
     )
     dedup_key = f"{latest_tdate}_{run_label}" if run_label else latest_tdate
-    notify_logs = dispatch_notifications(
-        raw_urls=str(notify_cfg.get("urls", "")),
-        trade_date=dedup_key,
-        title=notify_title,
-        body="\n".join(summary_lines) or "今日掃描完成",
-        lock_dir=cache.cache_dir,
-        force=force_notify,
-    )
+    notify_enabled_env = str(os.getenv("RADAR_NOTIFY_ENABLED", "true")).strip().lower() not in ("0", "false", "no", "off")
+    skip_weekend = bool(notify_cfg.get("skip_weekend", True))
+    is_weekend = datetime.datetime.now().weekday() >= 5  # 5=週六, 6=週日
+    if not notify_enabled_env:
+        notify_logs = ["已由 RADAR_NOTIFY_ENABLED=false 暫停推播"]
+    elif skip_weekend and is_weekend and not force_notify:
+        notify_logs = ["週末休市自動略過 Discord 推播（skip_weekend=true）"]
+    else:
+        notify_logs = dispatch_notifications(
+            raw_urls=str(notify_cfg.get("urls", "")),
+            trade_date=dedup_key,
+            title=notify_title,
+            body="\n".join(summary_lines) or "今日掃描完成",
+            lock_dir=cache.cache_dir,
+            force=force_notify,
+        )
     for nl in notify_logs:
         print(f"  -> 通知：{nl}")
 
