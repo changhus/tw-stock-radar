@@ -63,11 +63,11 @@ def resolve_runtime_config(
     strata_cfg = settings.get("strata", {}) or {}
     paths_cfg = settings.get("paths", {}) or {}
 
-    groq_key = (env.get("GROQ_API_KEY") or "").strip()
-    gemini_key = (env.get("GEMINI_API_KEY") or "").strip()
-    custom_key = (env.get("RADAR_LLM_API_KEY") or "").strip()
-    custom_base = (env.get("RADAR_LLM_BASE_URL") or "").strip()
-    custom_model = (env.get("RADAR_LLM_MODEL") or "").strip()
+    groq_key = (env.get("GROQ_API_KEY") or "").lstrip("\ufeff").strip()
+    gemini_key = (env.get("GEMINI_API_KEY") or "").lstrip("\ufeff").strip()
+    custom_key = (env.get("RADAR_LLM_API_KEY") or "").lstrip("\ufeff").strip()
+    custom_base = (env.get("RADAR_LLM_BASE_URL") or "").lstrip("\ufeff").strip()
+    custom_model = (env.get("RADAR_LLM_MODEL") or "").lstrip("\ufeff").strip()
 
     api_key = custom_key or groq_key or gemini_key or None
     if custom_base:

@@ -101,7 +101,7 @@ if (Test-Path ".env") {
             $k = $parts[0].Trim()
             $v = $parts[1].Trim().Trim('"').Trim("'")
             if ($k -in @("GROQ_API_KEY", "GEMINI_API_KEY", "RADAR_NOTIFY_URLS") -and $v) {
-                $v | gh secret set $k --repo $FullRepo
+                & gh secret set $k --body $v --repo $FullRepo
                 Write-Host "  ✅ 已設定 GitHub Secret: $k" -ForegroundColor Green
             }
         }

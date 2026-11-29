@@ -99,10 +99,17 @@ def test_notify_dedup_lock_sanitizes_windows_illegal_chars(tmp_path: Path) -> No
 
 
 def test_resolve_runtime_config_groq_auto_detection() -> None:
-    cfg = resolve_runtime_config({}, Path("/repo"), environ={"GROQ_API_KEY": "gsk_test123"}, platform_name="posix")
+    cfg = resolve_runtime_config({}, Path("/repo"), environ={"GROQ_API_KEY": "\ufeffgsk_test123"}, platform_name="posix")
     assert cfg["provider"] == "groq"
     assert cfg["base_url"] == GROQ_OPENAI_BASE_URL
     assert cfg["model_id"] == DEFAULT_GROQ_MODEL
     assert cfg["api_key"] == "gsk_test123"
     assert cfg["use_stream"] is False
     assert cfg["request_delay_sec"] == 2.0
+
+
+def test_parse_notify_urls_strips_utf8_bom() -> None:
+    from radar.notify import parse_notify_urls
+
+    urls = parse_notify_urls("\ufeffhttps://discord.com/api/webhooks/1/abc")
+    assert urls == ["https://discord.com/api/webhooks/1/abc"]

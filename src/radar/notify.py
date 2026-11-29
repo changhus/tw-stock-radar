@@ -27,7 +27,8 @@ def redact_secrets(text: str) -> str:
 def parse_notify_urls(raw: str) -> list[str]:
     if not raw or not raw.strip():
         return []
-    return [part.strip() for part in re.split(r"[\n,]+", raw) if part.strip()]
+    cleaned = raw.replace("\ufeff", "")
+    return [part.strip().lstrip("\ufeff") for part in re.split(r"[\n,]+", cleaned) if part.strip()]
 
 
 def _dedup_lock_path(lock_dir: Path, trade_date: str, channel_url: str) -> Path:
