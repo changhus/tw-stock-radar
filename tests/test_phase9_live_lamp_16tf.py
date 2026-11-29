@@ -281,6 +281,16 @@ def test_html_contains_live_lamp_timestamps_16tf_and_modal() -> None:
     assert 'id="sp-chk-macd" checked' in html_text
     assert 'class="sub-panel sc-chart-panel" data-sc-code="2330"' in html_text
 
+    # 4. Regression guard: DEFAULT_OWNERS / customOwners / wlGroupOverrides MUST be initialized
+    #    before any portfolio/owner function or localStorage hydration runs (prevents crash on GitHub Pages
+    #    when a user has saved holdings in localStorage and INITIAL_HOLDINGS is empty).
+    idx_owners = html_text.index("var DEFAULT_OWNERS =")
+    idx_main_pf = html_text.index("function renderMainPortfolioSection()")
+    idx_book_pf = html_text.index("function renderPortfolioBook()")
+    idx_wl_init = html_text.rindex("renderWlOwnerTabs();")
+    assert idx_owners < idx_main_pf < idx_book_pf < idx_wl_init
+    assert "if (!IS_SERVER_MODE && holdings.length && !INITIAL_HOLDINGS.length)" not in html_text
+
 
 def test_strata_cloud_max_tokens_capped_for_groq_throughput() -> None:
     cloud = StrataAnalyst(

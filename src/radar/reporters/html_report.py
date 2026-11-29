@@ -1477,15 +1477,38 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var holdings = JSON.parse(JSON.stringify(INITIAL_HOLDINGS));
   var realizedTrades = JSON.parse(JSON.stringify(INITIAL_REALIZED));
   var cashDividends = JSON.parse(JSON.stringify(INITIAL_DIVIDENDS));
+  var DEFAULT_OWNERS = ["自選股1", "自選股2", "自選股3", "自選股4", "自選股5"];
+  var customOwners = [];
+  var wlGroupOverrides = {{}};
+  var activeWlOwner = "all";
+  var activePfOwner = "all";
   var IS_SERVER_MODE = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost");
 
-  // 靜態檔案模式下，若本機 config 尚未寫入但使用者先前曾在瀏覽器新增過持股，自動還原草稿
-  if (!IS_SERVER_MODE && !holdings.length) {{
-    try {{
+  // 靜態檔案模式下，自動還原瀏覽器 localStorage 中的個人分組、持股、已實現與配息草稿
+  try {{
+    var savedOwners = JSON.parse(localStorage.getItem(LS_OWNERS_KEY) || "[]");
+    if (Array.isArray(savedOwners)) customOwners = savedOwners.filter(function(x) {{ return typeof x === "string" && x.trim(); }});
+    var savedGrp = JSON.parse(localStorage.getItem(LS_WL_GROUPS_KEY) || "{{}}");
+    if (savedGrp && typeof savedGrp === "object" && !Array.isArray(savedGrp)) wlGroupOverrides = savedGrp;
+    if (!IS_SERVER_MODE && !holdings.length) {{
       var cachedH = JSON.parse(localStorage.getItem(LS_HOLDINGS_KEY) || "[]");
-      if (Array.isArray(cachedH) && cachedH.length) holdings = cachedH;
-    }} catch (e) {{}}
-  }}
+      if (Array.isArray(cachedH) && cachedH.length) {{
+        holdings = cachedH.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
+      }}
+    }}
+    if (!realizedTrades.length) {{
+      var cachedRz = JSON.parse(localStorage.getItem(LS_REALIZED_KEY) || "[]");
+      if (Array.isArray(cachedRz) && cachedRz.length) {{
+        realizedTrades = cachedRz.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
+      }}
+    }}
+    if (!cashDividends.length) {{
+      var cachedDv = JSON.parse(localStorage.getItem(LS_DIVIDENDS_KEY) || "[]");
+      if (Array.isArray(cachedDv) && cachedDv.length) {{
+        cashDividends = cachedDv.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
+      }}
+    }}
+  }} catch (e) {{}}
 
   var dateEl = document.getElementById("pf-date");
   if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
@@ -1558,9 +1581,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
   }}
 
-  // 校正單筆持股的簡稱與市場
+  // 校正單筆持股的簡稱與市場（美股保留原市場與名稱，不以台股字典覆寫）
   function normalizeLotNames(list) {{
-    list.forEach(function(l) {{
+    (list || []).forEach(function(l) {{
+      if (!l || !l.code) return;
+      if (String(l.market || "").toUpperCase() === "US") return;
       var hit = lookupLocalDir(l.code);
       if (hit) {{
         if (!l.name || String(l.name).trim().toUpperCase() === hit.code) l.name = hit.name;
@@ -2373,10 +2398,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
   }});
 
-  // 若初始有載入自 localStorage 的草稿，立刻渲染至主頁 Section 03
-  if (!IS_SERVER_MODE && holdings.length && !INITIAL_HOLDINGS.length) {{
-    renderMainPortfolioSection();
-  }}
+  // 持股與分組草稿於檔案結尾完成所有事件與 M5 擴充初始化後，由 renderWlOwnerTabs() / renderPortfolioBook() 統一渲染
 
   function triggerScan(useAi) {{
     if (!IS_SERVER_MODE) return;
@@ -2403,23 +2425,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   rescanAiBtn.addEventListener("click", function() {{ triggerScan(true); }});
 
   // === Phase 6：多購買者跨分組自選股切換（自選股1~5+自訂，同股可同時屬於多個分組）===
-  var DEFAULT_OWNERS = ["自選股1", "自選股2", "自選股3", "自選股4", "自選股5"];
-  var customOwners = [];
-  var wlGroupOverrides = {{}};
-  try {{
-    var savedOwners = JSON.parse(localStorage.getItem(LS_OWNERS_KEY) || "[]");
-    if (Array.isArray(savedOwners)) customOwners = savedOwners;
-    var savedGrp = JSON.parse(localStorage.getItem(LS_WL_GROUPS_KEY) || "{{}}");
-    if (savedGrp && typeof savedGrp === "object") wlGroupOverrides = savedGrp;
-    if (!realizedTrades.length) {{
-      var cachedRz = JSON.parse(localStorage.getItem(LS_REALIZED_KEY) || "[]");
-      if (Array.isArray(cachedRz) && cachedRz.length) realizedTrades = cachedRz;
-    }}
-    if (!cashDividends.length) {{
-      var cachedDv = JSON.parse(localStorage.getItem(LS_DIVIDENDS_KEY) || "[]");
-      if (Array.isArray(cachedDv) && cachedDv.length) cashDividends = cachedDv;
-    }}
-  }} catch (e) {{}}
+  // （DEFAULT_OWNERS / customOwners / wlGroupOverrides / activeWlOwner / activePfOwner 已於頂端完成安全初始化）
 
   function getItemGroups(code, fallbackAttr) {{
     var ov = wlGroupOverrides[code];
@@ -2448,9 +2454,6 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     cashDividends.forEach(function(d) {{ add(d.owner); }});
     return list;
   }}
-
-  var activeWlOwner = "all";
-  var activePfOwner = "all";
 
   function applyWatchlistGroupOverrides() {{
     document.querySelectorAll("#overview-tbody tr[data-wl-code]").forEach(function(tr) {{
@@ -3027,8 +3030,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 {PRO_VIEWS_JS}
 {PORTFOLIO_M5_JS}
 
-  renderWlOwnerTabs();
-  renderPortfolioBook();
+  try {{ renderWlOwnerTabs(); }} catch (e) {{ console.error("renderWlOwnerTabs init error:", e); }}
+  try {{ renderPortfolioBook(); }} catch (e) {{ console.error("renderPortfolioBook init error:", e); }}
 }})();
 </script>
 </body>
