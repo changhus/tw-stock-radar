@@ -221,6 +221,8 @@ class StockReportRecord(BaseModel):
     chips: Optional[ChipsSnapshot] = None
     news: list[NewsItem] = Field(default_factory=list)
     kline_20d: list[list[float]] = Field(default_factory=list)
+    ohlc_1y: list[list[float]] = Field(default_factory=list)
+    macd_1y: list[list[float]] = Field(default_factory=list)
     factors: Optional[FactorScores] = None
     risk: Optional[RiskAssessment] = None
     ai_draft: Optional[AISignalDraft] = None
@@ -343,6 +345,7 @@ class MarketScreenerResult(BaseModel):
     red_flag_excluded: int = 0
     add_picks: list[ScreenerPick] = Field(default_factory=list)
     hold_picks: list[ScreenerPick] = Field(default_factory=list)
+    industry_top_picks: dict[str, list[ScreenerPick]] = Field(default_factory=dict)
     theme_counts: dict[str, int] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
 

@@ -327,3 +327,46 @@ def assess_deterministic_risk(
         red_flag_capped=red_flag_capped,
         adjusted_score=adjusted,
     )
+
+
+def extract_series_1y(
+    df: pd.DataFrame,
+    max_bars: int = 252,
+) -> tuple[list[list[float]], list[list[float]]]:
+    """確定性擷取近一年（最多 252 個交易日）OHLC 與 MACD(12,26,9) [dif, signal, hist] 序列。"""
+    if df is None or df.empty:
+        return [], []
+    work = df.copy()
+    if isinstance(work.columns, pd.MultiIndex):
+        work.columns = work.columns.get_level_values(0)
+    for col in ("Open", "High", "Low", "Close"):
+        if col not in work.columns:
+            return [], []
+
+    close = work["Close"].astype(float)
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    ema26 = close.ewm(span=26, adjust=False).mean()
+    dif = ema12 - ema26
+    sig = dif.ewm(span=9, adjust=False).mean()
+    hist = dif - sig
+
+    tail_w = work.tail(max_bars)
+    tail_dif = dif.tail(max_bars)
+    tail_sig = sig.tail(max_bars)
+    tail_hist = hist.tail(max_bars)
+
+    ohlc_out: list[list[float]] = []
+    macd_out: list[list[float]] = []
+    for i in range(len(tail_w)):
+        row = tail_w.iloc[i]
+        o, h, l_v, c = float(row["Open"]), float(row["High"]), float(row["Low"]), float(row["Close"])
+        if any(math.isnan(x) or not math.isfinite(x) for x in (o, h, l_v, c)):
+            continue
+        d_v = float(tail_dif.iloc[i])
+        s_v = float(tail_sig.iloc[i])
+        h_v = float(tail_hist.iloc[i])
+        if any(math.isnan(x) or not math.isfinite(x) for x in (d_v, s_v, h_v)):
+            d_v, s_v, h_v = 0.0, 0.0, 0.0
+        ohlc_out.append([round(o, 2), round(h, 2), round(l_v, 2), round(c, 2)])
+        macd_out.append([round(d_v, 3), round(s_v, 3), round(h_v, 3)])
+    return ohlc_out, macd_out

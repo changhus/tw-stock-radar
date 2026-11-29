@@ -16,6 +16,7 @@ from radar.engines.scoring import (
     assess_deterministic_risk,
     compute_factor_scores,
     extract_kline_20d,
+    extract_series_1y,
 )
 from radar.engines.screener import screen_quality_trend_stocks
 from radar.engines.technicals import compute_technicals
@@ -240,10 +241,10 @@ def run_daily_radar(
 
         with LiveSpinnerTimer(label=f"{item.code} 抓取行情、重訊、營收、籌碼、估值與新聞...", enabled=True) as fetch_timer:
             tp = time.time()
-            price_df, h_price = fetch_price_history(item.code, item.market, period="6mo")
+            price_df, h_price = fetch_price_history(item.code, item.market, period="1y")
             if not h_price.ok:
                 alt_market = "TWO" if item.market == "TW" else "TW"
-                alt_df, alt_health = fetch_price_history(item.code, alt_market, period="6mo")
+                alt_df, alt_health = fetch_price_history(item.code, alt_market, period="1y")
                 if alt_health.ok:
                     price_df, h_price = alt_df, alt_health
                     item = item.model_copy(update={"market": alt_market})
@@ -340,6 +341,7 @@ def run_daily_radar(
         else:
             print(f"  -> 本檔耗時 {stock_elapsed:.1f}s ｜ 累計 {format_duration(time.time() - t0)}\n")
 
+        ohlc_1y, macd_1y = extract_series_1y(price_df)
         records.append(
             StockReportRecord(
                 item=item,
@@ -350,6 +352,8 @@ def run_daily_radar(
                 chips=chips_snap,
                 news=combined_news,
                 kline_20d=kline_20d,
+                ohlc_1y=ohlc_1y,
+                macd_1y=macd_1y,
                 factors=factors,
                 risk=risk,
                 ai_draft=ai_draft,

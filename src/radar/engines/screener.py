@@ -225,6 +225,25 @@ def screen_quality_trend_stocks(
     add_codes = {p.code for p in add_picks}
     hold_picks = _diversified_top(hold_pool, top_n_hold, exclude_codes=add_codes)
 
+    # 依台灣官方產業別各自保留 Top 20 績優推薦清單（供官方產業標籤列切換展開）
+    by_industry: dict[str, dict[str, ScreenerPick]] = {}
+    for pick in sorted(add_pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
+        ind = pick.industry or "其他"
+        bucket = by_industry.setdefault(ind, {})
+        if pick.code not in bucket:
+            bucket[pick.code] = pick
+    for pick in sorted(hold_pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
+        ind = pick.industry or "其他"
+        bucket = by_industry.setdefault(ind, {})
+        if pick.code not in bucket:
+            bucket[pick.code] = pick
+
+    industry_top_picks: dict[str, list[ScreenerPick]] = {}
+    for ind, code_map in sorted(by_industry.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        ranked = sorted(code_map.values(), key=lambda p: (-p.score, -p.total_5d_lots, p.code))[:20]
+        if ranked:
+            industry_top_picks[ind] = ranked
+
     theme_counts: dict[str, int] = {t: 0 for t in SCREENER_THEME_ORDER}
     for p in list(add_picks) + list(hold_picks):
         for tag in p.theme_tags:
@@ -237,9 +256,10 @@ def screen_quality_trend_stocks(
         red_flag_excluded=red_excluded,
         add_picks=add_picks,
         hold_picks=hold_picks,
+        industry_top_picks=industry_top_picks,
         theme_counts=theme_counts,
         notes=[
             f"初篩條件：排除重訊紅旗、日成交額 >= {min_turnover_m:.0f} 百萬元、0 < PE <= {max_pe:.0f}、不追單日漲停 (>=+8.5%)。",
-            f"產業正交分散：每個台灣官方產業別上限 {max_per_sector} 檔，並依半導體、AI概念、金融等題材標籤分類推薦。",
+            f"官方產業別切換：點擊任一官方產業標籤（如半導體業、金融保險業、電腦及週邊設備業、光電業、航運業）可展開該產業 Top 20 績優清單。",
         ],
     )

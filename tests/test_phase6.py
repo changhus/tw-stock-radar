@@ -151,6 +151,57 @@ def test_watchlist_group_roundtrip_and_html_phase6_elements() -> None:
     )
     assert "font: 17.5px/1.65" in html_out
     assert 'id="wl-owner-tabs"' in html_out
+    assert 'id="kline-tf-tabs"' in html_out
+    assert 'id="macd-tf-tabs"' in html_out
+    assert 'data-kline-tf="250"' in html_out
+    assert 'data-macd-tf="250"' in html_out
     assert 'id="pf-owner-tabs"' in html_out
     assert 'id="pf-pane-realized"' in html_out
     assert 'id="pf-pane-dividends"' in html_out
+
+
+def test_extract_series_1y_and_industry_top20() -> None:
+    from radar.engines.scoring import extract_series_1y
+
+    dates = pd.bdate_range("2025-10-01", periods=260)
+    closes = [100.0 + i * 0.3 for i in range(260)]
+    df = pd.DataFrame(
+        {
+            "Open": [c - 0.5 for c in closes],
+            "High": [c + 1.0 for c in closes],
+            "Low": [c - 1.0 for c in closes],
+            "Close": closes,
+            "Volume": [8_000_000.0] * 260,
+        },
+        index=dates,
+    )
+    ohlc, macd = extract_series_1y(df)
+    assert len(ohlc) == 252
+    assert len(macd) == 252
+    assert len(ohlc[-1]) == 4
+    assert len(macd[-1]) == 3
+
+    # 測試單一官方產業超過 20 檔時精準保留 Top 20
+    semi_rows = [
+        MarketCandidateRow(
+            code=f"23{i:02d}", name=f"半導體{i}", market="TW", industry="半導體業",
+            close=100.0 + i, pct_change=1.0, volume_lots=5000, turnover_m=500.0,
+            pe_ratio=15.0, pb_ratio=2.0, dividend_yield_pct=3.5,
+            rev_yoy_pct=20.0 + i, rev_cum_yoy_pct=18.0,
+            foreign_5d_lots=1000 + i * 10, trust_5d_lots=200, total_5d_lots=1200 + i * 10,
+        )
+        for i in range(25)
+    ]
+    res = screen_quality_trend_stocks(semi_rows)
+    assert "半導體業" in res.industry_top_picks
+    assert len(res.industry_top_picks["半導體業"]) == 20
+
+    html_scr = render_html_report(
+        records=[],
+        generated_at="2026-11-29 16:55:00",
+        model_id="qwen/qwen3.8-27b",
+        elapsed_sec=1.0,
+        screener=res,
+    )
+    assert 'id="scr-industry-tabs"' in html_scr
+    assert 'data-scr-industry="半導體業"' in html_scr
