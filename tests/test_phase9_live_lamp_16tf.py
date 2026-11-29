@@ -291,6 +291,13 @@ def test_html_contains_live_lamp_timestamps_16tf_and_modal() -> None:
     assert idx_owners < idx_main_pf < idx_book_pf < idx_wl_init
     assert "if (!IS_SERVER_MODE && holdings.length && !INITIAL_HOLDINGS.length)" not in html_text
 
+    # 5. Live quick-add watchlist row injection, localStorage persistence & GitHub YAML sync
+    assert 'id="wl-copy-yaml-btn"' in html_text
+    assert "https://github.com/changhus/tw-stock-radar/edit/main/config/watchlist.yaml" in html_text
+    assert "function ensureOverviewRowForWatchlistItem(" in html_text
+    assert "function syncAllQuickAddButtons()" in html_text
+    assert "tw_stock_radar_wl_added_v1" in html_text
+
 
 def test_strata_cloud_max_tokens_capped_for_groq_throughput() -> None:
     cloud = StrataAnalyst(

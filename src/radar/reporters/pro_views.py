@@ -906,6 +906,7 @@ PRO_VIEWS_JS = r"""
           '<td class="no-print"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(h.code) + '" data-name="' + escHtml(h.name) + '" data-market="' + escHtml(h.market || "TW") + '">＋自選</button></td>' +
           '</tr>';
       }).join("");
+      if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
     });
   }
 
@@ -1951,6 +1952,7 @@ PRO_VIEWS_JS = r"""
         '<td class="no-print"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(r.c) + '" data-name="' + escHtml(r.n) + '" data-market="' + escHtml(r.m) + '">＋自選</button>' + kBtn + '</td>' +
         '</tr>';
     }).join("");
+    if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
   }
 
   var csBoxEl = document.getElementById("cs-checks-box");

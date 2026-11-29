@@ -1147,6 +1147,8 @@ a:hover {{ text-decoration: underline; }}
 .btn.primary:hover {{ opacity: 0.92; }}
 .btn.danger {{ color: var(--up); border-color: rgba(248,113,113,0.35); background: var(--up-soft); padding: 3px 10px; font-size: 15px; }}
 .quick-add-btn {{ padding: 3px 10px; font-size: 15px; }}
+.quick-add-btn.in-wl {{ background: var(--accent-soft); border-color: var(--accent-hi); color: var(--accent-hi); font-weight: 600; }}
+.wl-row-flash {{ outline: 2px solid var(--accent-hi); background: var(--accent-soft) !important; }}
 .filter-group {{ display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }}
 .tab-bar {{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--sub); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }}
 .tf-row {{ display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 12px; }}
@@ -1383,8 +1385,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <input type="file" id="wl-import-file" accept=".yaml,.yml,.json,.csv,.txt" style="display:none;">
         <button type="button" class="btn" id="wl-reconcile-btn">🔧 一鍵校正全部名稱與市場</button>
         <button type="button" class="btn" id="wl-import-btn">📥 匯入檔案</button>
+        <button type="button" class="btn" id="wl-copy-yaml-btn">📋 複製完整 YAML</button>
         <button type="button" class="btn" id="wl-export-yaml-btn">📤 匯出 YAML</button>
         <button type="button" class="btn" id="wl-export-csv-btn">📤 匯出 CSV</button>
+        <a class="btn" href="https://github.com/changhus/tw-stock-radar/edit/main/config/watchlist.yaml" target="_blank" rel="noopener">☁️ 去 GitHub 更新雲端清單 ↗</a>
       </div>
       <div>
         <button type="button" class="btn primary" id="wl-save-btn">💾 儲存至本機 config</button>
@@ -1472,6 +1476,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var LS_DIVIDENDS_KEY = "tw_stock_radar_dividends_v1";
   var LS_OWNERS_KEY = "tw_stock_radar_owners_v1";
   var LS_WL_GROUPS_KEY = "tw_stock_radar_wl_groups_v1";
+  var LS_WL_ADDED_KEY = "tw_stock_radar_wl_added_v1";
+  var LS_WL_REMOVED_KEY = "tw_stock_radar_wl_removed_v1";
 
   var watchlist = JSON.parse(JSON.stringify(INITIAL_WATCHLIST));
   var holdings = JSON.parse(JSON.stringify(INITIAL_HOLDINGS));
@@ -1480,16 +1486,45 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var DEFAULT_OWNERS = ["自選股1", "自選股2", "自選股3", "自選股4", "自選股5"];
   var customOwners = [];
   var wlGroupOverrides = {{}};
+  var localWlAdded = [];
+  var localWlRemoved = [];
   var activeWlOwner = "all";
   var activePfOwner = "all";
   var IS_SERVER_MODE = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost");
 
-  // 靜態檔案模式下，自動還原瀏覽器 localStorage 中的個人分組、持股、已實現與配息草稿
+  // 靜態檔案模式下，自動還原瀏覽器 localStorage 中的個人分組、自選增減、持股、已實現與配息草稿
   try {{
     var savedOwners = JSON.parse(localStorage.getItem(LS_OWNERS_KEY) || "[]");
     if (Array.isArray(savedOwners)) customOwners = savedOwners.filter(function(x) {{ return typeof x === "string" && x.trim(); }});
     var savedGrp = JSON.parse(localStorage.getItem(LS_WL_GROUPS_KEY) || "{{}}");
     if (savedGrp && typeof savedGrp === "object" && !Array.isArray(savedGrp)) wlGroupOverrides = savedGrp;
+    if (!IS_SERVER_MODE) {{
+      var savedAdded = JSON.parse(localStorage.getItem(LS_WL_ADDED_KEY) || "[]");
+      if (Array.isArray(savedAdded)) {{
+        var initSet = {{}};
+        INITIAL_WATCHLIST.forEach(function(it) {{ initSet[String(it.code || "").toUpperCase()] = true; }});
+        localWlAdded = savedAdded.filter(function(it) {{
+          return it && typeof it === "object" && it.code && !initSet[String(it.code).toUpperCase()];
+        }});
+        if (localWlAdded.length !== savedAdded.length) {{
+          localStorage.setItem(LS_WL_ADDED_KEY, JSON.stringify(localWlAdded));
+        }}
+        localWlAdded.forEach(function(it) {{
+          var c = String(it.code).toUpperCase();
+          if (!watchlist.some(function(x) {{ return String(x.code || "").toUpperCase() === c; }})) {{
+            var grps = Array.isArray(it.groups) && it.groups.length ? it.groups.slice() : [it.group || "自選股1"];
+            watchlist.push({{ code: c, name: it.name || c, market: it.market || "TW", en_keywords: it.en_keywords || "", group: grps[0], groups: grps, is_local_added: true }});
+          }}
+        }});
+      }}
+      var savedRem = JSON.parse(localStorage.getItem(LS_WL_REMOVED_KEY) || "[]");
+      if (Array.isArray(savedRem)) {{
+        localWlRemoved = savedRem.filter(function(x) {{ return typeof x === "string" && x.trim(); }}).map(function(x) {{ return x.toUpperCase(); }});
+        if (localWlRemoved.length) {{
+          watchlist = watchlist.filter(function(x) {{ return localWlRemoved.indexOf(String(x.code || "").toUpperCase()) < 0; }});
+        }}
+      }}
+    }}
     if (!IS_SERVER_MODE && !holdings.length) {{
       var cachedH = JSON.parse(localStorage.getItem(LS_HOLDINGS_KEY) || "[]");
       if (Array.isArray(cachedH) && cachedH.length) {{
@@ -1640,6 +1675,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '<td class="no-print"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(p.code) + '" data-name="' + escHtml(p.name) + '" data-market="' + escHtml(p.market) + '">＋ 加自選</button></td>' +
         '</tr>';
     }}).join("");
+    if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
   }}
 
   if (scrFilterGroup) {{
@@ -1920,13 +1956,24 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (!name) name = hit.name;
       market = hit.market;
     }}
-    watchlist.push({{ code: code, name: name || code, market: market, en_keywords: kw, group: grp, groups: [grp] }});
+    var addedItem = {{ code: code, name: name || code, market: market, en_keywords: kw, group: grp, groups: [grp], is_local_added: !IS_SERVER_MODE }};
+    watchlist.push(addedItem);
+    if (!IS_SERVER_MODE) {{
+      localWlRemoved = localWlRemoved.filter(function(c) {{ return c !== code; }});
+      if (!INITIAL_WATCHLIST.some(function(x) {{ return String(x.code || "").toUpperCase() === code; }})) {{
+        localWlAdded = localWlAdded.filter(function(x) {{ return String(x.code || "").toUpperCase() !== code; }});
+        localWlAdded.push({{ code: code, name: addedItem.name, market: market, en_keywords: kw, group: grp, groups: [grp] }});
+      }}
+      saveLocalWlDraft();
+    }}
+    ensureOverviewRowForWatchlistItem(addedItem);
     document.getElementById("wl-code").value = "";
     document.getElementById("wl-name").value = "";
     document.getElementById("wl-kw").value = "";
     renderWlTable();
     renderWlOwnerTabs();
-    showWlStatus("已加入 " + code + " " + (name || code) + " 至「" + grp + "」，請按儲存／匯出寫入設定檔。", "ok");
+    syncAllQuickAddButtons();
+    showWlStatus("✓ 已加入 " + code + " " + addedItem.name + " 至「" + grp + "」並即時顯示於 01 自選列（已暫存於本機，點「複製完整 YAML」可同步至 GitHub）。", "ok");
   }});
 
   document.getElementById("wl-tbody").addEventListener("click", function(e) {{
@@ -1935,10 +1982,143 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var idx = parseInt(btn.getAttribute("data-remove-idx"), 10);
     if (!isNaN(idx)) {{
       var removed = watchlist.splice(idx, 1)[0];
+      if (removed && removed.code) {{
+        var rc = String(removed.code).toUpperCase();
+        if (!IS_SERVER_MODE) {{
+          localWlAdded = localWlAdded.filter(function(x) {{ return String(x.code || "").toUpperCase() !== rc; }});
+          if (INITIAL_WATCHLIST.some(function(x) {{ return String(x.code || "").toUpperCase() === rc; }})) {{
+            if (localWlRemoved.indexOf(rc) < 0) localWlRemoved.push(rc);
+          }}
+          saveLocalWlDraft();
+        }}
+        removeOverviewRowForCode(rc);
+      }}
       renderWlTable();
+      renderWlOwnerTabs();
+      syncAllQuickAddButtons();
       showWlStatus("已移除 " + removed.code + " " + removed.name + "。", "warn");
     }}
   }});
+
+  function saveLocalWlDraft() {{
+    try {{
+      localStorage.setItem(LS_WL_ADDED_KEY, JSON.stringify(localWlAdded));
+      localStorage.setItem(LS_WL_REMOVED_KEY, JSON.stringify(localWlRemoved));
+    }} catch (e) {{}}
+  }}
+
+  function findMarketRowByCode(code) {{
+    var c = String(code || "").trim().toUpperCase();
+    if (Array.isArray(ALL_MARKET_CANDIDATES)) {{
+      for (var i = 0; i < ALL_MARKET_CANDIDATES.length; i++) {{
+        if (String(ALL_MARKET_CANDIDATES[i].c || "").toUpperCase() === c) return ALL_MARKET_CANDIDATES[i];
+      }}
+    }}
+    return null;
+  }}
+
+  function renumberOverviewRows() {{
+    var tbody = document.getElementById("overview-tbody");
+    if (!tbody) return;
+    var idx = 0;
+    tbody.querySelectorAll("tr[data-wl-code]").forEach(function(tr) {{
+      if (tr.getAttribute("data-wl-removed") === "1") {{
+        tr.style.display = "none";
+        return;
+      }}
+      tr.setAttribute("data-orig-idx", String(idx));
+      idx++;
+      var rTd = tr.querySelector("td.tf-rank");
+      if (rTd) rTd.innerHTML = '<span class="rank-num ' + (idx <= 2 ? "top" : "") + '">' + idx + '</span>';
+    }});
+  }}
+
+  function ensureOverviewRowForWatchlistItem(it) {{
+    var tbody = document.getElementById("overview-tbody");
+    if (!tbody || !it || !it.code) return;
+    var code = String(it.code).trim().toUpperCase();
+    var existing = tbody.querySelector('tr[data-wl-code="' + code + '"]');
+    var grps = Array.isArray(it.groups) && it.groups.length ? it.groups.slice() : [it.group || "自選股1"];
+    if (existing) {{
+      existing.removeAttribute("data-wl-removed");
+      existing.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
+      renumberOverviewRows();
+      return;
+    }}
+    var cand = findMarketRowByCode(code);
+    var dir = lookupLocalDir(code);
+    var name = it.name || (cand ? cand.n : (dir ? dir.name : code));
+    var market = it.market || (cand ? cand.m : (dir ? dir.market : "TW"));
+    var closeVal = cand ? Number(cand.p) : (KNOWN_PRICES[code] ? Number(KNOWN_PRICES[code]) : null);
+    var closeTxt = (closeVal !== null && isFinite(closeVal)) ? closeVal.toFixed(2) : "–";
+    var pctHtml = (cand && cand.pct !== null && cand.pct !== undefined) ? fmtSignedHtml(cand.pct, true) : '<span class="dim">–</span>';
+    var peTxt = (cand && cand.pe !== null && cand.pe !== undefined) ? Number(cand.pe).toFixed(1) : "–";
+    var chipsHtml = (cand && (cand.f5 !== undefined || cand.t5 !== undefined))
+      ? (fmtSignedHtml(cand.f5, false) + " / " + fmtSignedHtml(cand.t5, false) + '<div class="small dim">(近5日)</div>')
+      : '<span class="dim">待掃描</span>';
+    var regBadges = "";
+    if (cand && cand.disp) regBadges += ' <span class="badge bad">🚫處置</span>';
+    else if (cand && cand.not) regBadges += ' <span class="badge warn">⚠️注意</span>';
+    var grpBadges = grps.map(function(g) {{ return '<span class="badge accent">' + escHtml(g) + '</span>'; }}).join(" ");
+    var tr = document.createElement("tr");
+    tr.setAttribute("data-wl-code", code);
+    tr.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
+    tr.setAttribute("data-local-wl", "1");
+    tr.innerHTML =
+      '<td class="tf-rank"><span class="rank-num">–</span></td>' +
+      '<td class="l col-target"><b>' + escHtml(name) + '</b> <span class="mono dim small">' + escHtml(code) + '.' + escHtml(market) + '</span>' + regBadges + ' <span class="badge warn" title="已保存於本機瀏覽器；同步至 GitHub config/watchlist.yaml 後，下次雲端掃描將補齊 K 線與 AI 診斷">⚡本機新增</span>' +
+      '<div class="wl-row-grp-wrap" style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">' + grpBadges + '</div></td>' +
+      '<td class="mono">' + closeTxt + '</td>' +
+      '<td class="mono tf-pct">' + pctHtml + '</td>' +
+      '<td class="small dim" colspan="2" style="text-align:center;">已即時加入自選（待下次掃描補齊 K 線 / MACD）</td>' +
+      '<td class="mono tf-score dim">–</td>' +
+      '<td class="mono tf-bias dim">–</td>' +
+      '<td class="mono dim">' + peTxt + '</td>' +
+      '<td class="mono tf-chips col-chips">' + chipsHtml + '</td>' +
+      '<td class="mono dim tf-ov">–</td>' +
+      '<td class="tf-act col-act"><span class="badge accent">本機自選</span> <button type="button" class="btn danger local-wl-del-btn no-print" data-del-wl-code="' + escHtml(code) + '" style="padding:1px 7px;font-size:13px;">移除</button></td>' +
+      '<td class="mono tf-rr dim">–</td>';
+    tbody.appendChild(tr);
+    renumberOverviewRows();
+  }}
+
+  function removeOverviewRowForCode(code) {{
+    var tbody = document.getElementById("overview-tbody");
+    if (!tbody) return;
+    var c = String(code || "").toUpperCase();
+    var tr = tbody.querySelector('tr[data-wl-code="' + c + '"]');
+    if (!tr) return;
+    if (tr.getAttribute("data-local-wl") === "1") {{
+      tr.parentNode.removeChild(tr);
+    }} else {{
+      tr.setAttribute("data-wl-removed", "1");
+      tr.style.display = "none";
+    }}
+    renumberOverviewRows();
+  }}
+
+  function syncAllQuickAddButtons() {{
+    var set = {{}};
+    watchlist.forEach(function(x) {{ if (x && x.code) set[String(x.code).toUpperCase()] = true; }});
+    document.querySelectorAll("button.quick-add-btn[data-code]").forEach(function(btn) {{
+      var c = String(btn.getAttribute("data-code") || "").toUpperCase();
+      if (set[c]) {{
+        btn.classList.add("in-wl");
+        btn.textContent = "✓ 已在自選";
+        btn.title = "已在自選股清單中（點擊可快速捲動定位至上方 01 自選列）";
+      }} else {{
+        btn.classList.remove("in-wl");
+        btn.textContent = "＋ 加自選";
+        btn.title = "立即加入 01 自選股清單";
+      }}
+    }});
+  }}
+
+  function hydrateLocalWatchlistRows() {{
+    if (IS_SERVER_MODE) return;
+    localWlRemoved.forEach(function(c) {{ removeOverviewRowForCode(c); }});
+    localWlAdded.forEach(function(it) {{ ensureOverviewRowForWatchlistItem(it); }});
+  }}
 
   document.getElementById("wl-reconcile-btn").addEventListener("click", function() {{
     var notes = [];
@@ -1972,26 +2152,83 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   document.addEventListener("click", function(e) {{
     var openPf = e.target.closest("[data-open-pf]");
     if (openPf) {{ openPfModal(); return; }}
+    var delLocal = e.target.closest("button.local-wl-del-btn[data-del-wl-code]");
+    if (delLocal) {{
+      var dc = String(delLocal.getAttribute("data-del-wl-code") || "").toUpperCase();
+      watchlist = watchlist.filter(function(x) {{ return String(x.code || "").toUpperCase() !== dc; }});
+      localWlAdded = localWlAdded.filter(function(x) {{ return String(x.code || "").toUpperCase() !== dc; }});
+      saveLocalWlDraft();
+      removeOverviewRowForCode(dc);
+      renderWlOwnerTabs();
+      syncAllQuickAddButtons();
+      showToast("已從本機自選移除 " + dc);
+      return;
+    }}
     var b = e.target.closest("button.quick-add-btn");
     if (!b) return;
-    var code = b.getAttribute("data-code");
-    var name = b.getAttribute("data-name");
-    var market = b.getAttribute("data-market");
-    if (watchlist.some(function(x) {{ return x.code === code; }})) {{ showToast(code + " " + name + " 已在自選股清單中。"); return; }}
-    watchlist.push({{ code: code, name: name, market: market, en_keywords: "" }});
+    var code = String(b.getAttribute("data-code") || "").trim().toUpperCase();
+    var name = b.getAttribute("data-name") || code;
+    var market = b.getAttribute("data-market") || "TW";
+    var existing = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === code; }});
+    if (existing) {{
+      syncAllQuickAddButtons();
+      var exGrps = getItemGroups(code, "");
+      showToast("ℹ️ " + code + " " + name + " 已在自選清單（" + exGrps.join("、") + "），已定位至上方 01 自選列。");
+      var ovRow = document.querySelector('#overview-tbody tr[data-wl-code="' + code + '"]');
+      if (ovRow) {{
+        activeWlOwner = "all";
+        renderWlOwnerTabs();
+        ovRow.scrollIntoView({{ behavior: "smooth", block: "center" }});
+        ovRow.classList.add("wl-row-flash");
+        setTimeout(function() {{ ovRow.classList.remove("wl-row-flash"); }}, 1800);
+      }}
+      return;
+    }}
+    var targetGrp = (activeWlOwner && activeWlOwner !== "all") ? activeWlOwner : "自選股1";
+    var newItem = {{ code: code, name: name, market: market, en_keywords: "", group: targetGrp, groups: [targetGrp], is_local_added: !IS_SERVER_MODE }};
+    watchlist.push(newItem);
+    if (!IS_SERVER_MODE) {{
+      localWlRemoved = localWlRemoved.filter(function(c) {{ return c !== code; }});
+      if (!INITIAL_WATCHLIST.some(function(x) {{ return String(x.code || "").toUpperCase() === code; }})) {{
+        localWlAdded = localWlAdded.filter(function(x) {{ return String(x.code || "").toUpperCase() !== code; }});
+        localWlAdded.push({{ code: code, name: name, market: market, en_keywords: "", group: targetGrp, groups: [targetGrp] }});
+      }}
+      saveLocalWlDraft();
+    }}
+    ensureOverviewRowForWatchlistItem(newItem);
+    renderWlOwnerTabs();
+    syncAllQuickAddButtons();
     if (IS_SERVER_MODE) {{
       fetch("/api/watchlist", {{
         method: "POST",
         headers: {{ "Content-Type": "application/json" }},
         body: JSON.stringify({{ watchlist: watchlist }})
       }}).then(function(r) {{ return r.json(); }}).then(function(res) {{
-        if (res.ok) {{ b.textContent = "✓ 已加入"; b.disabled = true; showToast("已寫入自選股：" + code + " " + name); }}
+        if (res.ok) {{ showToast("✓ 已加入「" + targetGrp + "」並寫入設定檔：" + code + " " + name); }}
       }});
     }} else {{
-      b.textContent = "✓ 已暫存";
-      showToast("已暫存 " + code + " " + name + "，請開「管理自選股」匯出覆蓋 watchlist.yaml。");
+      showToast("✓ 已加入「" + targetGrp + "」：" + code + " " + name + "（已即時顯示於上方 01 自選列並保存本機；點「⚙️ 管理自選股」可一鍵複製同步雲端）");
     }}
   }});
+
+  var wlCopyBtn = document.getElementById("wl-copy-yaml-btn");
+  if (wlCopyBtn) {{
+    wlCopyBtn.addEventListener("click", function() {{
+      var yml = wlToYaml(watchlist);
+      if (navigator.clipboard && navigator.clipboard.writeText) {{
+        navigator.clipboard.writeText(yml).then(function() {{
+          showWlStatus("✓ 已複製完整 watchlist.yaml（共 " + watchlist.length + " 檔）！請點右側「☁️ 去 GitHub 更新雲端清單 ↗」貼上並提交。", "ok");
+          showToast("已複製完整 watchlist.yaml（" + watchlist.length + " 檔）");
+        }}).catch(function() {{
+          downloadFile("watchlist.yaml", yml, "text/yaml;charset=utf-8");
+          showWlStatus("瀏覽器不允許直接複製，已改為下載 watchlist.yaml。", "ok");
+        }});
+      }} else {{
+        downloadFile("watchlist.yaml", yml, "text/yaml;charset=utf-8");
+        showWlStatus("已匯出 watchlist.yaml。", "ok");
+      }}
+    }});
+  }}
 
   document.getElementById("wl-export-yaml-btn").addEventListener("click", function() {{
     downloadFile("watchlist.yaml", wlToYaml(watchlist), "text/yaml;charset=utf-8");
@@ -2457,6 +2694,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   function applyWatchlistGroupOverrides() {{
     document.querySelectorAll("#overview-tbody tr[data-wl-code]").forEach(function(tr) {{
+      if (tr.getAttribute("data-wl-removed") === "1") {{ tr.style.display = "none"; return; }}
       var code = tr.getAttribute("data-wl-code");
       var grps = getItemGroups(code, tr.getAttribute("data-wl-groups"));
       tr.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
@@ -2468,6 +2706,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
     document.querySelectorAll("#details article.stock-card[data-wl-code]").forEach(function(card) {{
       var code = card.getAttribute("data-wl-code");
+      if (localWlRemoved.indexOf(String(code || "").toUpperCase()) >= 0) {{ card.style.display = "none"; return; }}
       var grps = getItemGroups(code, card.getAttribute("data-wl-groups"));
       card.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
       card.style.display = (activeWlOwner === "all" || grps.indexOf(activeWlOwner) >= 0) ? "" : "none";
@@ -2478,11 +2717,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var host = document.getElementById("wl-owner-tabs");
     if (!host) return;
     var owners = getAllOwners();
-    var totalRows = document.querySelectorAll("#overview-tbody tr[data-wl-code]").length;
+    var activeRows = Array.prototype.slice.call(document.querySelectorAll("#overview-tbody tr[data-wl-code]")).filter(function(tr) {{
+      return tr.getAttribute("data-wl-removed") !== "1";
+    }});
+    var totalRows = activeRows.length;
     var html = '<button type="button" class="btn ' + (activeWlOwner === "all" ? "primary" : "") + '" data-wl-owner="all">📋 全部 (' + totalRows + ')</button>';
     owners.forEach(function(o) {{
       var cnt = 0;
-      document.querySelectorAll("#overview-tbody tr[data-wl-code]").forEach(function(tr) {{
+      activeRows.forEach(function(tr) {{
         var code = tr.getAttribute("data-wl-code");
         var grps = getItemGroups(code, tr.getAttribute("data-wl-groups"));
         if (grps.indexOf(o) >= 0) cnt++;
@@ -3030,7 +3272,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 {PRO_VIEWS_JS}
 {PORTFOLIO_M5_JS}
 
+  try {{ hydrateLocalWatchlistRows(); }} catch (e) {{ console.error("hydrateLocalWatchlistRows init error:", e); }}
   try {{ renderWlOwnerTabs(); }} catch (e) {{ console.error("renderWlOwnerTabs init error:", e); }}
+  try {{ syncAllQuickAddButtons(); }} catch (e) {{ console.error("syncAllQuickAddButtons init error:", e); }}
   try {{ renderPortfolioBook(); }} catch (e) {{ console.error("renderPortfolioBook init error:", e); }}
 }})();
 </script>
