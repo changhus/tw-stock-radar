@@ -1,0 +1,300 @@
+from __future__ import annotations
+
+import datetime
+from pathlib import Path
+
+import pandas as pd
+
+from radar.ai.strata_client import StrataAnalyst
+from radar.engines.scoring import TIMEFRAME_WINDOWS, compute_timeframe_metrics
+from radar.reporters.html_report import render_html_report
+from radar.reporters.pro_views import TF_BUTTONS_16
+from radar.schemas import (
+    ChipsSnapshot,
+    DailyChipsRecord,
+    DataGateResult,
+    FactorScores,
+    GateResult,
+    GlobalMarketQuote,
+    MarginSnapshot,
+    RiskAssessment,
+    StockReportRecord,
+    TdccSnapshot,
+    TechSnapshot,
+    WatchlistItem,
+)
+
+EXPECTED_16_KEYS = [
+    "1d",
+    "2d",
+    "3d",
+    "4d",
+    "5d",
+    "7d",
+    "10d",
+    "2w",
+    "3w",
+    "1m",
+    "2m",
+    "3m",
+    "4m",
+    "6m",
+    "8m",
+    "1y",
+]
+
+EXPECTED_16_LABELS = [
+    "1日",
+    "近2日",
+    "近3日",
+    "近4日",
+    "近5日",
+    "近7日",
+    "近10日",
+    "近2週",
+    "近3週",
+    "近1個月",
+    "近2個月",
+    "近3個月",
+    "近4個月",
+    "近半年",
+    "近8個月",
+    "近1年",
+]
+
+
+def _make_df(n: int = 260) -> pd.DataFrame:
+    base = datetime.date(2025, 11, 1)
+    rows = []
+    px = 100.0
+    for i in range(n):
+        d = base + datetime.timedelta(days=i)
+        px = round(px * (1.0015 if i % 3 != 0 else 0.999), 2)
+        rows.append(
+            {
+                "Date": pd.Timestamp(d),
+                "Open": round(px * 0.995, 2),
+                "High": round(px * 1.015, 2),
+                "Low": round(px * 0.985, 2),
+                "Close": px,
+                "Volume": 2_500_000 + i * 1_000,
+            }
+        )
+    return pd.DataFrame(rows).set_index("Date")
+
+
+def _make_record(df: pd.DataFrame) -> StockReportRecord:
+    last_date = df.index[-1].strftime("%Y-%m-%d")
+    last_close = float(df["Close"].iloc[-1])
+    item = WatchlistItem(code="2330", name="台積電", market="TW", group="自選股1", groups=["自選股1"])
+    tech = TechSnapshot(
+        date=last_date,
+        close=last_close,
+        pct_change=1.25,
+        volume_lots=2500,
+        vol_ma5_lots=2200,
+        ma5=round(last_close * 0.99, 2),
+        ma10=round(last_close * 0.98, 2),
+        ma20=round(last_close * 0.97, 2),
+        ma60=round(last_close * 0.95, 2),
+        kd_k=62.0,
+        kd_d=55.0,
+        rsi14=58.0,
+        macd_hist=0.35,
+        atr14=3.2,
+        support_20d=round(last_close * 0.94, 2),
+        resistance_20d=round(last_close * 1.06, 2),
+        tech_score=4,
+        tech_reasons=["均線多頭排列"],
+    )
+    tail_dates = [d.strftime("%Y-%m-%d") for d in df.index[-30:]]
+    chips_daily = [
+        DailyChipsRecord(
+            date=d,
+            foreign_lots=150 if idx % 2 == 0 else -40,
+            trust_lots=80,
+            dealer_lots=10,
+            total_lots=240 if idx % 2 == 0 else 50,
+        )
+        for idx, d in enumerate(tail_dates)
+    ]
+    chips = ChipsSnapshot(
+        code="2330",
+        market="TW",
+        latest_date=last_date,
+        days_collected=len(chips_daily),
+        foreign_1d_lots=150,
+        trust_1d_lots=80,
+        dealer_1d_lots=10,
+        total_1d_lots=240,
+        foreign_5d_lots=500,
+        trust_5d_lots=400,
+        dealer_5d_lots=50,
+        total_5d_lots=950,
+        foreign_streak_days=3,
+        trust_streak_days=5,
+        daily_records=chips_daily,
+    )
+    factors = FactorScores(
+        momentum=70.0,
+        stability=68.0,
+        chips=72.0,
+        value=65.0,
+        composite_score=69.2,
+        max_drawdown_20d_pct=-4.5,
+        overhead_supply_pct=18.0,
+        ref_buy_low=round(last_close * 0.96, 2),
+        ref_buy_high=round(last_close * 0.99, 2),
+        ref_stop_loss=round(last_close * 0.92, 2),
+        ref_target_price=round(last_close * 1.12, 2),
+    )
+    risk = RiskAssessment(
+        risk_score=18.0,
+        risk_level="low",
+        risk_penalty=0.0,
+        red_flags=[],
+        risk_flags=[],
+        adjusted_score=69.2,
+    )
+    sg = GateResult(
+        passed=True,
+        final_action="分批低接",
+        computed_rr=2.1,
+        computed_news_score=0.0,
+    )
+    tf = compute_timeframe_metrics(
+        df=df,
+        tech=tech,
+        factors=factors,
+        risk=risk,
+        chips=chips,
+        base_action="分批低接",
+        base_rr=2.1,
+    )
+    tail250 = df.tail(250)
+    ohlc_1y = [
+        [float(r.Open), float(r.High), float(r.Low), float(r.Close)]
+        for r in tail250.itertuples()
+    ]
+    macd_1y = [[round(0.4 + i * 0.01, 2), round(0.3 + i * 0.01, 2), 0.1] for i in range(len(ohlc_1y))]
+    return StockReportRecord(
+        item=item,
+        data_gate=DataGateResult(passed=True),
+        tech=tech,
+        chips=chips,
+        margin=MarginSnapshot(
+            code="2330",
+            market="TW",
+            latest_date="2026-11-27",
+            margin_balance=12345,
+            margin_change_1d=120,
+            margin_change_5d=450,
+            short_balance=500,
+            short_change_1d=-20,
+            short_margin_ratio_pct=4.05,
+        ),
+        tdcc=TdccSnapshot(
+            code="2330",
+            latest_date="2026-11-27",
+            total_holders=1200000,
+            retail_under10_pct=12.5,
+            mid_10_400_pct=18.5,
+            whale_400_pct=69.0,
+            whale_1000_pct=65.0,
+            whale_400_holders=1200,
+            whale_1000_holders=450,
+        ),
+        factors=factors,
+        risk=risk,
+        signal_gate=sg,
+        ohlc_1y=ohlc_1y,
+        ohlc_dates_1y=[d.strftime("%Y-%m-%d") for d in tail250.index],
+        volumes_1y=[int(v // 1000) for v in tail250["Volume"]],
+        macd_1y=macd_1y,
+        tf_metrics=tf,
+    )
+
+
+def test_sixteen_timeframes_exact_order_and_metrics() -> None:
+    assert [k for k, _, _ in TIMEFRAME_WINDOWS] == EXPECTED_16_KEYS
+    assert [lbl for _, lbl, _ in TIMEFRAME_WINDOWS] == EXPECTED_16_LABELS
+    assert [(k, lbl) for k, lbl, _, _ in TF_BUTTONS_16] == list(zip(EXPECTED_16_KEYS, EXPECTED_16_LABELS))
+
+    df = _make_df(260)
+    rec = _make_record(df)
+    assert set(rec.tf_metrics.keys()) == set(EXPECTED_16_KEYS)
+    for key in ("1d", "4d", "7d", "10d", "2w", "1m", "4m", "8m", "1y"):
+        m = rec.tf_metrics[key]
+        assert m["pct_change"] is not None
+        assert m["score"] is not None
+        assert m["action"] in {"分批低接", "續抱", "觀望", "減碼", "避開"}
+
+
+def test_html_contains_live_lamp_timestamps_16tf_and_modal() -> None:
+    df = _make_df(260)
+    rec = _make_record(df)
+    html_text = render_html_report(
+        records=[rec],
+        generated_at="2026-11-29 23:00:00",
+        model_id="test-model",
+        elapsed_sec=1.2,
+        global_markets=[
+            GlobalMarketQuote(
+                symbol="^GSPC",
+                name="S&P 500",
+                region="US",
+                trade_date="2026-11-27",
+                close=6012.5,
+                change=22.4,
+                pct_change=0.37,
+            ),
+        ],
+    )
+
+    # 1. Live GitHub Actions lamp + full data freshness timestamps
+    assert 'id="cloud-status-panel"' in html_text
+    assert 'data-repo="changhus/tw-stock-radar"' in html_text
+    assert 'id="cloud-lamp-dot"' in html_text
+    assert 'id="data-freshness-strip"' in html_text
+    assert "api.github.com/repos/" in html_text
+    assert "daily_radar.yml/runs" in html_text
+    assert "報表產出" in html_text
+    assert "台股收盤" in html_text
+    assert "三大法人" in html_text
+    assert "融資融券" in html_text
+    assert "集保大戶" in html_text
+    assert "美股 / VIX" in html_text
+    assert "2026-11-27" in html_text
+
+    # 2. All 16 period buttons in master table, split view, detail modal, and individual stock card
+    for key in EXPECTED_16_KEYS:
+        assert f'data-tf-key="{key}"' in html_text, f"missing master tf {key}"
+        assert f'data-sp-key="{key}"' in html_text, f"missing split tf {key}"
+        assert f'data-cm-key="{key}"' in html_text, f"missing modal tf {key}"
+        assert f'data-sc-key="{key}"' in html_text, f"missing stock card tf {key}"
+
+    # 3. Interactive modal + clickable K-line/MACD cells + Split View MACD checked by default
+    assert 'id="chart-detail-modal"' in html_text
+    assert 'id="cm-tf-btns"' in html_text
+    assert 'class="kline-cell" data-code="2330"' in html_text
+    assert 'class="macd-cell" data-code="2330"' in html_text
+    assert 'id="sp-chk-macd" checked' in html_text
+    assert 'class="sub-panel sc-chart-panel" data-sc-code="2330"' in html_text
+
+
+def test_strata_cloud_max_tokens_capped_for_groq_throughput() -> None:
+    cloud = StrataAnalyst(
+        base_url="https://api.groq.com/openai/v1",
+        model_id="qwen/qwen3.8-27b",
+        api_key="gsk_test",
+        max_tokens=1400,
+    )
+    local = StrataAnalyst(
+        base_url="http://127.0.0.1:47831/v1",
+        model_id="unsloth-ud-q3_k_xl",
+        max_tokens=1400,
+    )
+    cp = cloud._build_payload([{"role": "user", "content": "hi"}], include_extras=False)
+    lp = local._build_payload([{"role": "user", "content": "hi"}], include_extras=False)
+    assert cp["max_tokens"] == 700
+    assert lp["max_tokens"] == 1400

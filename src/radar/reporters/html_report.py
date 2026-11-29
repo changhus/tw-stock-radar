@@ -18,8 +18,11 @@ from radar.reporters.pro_views import (
     PRO_VIEWS_CSS,
     PRO_VIEWS_JS,
     render_bottom_ticker_bar,
+    render_chart_detail_modal,
+    render_cloud_status_and_timestamps_bar,
     render_market_dashboard_section,
     render_screener_pro_mode_tabs_and_panes,
+    render_tf_buttons_html,
     render_watchlist_view_switcher_and_panes,
 )
 from radar.schemas import (
@@ -861,8 +864,8 @@ def render_html_report(
             f'<div class="wl-row-grp-wrap" style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">{grp_badges}</div></td>'
             f'<td class="mono">{r.tech.close:.2f}</td>'
             f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
-            f'<td class="kline-cell" data-code="{_esc(r.item.code)}">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
-            f'<td class="macd-cell" data-code="{_esc(r.item.code)}">{_render_mini_macd_svg(macd_20)}</td>'
+            f'<td class="kline-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
+            f'<td class="macd-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_macd_svg(macd_20)}</td>'
             f'<td class="mono tf-score"><b>{r.risk.adjusted_score:.1f}</b></td>'
             f'<td class="mono tf-bias">{bias_html}</td>'
             f'<td class="mono dim">{pe_txt}</td>'
@@ -1023,6 +1026,19 @@ def render_html_report(
             <div class="p-cell"><div class="lbl">風險調整綜合分</div><div class="val mono">{r.risk.adjusted_score:.1f} / 100</div></div>
           </div>
 
+          <div class="sub-panel sc-chart-panel" data-sc-code="{_esc(r.item.code)}" style="margin-top:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <h4 class="subhead" style="margin:0;">📈 多週期 K 線與 MACD 互動圖（1日～近1年）</h4>
+              <div class="no-print" style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="btn sc-open-modal-btn" data-sc-code="{_esc(r.item.code)}" style="padding:3px 10px;font-size:13px;">🔍 開啟詳細視窗</button>
+              </div>
+            </div>
+            <div class="seg-btns sc-tf-btns no-print" style="margin-bottom:8px;">{render_tf_buttons_html("data-sc-key", "data-sc-bars", default_key="1m")}</div>
+            <div class="sc-hover-bar small mono dim" style="margin-bottom:6px;min-height:20px;"></div>
+            <div class="sc-kline-stage" style="margin-bottom:6px;"></div>
+            <div class="sc-macd-stage"></div>
+          </div>
+
           <div class="grid two-col" style="margin-top:12px;">
             <div class="sub-panel">
               <h4 class="subhead">多因子評分與風險標籤（扣分 -{r.risk.risk_penalty}）</h4>
@@ -1061,6 +1077,25 @@ def render_html_report(
         it.code.upper()
         for it in (watchlist_items if watchlist_items is not None else [r.item for r in records])
     }
+    chips_dates = [r.chips.latest_date for r in valid_records if r.chips and r.chips.latest_date]
+    margin_dates = [r.margin.latest_date for r in valid_records if r.margin and r.margin.latest_date]
+    tdcc_dates = [r.tdcc.latest_date for r in valid_records if r.tdcc and r.tdcc.latest_date]
+    global_dates = [q.trade_date for q in (global_markets or []) if q.trade_date]
+    if market_dashboard and market_dashboard.macro_indicators:
+        global_dates.extend(m.trade_date for m in market_dashboard.macro_indicators if m.trade_date)
+    data_timestamps = {
+        "trade_date": trade_date,
+        "chips_date": max(chips_dates) if chips_dates else "–",
+        "margin_date": max(margin_dates) if margin_dates else "–",
+        "tdcc_date": max(tdcc_dates) if tdcc_dates else "–",
+        "global_date": max(global_dates) if global_dates else "–",
+    }
+    cloud_status_bar = render_cloud_status_and_timestamps_bar(
+        generated_at=generated_at,
+        timestamps=data_timestamps,
+    )
+    master_tf_buttons = render_tf_buttons_html("data-tf-key", "data-tf-bars", default_key="1m")
+    chart_detail_modal = render_chart_detail_modal()
     market_dashboard_section = render_market_dashboard_section(market_dashboard)
     bottom_ticker_bar = render_bottom_ticker_bar(market_dashboard, global_markets=global_markets)
     wl_view_switcher, wl_split_and_wall = render_watchlist_view_switcher_and_panes()
@@ -1233,6 +1268,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <a class="sec-pill" href="#details">05 個股深度卡片</a>
     </nav>
     {reconcile_banner}
+    {cloud_status_bar}
   </header>
 
   <section class="kpi-strip">
@@ -1265,7 +1301,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="sec-head">
       <div>
         <h2 style="margin:0;">01 · 自選股看盤室與多週期迷你 K 線 / MACD</h2>
-        <div class="small dim">切換下方「自選股 / 購買者標籤」與「看盤模式」，支援 11 週期量化表、左右分欄互動大 K 線／分價量圖／籌碼副圖與一鍵多圖走勢牆</div>
+        <div class="small dim">切換下方「自選股 / 購買者標籤」與「看盤模式」，支援 16 週期量化表、左右分欄互動大 K 線／分價量圖／籌碼副圖與一鍵多圖走勢牆</div>
       </div>
     </div>
     <div class="tab-bar no-print" id="wl-owner-tabs"></div>
@@ -1273,17 +1309,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div id="wl-view-table">
     <div class="tab-bar no-print" id="master-tf-tabs">
       <span class="small dim" style="font-weight:600;margin-right:4px;">⏱️ 全表連動週期：</span>
-      <button type="button" class="btn" data-tf-key="1d" data-tf-bars="1">1日</button>
-      <button type="button" class="btn" data-tf-key="2d" data-tf-bars="2">2日</button>
-      <button type="button" class="btn" data-tf-key="3d" data-tf-bars="3">3日</button>
-      <button type="button" class="btn" data-tf-key="5d" data-tf-bars="5">5日</button>
-      <button type="button" class="btn" data-tf-key="2w" data-tf-bars="10">2週</button>
-      <button type="button" class="btn" data-tf-key="3w" data-tf-bars="15">3週</button>
-      <button type="button" class="btn primary" data-tf-key="1m" data-tf-bars="22">1個月</button>
-      <button type="button" class="btn" data-tf-key="2m" data-tf-bars="44">2個月</button>
-      <button type="button" class="btn" data-tf-key="3m" data-tf-bars="63">3個月</button>
-      <button type="button" class="btn" data-tf-key="6m" data-tf-bars="126">半年</button>
-      <button type="button" class="btn" data-tf-key="1y" data-tf-bars="250">1年</button>
+      {master_tf_buttons}
       <button type="button" class="btn" id="tf-sort-toggle-btn" title="預設鎖定標的順序不跳動；開啟後會依所選週期綜合分重排">📌 鎖定順序</button>
     </div>
     <div class="scroll">
@@ -1420,6 +1446,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="status-msg" id="pf-status"></div>
   </div>
 </div>
+
+{chart_detail_modal}
 
 {bottom_ticker_bar}
 
@@ -2832,7 +2860,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var span = Math.max(hi - lo, Math.abs(hi) * 0.005, 1e-6);
     var w = 112, h = 32, pad = 2;
     var step = (w - pad * 2) / bars.length;
-    var bw = Math.max(1.8, step * 0.65);
+    var bw = Math.max(1.8, Math.min(18, step * 0.65));
     var shapes = [];
     bars.forEach(function(b, i) {{
       var cx = pad + (i + 0.5) * step;
@@ -2858,7 +2886,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (maxAbs <= 1e-9) maxAbs = 1;
     var w = 112, h = 32, pad = 2, midY = h / 2, halfH = (h - pad * 2) / 2;
     var step = (w - pad * 2) / bars.length;
-    var bw = Math.max(1.8, step * 0.62);
+    var bw = Math.max(1.8, Math.min(18, step * 0.62));
     var shapes = ['<line x1="' + pad + '" x2="' + (w - pad) + '" y1="' + midY.toFixed(1) + '" y2="' + midY.toFixed(1) + '" stroke="rgba(255,255,255,0.18)" stroke-width="0.8"/>'];
     var difPts = [], sigPts = [];
     bars.forEach(function(b, i) {{
@@ -2873,11 +2901,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (difPts.length >= 2) {{
       shapes.push('<polyline fill="none" stroke="#60a5fa" stroke-width="1.2" points="' + difPts.join(" ") + '"/>');
       shapes.push('<polyline fill="none" stroke="#fbbf24" stroke-width="1.0" points="' + sigPts.join(" ") + '"/>');
+    }} else if (difPts.length === 1) {{
+      var dp0 = difPts[0].split(","), sp0 = sigPts[0].split(",");
+      shapes.push('<circle cx="' + dp0[0] + '" cy="' + dp0[1] + '" r="2.6" fill="#60a5fa"/>');
+      shapes.push('<circle cx="' + sp0[0] + '" cy="' + sp0[1] + '" r="2.6" fill="#fbbf24"/>');
     }}
     return '<svg class="kline" viewBox="0 0 ' + w + ' ' + h + '" aria-label="Mini MACD">' + shapes.join("") + '</svg>';
   }}
 
-  // === 11 週期全表同步連動（預設鎖定標的順序不跳動，欄位固定寬度不晃動）===
+  // === 16 週期全表同步連動（預設鎖定標的順序不跳動，欄位固定寬度不晃動）===
   var masterTfEl = document.getElementById("master-tf-tabs");
   var tfAutoSort = false;
   var tfSortBtn = document.getElementById("tf-sort-toggle-btn");

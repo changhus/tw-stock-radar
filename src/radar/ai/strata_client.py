@@ -325,10 +325,12 @@ class StrataAnalyst:
         return headers
 
     def _build_payload(self, messages: list[dict[str, str]], include_extras: bool) -> dict[str, Any]:
+        # 雲端端點（如 Groq 免費層 8000 TPM）不需預留 1400 輸出 token，純 JSON 僅需 ~320 token，壓至 700 可倍增吞吐
+        eff_max_tokens = self.max_tokens if self._is_local_endpoint else min(self.max_tokens, 700)
         payload: dict[str, Any] = {
             "model": self.model_id,
             "temperature": self.temperature,
-            "max_tokens": self.max_tokens,
+            "max_tokens": eff_max_tokens,
             "messages": messages,
             "stream": self.use_stream,
         }
@@ -406,7 +408,7 @@ class StrataAnalyst:
 
         for use_extras in attempts_extras:
             payload = self._build_payload(messages, include_extras=use_extras)
-            for rate_attempt in range(5):
+            for rate_attempt in range(3):
                 try:
                     if self.request_delay_sec > 0 and rate_attempt == 0:
                         time.sleep(self.request_delay_sec)
@@ -422,12 +424,15 @@ class StrataAnalyst:
                     return str(resp.json()["choices"][0]["message"].get("content") or "")
                 except requests.HTTPError as exc:
                     status = exc.response.status_code if exc.response is not None else 0
-                    if status == 429 and rate_attempt < 4:
+                    if status == 429 and rate_attempt < 2:
                         wait_s = parse_retry_after_seconds(
                             exc.response.headers if exc.response is not None else None,
                             attempt_idx=rate_attempt,
                         )
-                        time.sleep(wait_s)
+                        # 若雲端告知需等待 > 40 秒（代表日額度或長窗限制），立即降級不浪費 3 分鐘空等
+                        if wait_s > 40.0:
+                            raise
+                        time.sleep(min(25.0, wait_s))
                         last_exc = exc
                         continue
                     if use_extras and status in (400, 422):
