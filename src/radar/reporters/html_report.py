@@ -1142,9 +1142,17 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <option value="TW">上市 TW</option>
         <option value="TWO">上櫃 TWO</option>
       </select>
-      <input type="text" id="wl-kw" placeholder="英文新聞關鍵字(選填)">
+      <input type="text" id="wl-group" list="wl-group-list" value="自選股1" placeholder="分組 如 自選股2">
+      <datalist id="wl-group-list">
+        <option value="自選股1"></option>
+        <option value="自選股2"></option>
+        <option value="自選股3"></option>
+        <option value="自選股4"></option>
+        <option value="自選股5"></option>
+      </datalist>
       <button type="button" class="btn primary" id="wl-add-btn">＋ 新增</button>
     </div>
+    <input type="hidden" id="wl-kw" value="">
 
     <div class="scroll" style="max-height:280px;">
       <table>
@@ -1256,6 +1264,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   var dateEl = document.getElementById("pf-date");
   if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
+
+  function escHtml(val) {{
+    return String(val === null || val === undefined ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }}
 
   function showToast(msg) {{
     var t = document.getElementById("toast");
@@ -1624,20 +1641,35 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var code = document.getElementById("wl-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
     var name = document.getElementById("wl-name").value.trim();
     var market = document.getElementById("wl-market").value;
+    var grp = (document.getElementById("wl-group") ? document.getElementById("wl-group").value.trim() : "") || "自選股1";
     var kw = document.getElementById("wl-kw").value.trim();
     if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{ showWlStatus("請輸入有效台股代號（4~6 碼，如 2412、6263、00981A）", "warn"); return; }}
-    if (watchlist.some(function(x) {{ return x.code === code; }})) {{ showWlStatus("代號 " + code + " 已在清單中。", "warn"); return; }}
+    var existing = watchlist.find(function(x) {{ return x.code === code; }});
+    if (existing) {{
+      var curGrps = Array.isArray(existing.groups) && existing.groups.length ? existing.groups.slice() : [existing.group || "自選股1"];
+      if (curGrps.indexOf(grp) >= 0) {{ showWlStatus("代號 " + code + " 已在「" + grp + "」中。", "warn"); return; }}
+      curGrps.push(grp);
+      existing.groups = curGrps;
+      existing.group = curGrps[0];
+      wlGroupOverrides[code] = curGrps;
+      try {{ localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides)); }} catch (e) {{}}
+      renderWlTable();
+      renderWlOwnerTabs();
+      showWlStatus("已將 " + code + " 同時加入「" + grp + "」（目前屬於：" + curGrps.join("、") + "）", "ok");
+      return;
+    }}
     var hit = lookupLocalDir(code);
     if (hit) {{
       if (!name) name = hit.name;
       market = hit.market;
     }}
-    watchlist.push({{ code: code, name: name || code, market: market, en_keywords: kw }});
+    watchlist.push({{ code: code, name: name || code, market: market, en_keywords: kw, group: grp, groups: [grp] }});
     document.getElementById("wl-code").value = "";
     document.getElementById("wl-name").value = "";
     document.getElementById("wl-kw").value = "";
     renderWlTable();
-    showWlStatus("已加入 " + code + " " + (name || code) + " (" + market + ")，請按儲存寫入設定檔。", "ok");
+    renderWlOwnerTabs();
+    showWlStatus("已加入 " + code + " " + (name || code) + " 至「" + grp + "」，請按儲存／匯出寫入設定檔。", "ok");
   }});
 
   document.getElementById("wl-tbody").addEventListener("click", function(e) {{
