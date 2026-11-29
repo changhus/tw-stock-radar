@@ -2,14 +2,63 @@ from __future__ import annotations
 import datetime
 from radar.schemas import MarketCandidateRow, MarketScreenerResult, ScreenerPick
 
+SCREENER_THEME_ORDER = [
+    "半導體",
+    "AI概念",
+    "金融",
+    "電子零組件",
+    "網通光電",
+    "傳產航運",
+    "生技醫療",
+    "其他",
+]
+
+_AI_CONCEPT_CODES = {
+    "2330", "2317", "2382", "3231", "2356", "2308", "2376", "2301", "6669",
+    "3017", "3324", "2383", "3661", "3443", "2454", "3711", "2345", "3035",
+    "5274", "6239", "2449", "2368", "3037", "3653", "6515", "6139", "6414",
+}
+
+
+def classify_screener_themes(code: str, name: str, industry: str) -> list[str]:
+    """確定性產業與題材分類器（供全市場雷達依半導體、AI概念、金融等標籤篩選）。"""
+    ind = (industry or "").strip()
+    nm = (name or "").strip()
+    cd = (code or "").strip().upper()
+    tags: list[str] = []
+
+    if "半導體" in ind or any(k in nm for k in ("台積", "聯發", "聯電", "日月光", "南亞科", "瑞昱", "矽創", "精測", "京元")):
+        tags.append("半導體")
+    if (
+        cd in _AI_CONCEPT_CODES
+        or "電腦及週邊" in ind
+        or "資訊服務" in ind
+        or any(k in nm for k in ("AI", "伺服器", "散熱", "奇鋐", "雙鴻", "緯穎", "緯創", "廣達", "技嘉", "台達", "川湖", "世芯", "創意", "智邦"))
+    ):
+        tags.append("AI概念")
+    if "金融" in ind or any(k in nm for k in ("金", "銀", "保", "證券", "票券")) and "金屬" not in ind and "五金" not in nm:
+        tags.append("金融")
+    if "電子零組件" in ind or "其他電子" in ind or "電子通路" in ind or any(k in nm for k in ("日電貿", "國巨", "台光電", "金像電", "欣興", "臻鼎")):
+        tags.append("電子零組件")
+    if "通信網路" in ind or "光電" in ind or any(k in nm for k in ("電信", "中華電", "億光", "大立光", "元太", "普萊德", "光電")):
+        tags.append("網通光電")
+    if any(k in ind for k in ("航運", "鋼鐵", "塑膠", "水泥", "紡織", "電機", "電器", "建材", "營造", "食品", "化工", "貿易", "橡膠", "汽車", "油電")):
+        tags.append("傳產航運")
+    if "生技" in ind or "醫療" in ind or any(k in nm for k in ("生技", "藥", "醫")):
+        tags.append("生技醫療")
+
+    if not tags:
+        tags.append("其他")
+    return tags
+
 
 def screen_quality_trend_stocks(
     rows: list[MarketCandidateRow],
     min_turnover_m: float = 50.0,
     max_pe: float = 35.0,
     max_per_sector: int = 3,
-    top_n_add: int = 10,
-    top_n_hold: int = 10,
+    top_n_add: int = 18,
+    top_n_hold: int = 18,
 ) -> MarketScreenerResult:
     """純離線確定性全市場績優股初篩器：分成「建議加碼（成長＋法人買超）」與「建議續抱（低估＋高殖利率）」。"""
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -92,6 +141,7 @@ def screen_quality_trend_stocks(
                     foreign_5d_lots=r.foreign_5d_lots,
                     trust_5d_lots=r.trust_5d_lots,
                     total_5d_lots=r.total_5d_lots,
+                    theme_tags=classify_screener_themes(r.code, r.name, r.industry),
                     reasons=reasons[:4],
                 )
             )
@@ -150,6 +200,7 @@ def screen_quality_trend_stocks(
                     foreign_5d_lots=r.foreign_5d_lots,
                     trust_5d_lots=r.trust_5d_lots,
                     total_5d_lots=r.total_5d_lots,
+                    theme_tags=classify_screener_themes(r.code, r.name, r.industry),
                     reasons=reasons[:4],
                 )
             )
@@ -174,6 +225,11 @@ def screen_quality_trend_stocks(
     add_codes = {p.code for p in add_picks}
     hold_picks = _diversified_top(hold_pool, top_n_hold, exclude_codes=add_codes)
 
+    theme_counts: dict[str, int] = {t: 0 for t in SCREENER_THEME_ORDER}
+    for p in list(add_picks) + list(hold_picks):
+        for tag in p.theme_tags:
+            theme_counts[tag] = theme_counts.get(tag, 0) + 1
+
     return MarketScreenerResult(
         generated_at=now_str,
         universe_scanned=universe,
@@ -181,8 +237,9 @@ def screen_quality_trend_stocks(
         red_flag_excluded=red_excluded,
         add_picks=add_picks,
         hold_picks=hold_picks,
+        theme_counts=theme_counts,
         notes=[
             f"初篩條件：排除重訊紅旗、日成交額 >= {min_turnover_m:.0f} 百萬元、0 < PE <= {max_pe:.0f}、不追單日漲停 (>=+8.5%)。",
-            f"產業正交分散：每個台灣官方產業別上限 {max_per_sector} 檔，避免單一族群過度集中。",
+            f"產業正交分散：每個台灣官方產業別上限 {max_per_sector} 檔，並依半導體、AI概念、金融等題材標籤分類推薦。",
         ],
     )

@@ -33,7 +33,8 @@ def normalize_watchlist_item(raw: dict[str, Any]) -> WatchlistItem:
         market = "TW"
 
     en_kw = str(raw.get("en_keywords") or raw.get("英文關鍵字") or "").strip() or None
-    return WatchlistItem(code=code, name=name, market=market, en_keywords=en_kw)
+    group = str(raw.get("group") or raw.get("owner") or raw.get("購買者") or raw.get("分組") or "自選股1").strip() or "自選股1"
+    return WatchlistItem(code=code, name=name, market=market, en_keywords=en_kw, group=group)
 
 
 def dedupe_watchlist(items: list[WatchlistItem]) -> list[WatchlistItem]:
@@ -59,15 +60,18 @@ def export_watchlist_yaml(items: list[WatchlistItem]) -> str:
         if it.en_keywords:
             safe_kw = it.en_keywords.replace('"', '\\"')
             lines.append(f'    en_keywords: "{safe_kw}"')
+        if it.group and it.group != "自選股1":
+            safe_grp = it.group.replace('"', '\\"')
+            lines.append(f'    group: "{safe_grp}"')
     return "\n".join(lines) + "\n"
 
 
 def export_watchlist_csv(items: list[WatchlistItem]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
-    writer.writerow(["code", "name", "market", "en_keywords"])
+    writer.writerow(["code", "name", "market", "en_keywords", "group"])
     for it in dedupe_watchlist(items):
-        writer.writerow([it.code, it.name, it.market, it.en_keywords or ""])
+        writer.writerow([it.code, it.name, it.market, it.en_keywords or "", it.group or "自選股1"])
     return buf.getvalue()
 
 

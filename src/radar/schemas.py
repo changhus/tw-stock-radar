@@ -16,6 +16,7 @@ class WatchlistItem(BaseModel):
     name: str
     market: MarketType = "TW"
     en_keywords: Optional[str] = None
+    group: str = "自選股1"
 
 
 class SecurityInfo(BaseModel):
@@ -43,6 +44,10 @@ class TechSnapshot(BaseModel):
     atr14: float
     support_20d: float
     resistance_20d: float
+    bias_ma5_pct: float = 0.0
+    ma_bull_aligned: bool = False
+    best_four_buy: list[str] = Field(default_factory=list)
+    best_four_sell: list[str] = Field(default_factory=list)
     tech_score: int
     tech_reasons: list[str]
 
@@ -327,6 +332,7 @@ class ScreenerPick(BaseModel):
     foreign_5d_lots: int = 0
     trust_5d_lots: int = 0
     total_5d_lots: int = 0
+    theme_tags: list[str] = Field(default_factory=list)
     reasons: list[str] = Field(default_factory=list)
 
 
@@ -337,11 +343,13 @@ class MarketScreenerResult(BaseModel):
     red_flag_excluded: int = 0
     add_picks: list[ScreenerPick] = Field(default_factory=list)
     hold_picks: list[ScreenerPick] = Field(default_factory=list)
+    theme_counts: dict[str, int] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
 
 
 class HoldingLot(BaseModel):
     lot_id: str
+    owner: str = "自選股1"
     code: str
     name: str
     market: MarketType = "TW"
@@ -352,6 +360,67 @@ class HoldingLot(BaseModel):
     buy_fee: Optional[int] = None
     fee_discount: float = 0.6
     note: str = ""
+
+
+class RealizedTrade(BaseModel):
+    trade_id: str
+    owner: str = "自選股1"
+    code: str
+    name: str
+    market: MarketType = "TW"
+    security_type: SecurityCategoryType = "stock"
+    buy_date: str
+    sell_date: str
+    buy_price: float
+    sell_price: float
+    shares: int
+    buy_fee: Optional[int] = None
+    sell_fee: Optional[int] = None
+    sell_tax: Optional[int] = None
+    fee_discount: float = 0.6
+    note: str = ""
+
+
+class RealizedTradePnLRow(BaseModel):
+    trade: RealizedTrade
+    holding_days: Optional[int] = None
+    buy_gross: int
+    buy_fee_used: int
+    sell_gross: int
+    sell_fee_used: int
+    sell_tax_used: int
+    total_cost: int
+    net_proceeds: int
+    realized_net_pnl: int
+    realized_roi_pct: float
+
+
+class DividendRecord(BaseModel):
+    div_id: str
+    owner: str = "自選股1"
+    code: str
+    name: str
+    ex_date: str
+    cash_per_share: float
+    shares: int
+    total_cash: int
+    note: str = ""
+
+
+class OwnerPortfolioStats(BaseModel):
+    owner: str
+    holding_count: int = 0
+    realized_count: int = 0
+    dividend_count: int = 0
+    holding_cost: int = 0
+    holding_market_value: int = 0
+    unrealized_net_pnl: int = 0
+    realized_cost: int = 0
+    realized_net_pnl: int = 0
+    total_cash_dividends: int = 0
+    total_capital_deployed: int = 0
+    total_pnl_with_dividends: int = 0
+    total_return_with_dividends_pct: Optional[float] = None
 
 
 class HoldingPnLRow(BaseModel):
@@ -384,4 +453,11 @@ class PortfolioSummary(BaseModel):
     total_est_sell_tax: int = 0
     total_unrealized_net_pnl: int = 0
     total_net_roi_pct: Optional[float] = None
+    total_realized_net_pnl: int = 0
+    total_cash_dividends: int = 0
+    total_pnl_with_dividends: int = 0
+    total_return_with_dividends_pct: Optional[float] = None
     rows: list[HoldingPnLRow] = Field(default_factory=list)
+    realized_rows: list[RealizedTradePnLRow] = Field(default_factory=list)
+    dividends: list[DividendRecord] = Field(default_factory=list)
+    owner_stats: list[OwnerPortfolioStats] = Field(default_factory=list)

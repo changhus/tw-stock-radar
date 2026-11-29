@@ -134,6 +134,49 @@ def compute_technicals(df: pd.DataFrame) -> TechSnapshot:
         tech_score -= 1
         reasons.append(f"-1 價漲量縮（今日 {vol_now} 張低於 5 日均量 {vol_ma5_now} 張）")
 
+    # 融入 daily_stock_analysis 紀律：MA5 乖離率防追高 & 均線多頭排列
+    bias_ma5_pct = ((c_now - ma5_now) / ma5_now * 100.0) if ma5_now > 0 else 0.0
+    ma_bull_aligned = bool(ma5_now > ma10_now > ma20_now)
+    if ma_bull_aligned:
+        tech_score += 1
+        reasons.append("+1 均線多頭排列 (MA5 > MA10 > MA20)")
+    if bias_ma5_pct > 5.0:
+        tech_score -= 1
+        reasons.append(f"-1 短線乖離過大 (MA5 乖離 +{bias_ma5_pct:.1f}% > 5%)，嚴禁追高，等待回踩均線")
+
+    # 融入 mlouielu/twstock 經典四大買賣點 (BestFourPoint)
+    open_s = work["Open"].astype(float)
+    o_now = float(open_s.iloc[-1])
+    o_prev = float(open_s.iloc[-2])
+    v_now_raw = float(vol.iloc[-1])
+    v_prev_raw = float(vol.iloc[-2])
+    ma3 = close.rolling(3).mean()
+    ma6 = close.rolling(6).mean()
+    ma3_now = float(ma3.iloc[-1])
+    ma3_prev = float(ma3.iloc[-2])
+    ma3_prev2 = float(ma3.iloc[-3])
+    ma6_now = float(ma6.iloc[-1])
+
+    best_four_buy: list[str] = []
+    best_four_sell: list[str] = []
+    if v_now_raw > v_prev_raw and c_now > o_now:
+        best_four_buy.append("量大收紅")
+    if v_now_raw < v_prev_raw and c_now > o_prev:
+        best_four_buy.append("量縮價不跌")
+    if ma3_now > ma3_prev and ma3_prev <= ma3_prev2:
+        best_four_buy.append("三日均價由下往上")
+    if ma3_now > ma6_now:
+        best_four_buy.append("三日均價大於六日均價")
+
+    if v_now_raw > v_prev_raw and c_now < o_now:
+        best_four_sell.append("量大收黑")
+    if v_now_raw < v_prev_raw and c_now < o_prev:
+        best_four_sell.append("量縮價跌")
+    if ma3_now < ma3_prev and ma3_prev >= ma3_prev2:
+        best_four_sell.append("三日均價由上往下")
+    if ma3_now < ma6_now:
+        best_four_sell.append("三日均價小於六日均價")
+
     date_str = str(work.index[-1].date()) if hasattr(work.index[-1], "date") else str(work.index[-1])
 
     return TechSnapshot(
@@ -153,6 +196,10 @@ def compute_technicals(df: pd.DataFrame) -> TechSnapshot:
         atr14=round(atr14_now, 2),
         support_20d=round(float(low.tail(20).min()), 2),
         resistance_20d=round(float(high.tail(20).max()), 2),
+        bias_ma5_pct=round(bias_ma5_pct, 2),
+        ma_bull_aligned=ma_bull_aligned,
+        best_four_buy=best_four_buy,
+        best_four_sell=best_four_sell,
         tech_score=tech_score,
         tech_reasons=reasons,
     )

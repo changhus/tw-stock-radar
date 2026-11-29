@@ -30,7 +30,7 @@ from radar.fetchers.registry import SecurityRegistry
 from radar.fetchers.valuation import fetch_valuation_snapshot
 from radar.ledger import append_signals_ledger
 from radar.notify import dispatch_notifications
-from radar.portfolio_store import load_holdings, save_holdings
+from radar.portfolio_store import load_holdings, load_portfolio_book, save_holdings, save_portfolio_book
 from radar.reporters.html_report import render_html_report, write_html_report
 from radar.reporters.markdown_report import render_markdown_report, write_markdown_report
 from radar.schemas import (
@@ -388,8 +388,8 @@ def run_daily_radar(
                     min_turnover_m=float(scr_cfg.get("min_turnover_m", 50.0)),
                     max_pe=float(scr_cfg.get("max_pe", 35.0)),
                     max_per_sector=int(scr_cfg.get("max_per_sector", 3)),
-                    top_n_add=int(scr_cfg.get("top_n_add", 10)),
-                    top_n_hold=int(scr_cfg.get("top_n_hold", 10)),
+                    top_n_add=int(scr_cfg.get("top_n_add", 18)),
+                    top_n_hold=int(scr_cfg.get("top_n_hold", 18)),
                 )
             print(
                 f"  -> 全市場初篩完成 ({scr_t.elapsed_sec:.1f}s)：掃描 {screener_res.universe_scanned} 檔，"
@@ -398,10 +398,10 @@ def run_daily_radar(
         except Exception as exc:
             print(f"  -> 全市場初篩略過（{exc}）")
 
-    # 3. 持股成本與即時稅費損益計算（同步校正持股簡稱與市場別）
+    # 3. 持股成本、已實現賣出、現金股利與即時稅費損益計算（同步校正簡稱與市場別）
     holdings_path = project_root / "config" / "holdings.yaml"
     default_disc = float(pf_cfg.get("default_fee_discount", 0.6))
-    lots = load_holdings(holdings_path, default_fee_discount=default_disc)
+    lots, realized_trades, dividends = load_portfolio_book(holdings_path, default_fee_discount=default_disc)
     lots_updated = False
     fixed_lots = []
     for lot in lots:
@@ -413,10 +413,10 @@ def run_daily_radar(
             fixed_lots.append(lot)
     lots = fixed_lots
     if lots_updated:
-        save_holdings(holdings_path, lots, default_fee_discount=default_disc)
+        save_portfolio_book(holdings_path, lots, realized_trades=realized_trades, dividends=dividends)
 
     portfolio_summary: Optional[PortfolioSummary] = None
-    if lots:
+    if lots or realized_trades or dividends:
         missing_targets = [
             (l.code, l.market)
             for l in lots
@@ -433,10 +433,12 @@ def run_daily_radar(
             price_map=known_price_map,
             min_fee_regular=int(pf_cfg.get("min_fee_regular", 20)),
             min_fee_odd_lot=int(pf_cfg.get("min_fee_odd_lot", 1)),
+            realized_trades=realized_trades,
+            dividends=dividends,
         )
         print(
-            f"  -> 持股損益結算完成（{portfolio_summary.lot_count} 筆）：總成本 NT${portfolio_summary.total_cost:,} ｜ "
-            f"未實現淨損益 NT${portfolio_summary.total_unrealized_net_pnl:+,} ({portfolio_summary.total_net_roi_pct}%)"
+            f"  -> 持股損益結算完成（持股 {portfolio_summary.lot_count} / 已實現 {len(portfolio_summary.realized_rows)} / 配息 {len(portfolio_summary.dividends)}）："
+            f"未實現 NT${portfolio_summary.total_unrealized_net_pnl:+,} ｜ 已實現 NT${portfolio_summary.total_realized_net_pnl:+,} ｜ 現金股利 NT${portfolio_summary.total_cash_dividends:,}"
         )
 
     out_base = project_root / settings.get("paths", {}).get("output_dir", "outputs")
@@ -494,6 +496,8 @@ def run_daily_radar(
         screener=screener_res,
         portfolio=portfolio_summary,
         holdings_lots=lots,
+        realized_trades=realized_trades,
+        dividends=dividends,
         default_fee_discount=default_disc,
         reconcile_notes=reconcile_notes,
         security_directory=registry.compact_directory(),

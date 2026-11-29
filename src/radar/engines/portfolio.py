@@ -2,7 +2,16 @@ from __future__ import annotations
 import datetime
 import math
 from typing import Optional
-from radar.schemas import HoldingLot, HoldingPnLRow, PortfolioSummary, SecurityCategoryType
+from radar.schemas import (
+    DividendRecord,
+    HoldingLot,
+    HoldingPnLRow,
+    OwnerPortfolioStats,
+    PortfolioSummary,
+    RealizedTrade,
+    RealizedTradePnLRow,
+    SecurityCategoryType,
+)
 
 TW_BROKER_FEE_RATE = 0.001425  # 台灣法定券商手續費上限 0.1425%
 TW_TAX_RATE_MAP: dict[SecurityCategoryType, float] = {
@@ -112,12 +121,79 @@ def compute_lot_pnl(
     )
 
 
+def compute_realized_trade_pnl(
+    trade: RealizedTrade,
+    min_fee_regular: int = 20,
+    min_fee_odd_lot: int = 1,
+) -> RealizedTradePnLRow:
+    """精算已實現賣出交易：買進成本＋賣出淨入帳（含券商折數手續費與台股證交稅）。"""
+    buy_gross = int(round(trade.buy_price * trade.shares))
+    sell_gross = int(round(trade.sell_price * trade.shares))
+
+    buy_fee_used = (
+        int(trade.buy_fee)
+        if (trade.buy_fee is not None and trade.buy_fee >= 0)
+        else compute_tw_broker_fee(
+            buy_gross,
+            fee_discount=trade.fee_discount,
+            shares=trade.shares,
+            min_fee_regular=min_fee_regular,
+            min_fee_odd_lot=min_fee_odd_lot,
+        )
+    )
+    sell_fee_used = (
+        int(trade.sell_fee)
+        if (trade.sell_fee is not None and trade.sell_fee >= 0)
+        else compute_tw_broker_fee(
+            sell_gross,
+            fee_discount=trade.fee_discount,
+            shares=trade.shares,
+            min_fee_regular=min_fee_regular,
+            min_fee_odd_lot=min_fee_odd_lot,
+        )
+    )
+    sell_tax_used = (
+        int(trade.sell_tax)
+        if (trade.sell_tax is not None and trade.sell_tax >= 0)
+        else compute_tw_sell_tax(sell_gross, trade.security_type)
+    )
+
+    total_cost = buy_gross + buy_fee_used
+    net_proceeds = sell_gross - sell_fee_used - sell_tax_used
+    realized_pnl = net_proceeds - total_cost
+    roi_pct = round((realized_pnl / total_cost) * 100.0, 2) if total_cost > 0 else 0.0
+
+    holding_days: Optional[int] = None
+    try:
+        bd = datetime.date.fromisoformat(trade.buy_date[:10])
+        sd = datetime.date.fromisoformat(trade.sell_date[:10])
+        holding_days = max(0, (sd - bd).days)
+    except ValueError:
+        pass
+
+    return RealizedTradePnLRow(
+        trade=trade,
+        holding_days=holding_days,
+        buy_gross=buy_gross,
+        buy_fee_used=buy_fee_used,
+        sell_gross=sell_gross,
+        sell_fee_used=sell_fee_used,
+        sell_tax_used=sell_tax_used,
+        total_cost=total_cost,
+        net_proceeds=net_proceeds,
+        realized_net_pnl=realized_pnl,
+        realized_roi_pct=roi_pct,
+    )
+
+
 def compute_portfolio_summary(
     lots: list[HoldingLot],
     price_map: dict[str, tuple[float, str]],
     as_of_date: Optional[datetime.date] = None,
     min_fee_regular: int = 20,
     min_fee_odd_lot: int = 1,
+    realized_trades: Optional[list[RealizedTrade]] = None,
+    dividends: Optional[list[DividendRecord]] = None,
 ) -> PortfolioSummary:
     ref_day = as_of_date or datetime.date.today()
     rows: list[HoldingPnLRow] = []
@@ -153,6 +229,68 @@ def compute_portfolio_summary(
             tot_sell_tax += row.est_sell_tax or 0
             tot_pnl += row.unrealized_net_pnl
 
+    realized_rows: list[RealizedTradePnLRow] = [
+        compute_realized_trade_pnl(
+            t,
+            min_fee_regular=min_fee_regular,
+            min_fee_odd_lot=min_fee_odd_lot,
+        )
+        for t in (realized_trades or [])
+    ]
+    div_list = list(dividends or [])
+
+    tot_realized_cost = sum(r.total_cost for r in realized_rows)
+    tot_realized_pnl = sum(r.realized_net_pnl for r in realized_rows)
+    tot_dividends = sum(d.total_cash for d in div_list)
+    tot_pnl_with_div = tot_pnl + tot_realized_pnl + tot_dividends
+    tot_capital = priced_cost + tot_realized_cost
+    tot_ret_with_div = round((tot_pnl_with_div / tot_capital) * 100.0, 2) if tot_capital > 0 else None
+
+    # 依購買者 (owner) 分組統計未實現、已實現、現金股利與含息總報酬率
+    owner_order: list[str] = []
+    for o in (
+        [r.lot.owner or "自選股1" for r in rows]
+        + [r.trade.owner or "自選股1" for r in realized_rows]
+        + [d.owner or "自選股1" for d in div_list]
+    ):
+        if o not in owner_order:
+            owner_order.append(o)
+
+    owner_stats: list[OwnerPortfolioStats] = []
+    for owner in owner_order:
+        o_rows = [r for r in rows if (r.lot.owner or "自選股1") == owner]
+        o_real = [r for r in realized_rows if (r.trade.owner or "自選股1") == owner]
+        o_divs = [d for d in div_list if (d.owner or "自選股1") == owner]
+
+        o_h_cost = sum(r.total_cost for r in o_rows)
+        o_priced_cost = sum(r.total_cost for r in o_rows if r.unrealized_net_pnl is not None)
+        o_mv = sum(r.market_value or 0 for r in o_rows if r.market_value is not None)
+        o_unr = sum(r.unrealized_net_pnl or 0 for r in o_rows if r.unrealized_net_pnl is not None)
+        o_r_cost = sum(r.total_cost for r in o_real)
+        o_r_pnl = sum(r.realized_net_pnl for r in o_real)
+        o_div_cash = sum(d.total_cash for d in o_divs)
+        o_cap = o_priced_cost + o_r_cost
+        o_tot_pnl = o_unr + o_r_pnl + o_div_cash
+        o_ret = round((o_tot_pnl / o_cap) * 100.0, 2) if o_cap > 0 else None
+
+        owner_stats.append(
+            OwnerPortfolioStats(
+                owner=owner,
+                holding_count=len(o_rows),
+                realized_count=len(o_real),
+                dividend_count=len(o_divs),
+                holding_cost=o_h_cost,
+                holding_market_value=o_mv,
+                unrealized_net_pnl=o_unr,
+                realized_cost=o_r_cost,
+                realized_net_pnl=o_r_pnl,
+                total_cash_dividends=o_div_cash,
+                total_capital_deployed=o_cap,
+                total_pnl_with_dividends=o_tot_pnl,
+                total_return_with_dividends_pct=o_ret,
+            )
+        )
+
     roi = round((tot_pnl / priced_cost) * 100.0, 2) if priced_cost > 0 else None
     return PortfolioSummary(
         as_of_date=ref_day.isoformat(),
@@ -165,5 +303,12 @@ def compute_portfolio_summary(
         total_est_sell_tax=tot_sell_tax,
         total_unrealized_net_pnl=tot_pnl,
         total_net_roi_pct=roi,
+        total_realized_net_pnl=tot_realized_pnl,
+        total_cash_dividends=tot_dividends,
+        total_pnl_with_dividends=tot_pnl_with_div,
+        total_return_with_dividends_pct=tot_ret_with_div,
         rows=rows,
+        realized_rows=realized_rows,
+        dividends=div_list,
+        owner_stats=owner_stats,
     )

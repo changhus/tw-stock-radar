@@ -1,0 +1,156 @@
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+from radar.engines.portfolio import compute_portfolio_summary, compute_realized_trade_pnl
+from radar.engines.screener import classify_screener_themes, screen_quality_trend_stocks
+from radar.engines.technicals import compute_technicals
+from radar.portfolio_store import load_portfolio_book, save_portfolio_book
+from radar.reporters.html_report import render_html_report
+from radar.schemas import (
+    DividendRecord,
+    HoldingLot,
+    MarketCandidateRow,
+    RealizedTrade,
+    WatchlistItem,
+)
+from radar.watchlist_store import export_watchlist_yaml, parse_imported_watchlist
+
+
+def test_technicals_best_four_point_and_bias_overheat() -> None:
+    dates = pd.bdate_range("2026-06-01", periods=30)
+    closes = [100.0 + i * 0.5 for i in range(29)] + [130.0]  # 末日急拉造成 MA5 乖離 > 5%
+    opens = [c - 1.0 for c in closes]
+    vols = [5_000_000.0] * 29 + [12_000_000.0]
+    df = pd.DataFrame(
+        {
+            "Open": opens,
+            "High": [c + 1.5 for c in closes],
+            "Low": [o - 0.5 for o in opens],
+            "Close": closes,
+            "Volume": vols,
+        },
+        index=dates,
+    )
+    snap = compute_technicals(df)
+    assert snap.bias_ma5_pct > 5.0
+    assert snap.ma_bull_aligned is True
+    assert "量大收紅" in snap.best_four_buy
+    assert "三日均價大於六日均價" in snap.best_four_buy
+    assert any("嚴禁追高" in r for r in snap.tech_reasons)
+
+
+def test_screener_theme_classification_and_counts() -> None:
+    assert "半導體" in classify_screener_themes("2330", "台積電", "半導體業")
+    assert "AI概念" in classify_screener_themes("2330", "台積電", "半導體業")
+    assert "金融" in classify_screener_themes("2881", "富邦金", "金融保險業")
+
+    rows = [
+        MarketCandidateRow(
+            code="2330", name="台積電", market="TW", industry="半導體業",
+            close=1000.0, pct_change=1.2, volume_lots=20000, turnover_m=20000.0,
+            pe_ratio=18.0, pb_ratio=5.0, dividend_yield_pct=2.0,
+            rev_yoy_pct=30.0, rev_cum_yoy_pct=28.0,
+            foreign_5d_lots=5000, trust_5d_lots=1000, total_5d_lots=6000,
+        ),
+        MarketCandidateRow(
+            code="2881", name="富邦金", market="TW", industry="金融保險業",
+            close=90.0, pct_change=0.5, volume_lots=15000, turnover_m=1350.0,
+            pe_ratio=10.5, pb_ratio=1.3, dividend_yield_pct=5.2,
+            rev_yoy_pct=8.0, rev_cum_yoy_pct=10.0,
+            foreign_5d_lots=2000, trust_5d_lots=500, total_5d_lots=2500,
+        ),
+    ]
+    res = screen_quality_trend_stocks(rows)
+    assert res.theme_counts["半導體"] >= 1
+    assert res.theme_counts["AI概念"] >= 1
+    assert res.theme_counts["金融"] >= 1
+
+
+def test_multi_owner_portfolio_realized_dividends_and_total_roi(tmp_path: Path) -> None:
+    lots = [
+        HoldingLot(
+            lot_id="L1", owner="自選股1", code="2330", name="台積電", market="TW",
+            security_type="stock", buy_date="2026-01-10", buy_price=1000.0, shares=1000, fee_discount=0.6,
+        ),
+        HoldingLot(
+            lot_id="L2", owner="自選股2", code="0050", name="元大台灣50", market="TW",
+            security_type="etf", buy_date="2026-02-01", buy_price=180.0, shares=1000, fee_discount=0.6,
+        ),
+    ]
+    realized = [
+        RealizedTrade(
+            trade_id="R1", owner="自選股1", code="2317", name="鴻海", market="TW",
+            security_type="stock", buy_date="2026-01-02", sell_date="2026-03-02",
+            buy_price=150.0, sell_price=200.0, shares=1000, fee_discount=0.6,
+        )
+    ]
+    divs = [
+        DividendRecord(
+            div_id="D1", owner="自選股1", code="2330", name="台積電",
+            ex_date="2026-06-15", cash_per_share=4.5, shares=1000, total_cash=4500,
+        ),
+        DividendRecord(
+            div_id="D2", owner="自選股2", code="0050", name="元大台灣50",
+            ex_date="2026-07-15", cash_per_share=3.0, shares=1000, total_cash=3000,
+        ),
+    ]
+
+    # 檔案讀寫來回驗證
+    book_path = tmp_path / "holdings.yaml"
+    save_portfolio_book(book_path, lots, realized_trades=realized, dividends=divs)
+    l2, r2, d2 = load_portfolio_book(book_path)
+    assert len(l2) == 2 and l2[1].owner == "自選股2"
+    assert len(r2) == 1 and r2[0].sell_price == 200.0
+    assert len(d2) == 2 and d2[0].total_cash == 4500
+
+    # 單筆已實現賣出精算驗證
+    rz_row = compute_realized_trade_pnl(realized[0])
+    assert rz_row.buy_gross == 150_000
+    assert rz_row.sell_gross == 200_000
+    assert rz_row.sell_tax_used == 600  # 個股 0.3%
+    assert rz_row.realized_net_pnl > 48_000
+
+    # 多購買者彙總與含息總報酬率驗證
+    summary = compute_portfolio_summary(
+        lots=lots,
+        price_map={"2330": (1100.0, "2026-11-29"), "0050": (190.0, "2026-11-29")},
+        realized_trades=realized,
+        dividends=divs,
+    )
+    assert summary.total_cash_dividends == 7500
+    assert summary.total_realized_net_pnl == rz_row.realized_net_pnl
+    assert summary.total_pnl_with_dividends == (
+        summary.total_unrealized_net_pnl + summary.total_realized_net_pnl + 7500
+    )
+    assert len(summary.owner_stats) == 2
+    st1 = next(s for s in summary.owner_stats if s.owner == "自選股1")
+    st2 = next(s for s in summary.owner_stats if s.owner == "自選股2")
+    assert st1.total_cash_dividends == 4500
+    assert st1.realized_count == 1
+    assert st2.total_cash_dividends == 3000
+    assert st1.total_return_with_dividends_pct is not None and st1.total_return_with_dividends_pct > 10.0
+
+
+def test_watchlist_group_roundtrip_and_html_phase6_elements() -> None:
+    items = [
+        WatchlistItem(code="2330", name="台積電", market="TW", group="自選股1"),
+        WatchlistItem(code="0050", name="元大台灣50", market="TW", group="自選股2"),
+    ]
+    yaml_txt = export_watchlist_yaml(items)
+    parsed = parse_imported_watchlist(yaml_txt, "watchlist.yaml")
+    assert parsed[0].group == "自選股1"
+    assert parsed[1].group == "自選股2"
+
+    html_out = render_html_report(
+        records=[],
+        generated_at="2026-11-29 16:40:00",
+        model_id="qwen/qwen3.8-27b",
+        elapsed_sec=1.2,
+        watchlist_items=items,
+    )
+    assert "font: 17.5px/1.65" in html_out
+    assert 'id="wl-owner-tabs"' in html_out
+    assert 'id="pf-owner-tabs"' in html_out
+    assert 'id="pf-pane-realized"' in html_out
+    assert 'id="pf-pane-dividends"' in html_out
