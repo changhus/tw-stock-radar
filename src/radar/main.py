@@ -113,8 +113,12 @@ def resolve_runtime_config(
     delay_env = (env.get("RADAR_LLM_DELAY_SEC") or "").strip()
     if delay_env:
         request_delay_sec = float(delay_env)
+    elif provider == "groq":
+        request_delay_sec = 4.5
+    elif provider == "gemini":
+        request_delay_sec = 2.0
     else:
-        request_delay_sec = 2.0 if provider in ("gemini", "groq") else 0.0
+        request_delay_sec = 0.0
 
     return {
         "provider": provider,
@@ -452,9 +456,10 @@ def run_daily_radar(
                     all_market_rows,
                     min_turnover_m=float(scr_cfg.get("min_turnover_m", 50.0)),
                     max_pe=float(scr_cfg.get("max_pe", 35.0)),
-                    max_per_sector=int(scr_cfg.get("max_per_sector", 3)),
-                    top_n_add=int(scr_cfg.get("top_n_add", 18)),
-                    top_n_hold=int(scr_cfg.get("top_n_hold", 18)),
+                    max_per_sector=int(scr_cfg.get("max_per_sector", 6)),
+                    top_n_add=int(scr_cfg.get("top_n_add", 35)),
+                    top_n_hold=int(scr_cfg.get("top_n_hold", 35)),
+                    top_n_industry=int(scr_cfg.get("top_n_industry", 35)),
                     disposal_list=disposal_stocks,
                     notice_list=notice_stocks,
                 )

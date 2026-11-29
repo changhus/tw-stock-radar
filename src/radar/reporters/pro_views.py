@@ -348,7 +348,7 @@ def render_screener_pro_mode_tabs_and_panes(
     mode_tabs = f"""
     <div class="tab-bar no-print" id="scr-mode-tabs">
       <span class="small dim" style="font-weight:600;">🧭 選股與排雷模式：</span>
-      <button type="button" class="btn primary" data-scr-mode="curated">🎯 官方精選與產業 Top 20</button>
+      <button type="button" class="btn primary" data-scr-mode="curated">🎯 官方精選與產業 Top 35</button>
       <button type="button" class="btn" data-scr-mode="builder">🎛️ 自由條件選股器 (全市場 {cand_cnt:,} 檔)</button>
       <button type="button" class="btn" data-scr-mode="alerts">🚨 官方處置股 ({len(disp_list)}) / 注意股 ({len(not_list)})</button>
     </div>

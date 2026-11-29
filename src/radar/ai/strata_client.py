@@ -213,6 +213,44 @@ def build_stock_analysis_prompt(
     )
 
 
+def parse_retry_after_seconds(headers: Any, attempt_idx: int = 0) -> float:
+    """解析雲端 API (Groq/OpenAI/Gemini) 的 429 Retry-After 或 x-ratelimit-reset-tokens 標頭秒數。"""
+    default_wait = min(40.0, 8.0 * (attempt_idx + 1))
+    if not headers or not hasattr(headers, "get"):
+        return default_wait
+
+    def _parse_dur(raw: Any) -> Optional[float]:
+        if raw is None:
+            return None
+        s = str(raw).strip().lower()
+        if not s:
+            return None
+        try:
+            return float(s)
+        except ValueError:
+            pass
+        # 支援 Groq 格式如 "12.5s"、"1m4.2s"、"850ms"
+        total = 0.0
+        matched = False
+        for m in re.finditer(r"(\d+(?:\.\d+)?)(ms|s|m)", s):
+            matched = True
+            val = float(m.group(1))
+            unit = m.group(2)
+            if unit == "m":
+                total += val * 60.0
+            elif unit == "s":
+                total += val
+            elif unit == "ms":
+                total += val / 1000.0
+        return total if matched else None
+
+    for key in ("retry-after", "Retry-After", "x-ratelimit-reset-tokens", "x-ratelimit-reset-requests"):
+        sec = _parse_dur(headers.get(key))
+        if sec is not None and sec > 0:
+            return round(min(45.0, max(sec + 1.0, 4.0)), 2)
+    return default_wait
+
+
 class StrataAnalyst:
     """OpenAI 相容推論封裝器（同時支援本機 Strata 與雲端 Gemini / OpenAI 相容 API）。"""
 
@@ -344,7 +382,7 @@ class StrataAnalyst:
 
         for use_extras in attempts_extras:
             payload = self._build_payload(messages, include_extras=use_extras)
-            for rate_attempt in range(2):
+            for rate_attempt in range(5):
                 try:
                     if self.request_delay_sec > 0 and rate_attempt == 0:
                         time.sleep(self.request_delay_sec)
@@ -360,8 +398,12 @@ class StrataAnalyst:
                     return str(resp.json()["choices"][0]["message"].get("content") or "")
                 except requests.HTTPError as exc:
                     status = exc.response.status_code if exc.response is not None else 0
-                    if status == 429 and rate_attempt == 0:
-                        time.sleep(6.0)
+                    if status == 429 and rate_attempt < 4:
+                        wait_s = parse_retry_after_seconds(
+                            exc.response.headers if exc.response is not None else None,
+                            attempt_idx=rate_attempt,
+                        )
+                        time.sleep(wait_s)
                         last_exc = exc
                         continue
                     if use_extras and status in (400, 422):

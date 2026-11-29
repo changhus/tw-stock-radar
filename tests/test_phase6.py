@@ -180,7 +180,7 @@ def test_extract_series_1y_and_industry_top20() -> None:
     assert len(ohlc[-1]) == 4
     assert len(macd[-1]) == 3
 
-    # 測試單一官方產業超過 20 檔時精準保留 Top 20
+    # 測試單一官方產業超過 35 檔時精準保留 Top 35
     semi_rows = [
         MarketCandidateRow(
             code=f"23{i:02d}", name=f"半導體{i}", market="TW", industry="半導體業",
@@ -189,11 +189,11 @@ def test_extract_series_1y_and_industry_top20() -> None:
             rev_yoy_pct=20.0 + i, rev_cum_yoy_pct=18.0,
             foreign_5d_lots=1000 + i * 10, trust_5d_lots=200, total_5d_lots=1200 + i * 10,
         )
-        for i in range(25)
+        for i in range(42)
     ]
     res = screen_quality_trend_stocks(semi_rows)
     assert "半導體業" in res.industry_top_picks
-    assert len(res.industry_top_picks["半導體業"]) == 20
+    assert len(res.industry_top_picks["半導體業"]) == 35
 
     html_scr = render_html_report(
         records=[],

@@ -275,7 +275,7 @@ def _render_screener_section(
       {scr_mode_tabs}
       <div id="scr-pane-curated">
         <div class="sec-head" style="margin-bottom:8px;">
-          <span class="small dim">點擊下方官方產業標籤展開 Top 20 推薦</span>
+          <span class="small dim">點擊下方官方產業標籤展開 Top 35 推薦（建議加碼／建議續抱各最多 35 檔）</span>
           <div class="filter-group no-print" id="scr-filter-group">
             <button type="button" class="btn primary" data-scr-filter="all">全部</button>
             <button type="button" class="btn" data-scr-filter="add">🔥 建議加碼</button>
@@ -1045,7 +1045,7 @@ body {{
 a {{ color: var(--accent-hi); text-decoration: none; }}
 a:hover {{ text-decoration: underline; }}
 .topbar {{ position: sticky; top: 0; z-index: 40; background: var(--glass); border-bottom: 1px solid var(--border); backdrop-filter: blur(12px); }}
-.topbar-inner {{ max-width: 1380px; margin: 0 auto; padding: 12px 22px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }}
+.topbar-inner {{ max-width: 1740px; margin: 0 auto; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }}
 .brand {{ font-weight: 700; font-size: 19px; display: inline-flex; align-items: center; gap: 8px; }}
 .actions {{ display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }}
 .btn {{ border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 16px; cursor: pointer; font-weight: 500; }}
@@ -1060,7 +1060,7 @@ a:hover {{ text-decoration: underline; }}
 .tf-bar {{ display: flex; gap: 6px; flex-wrap: wrap; align-items: center; background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }}
 .tf-bar .tf-lbl {{ font-size: 15px; font-weight: 600; color: var(--muted); margin-right: 4px; }}
 .tf-bar .btn {{ padding: 4px 10px; font-size: 14.5px; }}
-main {{ max-width: 1380px; margin: 0 auto; padding: 24px 22px 64px; }}
+main {{ max-width: 1740px; margin: 0 auto; padding: 22px 20px 64px; }}
 .eyebrow {{ font-family: var(--font-mono); font-size: 15px; font-weight: 600; letter-spacing: 0.08em; color: var(--accent-hi); }}
 h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .meta-row {{ font-family: var(--font-mono); font-size: 16px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }}
@@ -1105,13 +1105,14 @@ table {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-n
 th, td {{ padding: 10px 10px; text-align: right; border-bottom: 1px solid var(--border); font-size: 16px; white-space: nowrap; }}
 th {{ color: var(--muted); font-size: 15px; background: var(--sub); }}
 th.l, td.l {{ text-align: left; white-space: normal; }}
-#overview table th {{ white-space: nowrap; }}
-#overview table th.col-target, #overview table td.col-target {{ min-width: 220px; width: 220px; white-space: nowrap; }}
-#overview table th.col-chips, #overview table td.col-chips {{ min-width: 190px; }}
-#overview table th.col-act, #overview table td.col-act {{ min-width: 165px; }}
+#overview table th {{ white-space: nowrap; padding: 9px 7px; font-size: 14.5px; }}
+#overview table td {{ padding: 9px 7px; font-size: 15.5px; }}
+#overview table th.col-target, #overview table td.col-target {{ min-width: 205px; width: 205px; white-space: nowrap; }}
+#overview table th.col-chips, #overview table td.col-chips {{ min-width: 168px; }}
+#overview table th.col-act, #overview table td.col-act {{ min-width: 152px; }}
 .rank-num {{ display: inline-flex; justify-content: center; align-items: center; min-width: 24px; height: 24px; border-radius: 5px; font-family: var(--font-mono); font-size: 15px; background: var(--chip); color: var(--muted); }}
 .rank-num.top {{ background: var(--accent-soft); color: var(--accent-hi); font-weight: 700; }}
-.kline {{ width: 112px; height: 32px; display: inline-block; vertical-align: middle; }}
+.kline {{ width: 98px; height: 30px; display: inline-block; vertical-align: middle; }}
 .bullet-list {{ margin: 4px 0 0 20px; padding: 0; font-size: 16.5px; color: var(--ink-2); }}
 .bullet-list li {{ margin-bottom: 4px; }}
 .prose {{ margin: 0; font-size: 17px; color: var(--ink-2); }}

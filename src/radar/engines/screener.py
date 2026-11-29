@@ -62,9 +62,10 @@ def screen_quality_trend_stocks(
     rows: list[MarketCandidateRow],
     min_turnover_m: float = 50.0,
     max_pe: float = 35.0,
-    max_per_sector: int = 3,
-    top_n_add: int = 18,
-    top_n_hold: int = 18,
+    max_per_sector: int = 6,
+    top_n_add: int = 35,
+    top_n_hold: int = 35,
+    top_n_industry: int = 35,
     disposal_list: Optional[list[RegulatoryAlertItem]] = None,
     notice_list: Optional[list[RegulatoryAlertItem]] = None,
 ) -> MarketScreenerResult:
@@ -287,7 +288,7 @@ def screen_quality_trend_stocks(
     add_codes = {p.code for p in add_picks}
     hold_picks = _diversified_top(hold_pool, top_n_hold, exclude_codes=add_codes)
 
-    # 依台灣官方產業別各自保留 Top 20 績優推薦清單（建議加碼 -> 建議續抱 -> 趨勢觀察）
+    # 依台灣官方產業別各自保留 Top N（預設 35 檔）績優推薦清單（建議加碼 -> 建議續抱 -> 趨勢觀察）
     by_industry: dict[str, dict[str, ScreenerPick]] = {}
     for pool in (add_pool, hold_pool, watch_pool):
         for pick in sorted(pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
@@ -315,7 +316,7 @@ def screen_quality_trend_stocks(
         ranked = sorted(
             code_map.values(),
             key=lambda p: (_REC_RANK.get(p.recommendation, 9), -p.score, -p.total_5d_lots, p.code),
-        )[:20]
+        )[:top_n_industry]
         if ranked:
             industry_top_picks[ind] = ranked
 
@@ -339,7 +340,7 @@ def screen_quality_trend_stocks(
         all_candidates=ordered_candidates,
         notes=[
             f"初篩條件：排除處置股與重訊紅旗、日成交額 >= {min_turnover_m:.0f} 百萬元、0 < PE <= {max_pe:.0f}、不追單日漲停 (>=+8.5%)。",
-            "官方產業別切換：點擊任一官方產業標籤（如半導體業、金融保險業、電腦及週邊設備業、光電業、航運業）可展開該產業 Top 20 績優清單。",
+            f"官方產業別切換：點擊任一官方產業標籤（如半導體業、金融保險業、電腦及週邊設備業、光電業、航運業）可展開該產業 Top {top_n_industry} 績優清單（建議加碼／建議續抱各最多 {top_n_add} 檔）。",
             "自由條件選股器支援全市場普通股基本面（PE/PB/殖利率/月營收）× 籌碼面（外資/投信連買與 5 日買超）× 價量排雷 AND/OR 即時組合篩選。",
         ],
     )

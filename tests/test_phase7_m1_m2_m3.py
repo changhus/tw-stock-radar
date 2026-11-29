@@ -269,3 +269,15 @@ def test_disposal_risk_cap_and_full_m1_m2_m3_html_render() -> None:
     script_body = script_m.group(1)
     assert "function escHtml(" in script_body
     assert "HOT_RANKINGS" in script_body
+    assert "max-width: 1740px" in html_out
+    assert "Top 35" in html_out
+
+
+def test_groq_429_retry_after_parser() -> None:
+    from radar.ai.strata_client import parse_retry_after_seconds
+
+    assert parse_retry_after_seconds({"Retry-After": "12"}, attempt_idx=0) == 13.0
+    assert parse_retry_after_seconds({"x-ratelimit-reset-tokens": "9.5s"}, attempt_idx=0) == 10.5
+    assert parse_retry_after_seconds({"x-ratelimit-reset-tokens": "1m5s"}, attempt_idx=0) == 45.0  # capped at 45s
+    assert parse_retry_after_seconds({}, attempt_idx=0) == 8.0
+    assert parse_retry_after_seconds({}, attempt_idx=2) == 24.0

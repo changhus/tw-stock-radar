@@ -31,9 +31,10 @@ screener:
   enabled: true
   min_turnover_m: 50.0
   max_pe: 35.0
-  max_per_sector: 3
-  top_n_add: 10
-  top_n_hold: 10
+  max_per_sector: 6
+  top_n_add: 35
+  top_n_hold: 35
+  top_n_industry: 35
 
 portfolio:
   default_fee_discount: 0.6

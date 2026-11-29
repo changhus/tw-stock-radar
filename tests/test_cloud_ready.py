@@ -105,7 +105,7 @@ def test_resolve_runtime_config_groq_auto_detection() -> None:
     assert cfg["model_id"] == DEFAULT_GROQ_MODEL
     assert cfg["api_key"] == "gsk_test123"
     assert cfg["use_stream"] is False
-    assert cfg["request_delay_sec"] == 2.0
+    assert cfg["request_delay_sec"] == 4.5
 
 
 def test_parse_notify_urls_strips_utf8_bom() -> None:
