@@ -151,10 +151,9 @@ def test_watchlist_group_roundtrip_and_html_phase6_elements() -> None:
     )
     assert "font: 17.5px/1.65" in html_out
     assert 'id="wl-owner-tabs"' in html_out
-    assert 'id="kline-tf-tabs"' in html_out
-    assert 'id="macd-tf-tabs"' in html_out
-    assert 'data-kline-tf="250"' in html_out
-    assert 'data-macd-tf="250"' in html_out
+    assert 'id="master-tf-tabs"' in html_out
+    assert 'data-tf-key="1d"' in html_out
+    assert 'data-tf-key="1y"' in html_out
     assert 'id="pf-owner-tabs"' in html_out
     assert 'id="pf-pane-realized"' in html_out
     assert 'id="pf-pane-dividends"' in html_out

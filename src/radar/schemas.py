@@ -234,6 +234,7 @@ class StockReportRecord(BaseModel):
     kline_20d: list[list[float]] = Field(default_factory=list)
     ohlc_1y: list[list[float]] = Field(default_factory=list)
     macd_1y: list[list[float]] = Field(default_factory=list)
+    tf_metrics: dict[str, dict[str, object]] = Field(default_factory=dict)
     factors: Optional[FactorScores] = None
     risk: Optional[RiskAssessment] = None
     ai_draft: Optional[AISignalDraft] = None

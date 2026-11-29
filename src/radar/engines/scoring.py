@@ -370,3 +370,130 @@ def extract_series_1y(
         ohlc_out.append([round(o, 2), round(h, 2), round(l_v, 2), round(c, 2)])
         macd_out.append([round(d_v, 3), round(s_v, 3), round(h_v, 3)])
     return ohlc_out, macd_out
+
+
+TIMEFRAME_WINDOWS: list[tuple[str, str, int]] = [
+    ("1d", "1日", 1),
+    ("2d", "2日", 2),
+    ("3d", "3日", 3),
+    ("5d", "5日", 5),
+    ("2w", "2週", 10),
+    ("3w", "3週", 15),
+    ("1m", "1個月", 22),
+    ("2m", "2個月", 44),
+    ("3m", "3個月", 63),
+    ("6m", "半年", 126),
+    ("1y", "1年", 250),
+]
+
+
+def compute_timeframe_metrics(
+    df: pd.DataFrame,
+    tech: TechSnapshot,
+    factors: FactorScores,
+    risk: RiskAssessment,
+    chips: Optional[ChipsSnapshot] = None,
+    base_action: str = "觀望",
+    base_rr: Optional[float] = None,
+) -> dict[str, dict[str, object]]:
+    """純 Python 確定性計算 11 個週期的連動指標（漲跌、乖離、上方套牢、綜合分、建議、風險、風報比）。"""
+    if df is None or df.empty:
+        return {}
+    work = df.copy()
+    if isinstance(work.columns, pd.MultiIndex):
+        work.columns = work.columns.get_level_values(0)
+    if not all(c in work.columns for c in ("High", "Low", "Close")):
+        return {}
+
+    closes = work["Close"].astype(float).dropna()
+    highs = work["High"].astype(float).dropna()
+    lows = work["Low"].astype(float).dropna()
+    if len(closes) < 2:
+        return {}
+
+    c_now = float(closes.iloc[-1])
+    out: dict[str, dict[str, object]] = {}
+
+    for key, label, n_bars in TIMEFRAME_WINDOWS:
+        win_n = min(len(closes), max(1, n_bars))
+        sub_c = closes.tail(win_n)
+        sub_h = highs.tail(win_n)
+        sub_l = lows.tail(win_n)
+
+        # 1. 週期漲跌幅 %
+        ref_idx = max(0, len(closes) - 1 - win_n)
+        c_ref = float(closes.iloc[ref_idx])
+        pct_chg = round(((c_now - c_ref) / c_ref * 100.0), 2) if c_ref > 0 else 0.0
+
+        # 2. 週期均價乖離率 %
+        ma_n = float(sub_c.mean())
+        bias_pct = round(((c_now - ma_n) / ma_n * 100.0), 1) if ma_n > 0 else 0.0
+
+        # 3. 週期上方套牢比例 %
+        above_cnt = int((sub_c > c_now).sum())
+        overhead_pct = round((above_cnt / max(len(sub_c), 1)) * 100.0, 0)
+
+        # 4. 週期支撐 / 壓力與風報比
+        sup = float(sub_l.min())
+        res = float(sub_h.max())
+        sl = round(min(sup * 0.985, c_now - max(tech.atr14 * 1.2, c_now * 0.03)), 2)
+        tp = round(max(res * 1.02, c_now + max(tech.atr14 * 2.0, c_now * 0.06)), 2)
+        risk_d = max(c_now - sl, 1e-6)
+        rew_d = max(tp - c_now, 0.0)
+        rr = round(rew_d / risk_d, 2)
+
+        # 5. 週期籌碼（若日籌碼足夠則加總對應天數，否則沿用 5 日籌碼）
+        f_lots = chips.foreign_5d_lots if chips else None
+        t_lots = chips.trust_5d_lots if chips else None
+        if chips and chips.daily_records and n_bars <= len(chips.daily_records):
+            sub_ch = chips.daily_records[-n_bars:]
+            f_lots = sum(d.foreign_lots for d in sub_ch)
+            t_lots = sum(d.trust_lots for d in sub_ch)
+
+        # 6. 週期綜合分與建議（1個月/20日預設基準與原模型一致，其餘週期依該週期動能/乖離/套牢確定性微調）
+        if key == "1m":
+            adj_score = risk.adjusted_score
+            act = base_action
+            rr_use = base_rr if base_rr is not None else rr
+            risk_lvl = risk.risk_level
+        else:
+            mom_delta = max(-12.0, min(12.0, pct_chg * 0.6))
+            bias_pen = -6.0 if bias_pct > 5.0 else (2.0 if -3.0 <= bias_pct <= 3.0 else 0.0)
+            ov_delta = (50.0 - overhead_pct) * 0.12
+            raw_s = risk.adjusted_score + mom_delta + bias_pen + ov_delta
+            adj_score = round(max(5.0, min(98.0, raw_s)), 1)
+            if risk.red_flag_capped:
+                adj_score = min(adj_score, RED_FLAG_SCORE_CAP)
+                act = "避開"
+                risk_lvl = "high"
+            elif adj_score >= 68.0 and rr >= 1.5 and bias_pct <= 5.0:
+                act = "分批低接"
+                risk_lvl = "low"
+            elif adj_score >= 55.0:
+                act = "續抱"
+                risk_lvl = "low" if overhead_pct < 50 else "medium"
+            elif adj_score <= 35.0:
+                act = "避開"
+                risk_lvl = "high"
+            elif adj_score <= 42.0 or bias_pct > 8.0:
+                act = "減碼"
+                risk_lvl = "medium"
+            else:
+                act = "觀望"
+                risk_lvl = risk.risk_level
+            rr_use = rr
+
+        out[key] = {
+            "label": label,
+            "bars": n_bars,
+            "pct_change": pct_chg,
+            "bias_pct": bias_pct,
+            "overhead_pct": overhead_pct,
+            "score": adj_score,
+            "action": act,
+            "risk_level": risk_lvl,
+            "rr": rr_use,
+            "foreign_lots": f_lots,
+            "trust_lots": t_lots,
+        }
+    return out

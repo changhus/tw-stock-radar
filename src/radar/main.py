@@ -15,6 +15,7 @@ from radar.engines.portfolio import compute_portfolio_summary
 from radar.engines.scoring import (
     assess_deterministic_risk,
     compute_factor_scores,
+    compute_timeframe_metrics,
     extract_kline_20d,
     extract_series_1y,
 )
@@ -343,6 +344,15 @@ def run_daily_radar(
             print(f"  -> 本檔耗時 {stock_elapsed:.1f}s ｜ 累計 {format_duration(time.time() - t0)}\n")
 
         ohlc_1y, macd_1y = extract_series_1y(price_df)
+        tf_metrics = compute_timeframe_metrics(
+            df=price_df,
+            tech=tech,
+            factors=factors,
+            risk=risk,
+            chips=chips_snap,
+            base_action=sig_gate.final_action if sig_gate else "觀望",
+            base_rr=sig_gate.computed_rr if sig_gate else None,
+        )
         records.append(
             StockReportRecord(
                 item=item,
@@ -355,6 +365,7 @@ def run_daily_radar(
                 kline_20d=kline_20d,
                 ohlc_1y=ohlc_1y,
                 macd_1y=macd_1y,
+                tf_metrics=tf_metrics,
                 factors=factors,
                 risk=risk,
                 ai_draft=ai_draft,

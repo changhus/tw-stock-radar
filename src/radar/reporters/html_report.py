@@ -598,12 +598,13 @@ def render_html_report(
         d.model_dump()
         for d in (dividends if dividends is not None else (list(portfolio.dividends) if portfolio else []))
     ]
-    stock_series_payload: dict[str, dict[str, list[list[float]]]] = {}
+    stock_series_payload: dict[str, dict[str, object]] = {}
     for r in records:
         ohlc_src = r.ohlc_1y if r.ohlc_1y else r.kline_20d
         stock_series_payload[r.item.code] = {
             "ohlc": ohlc_src,
             "macd": r.macd_1y,
+            "tf": r.tf_metrics,
         }
     screener_industry_payload: dict[str, list[dict[str, object]]] = {}
     if screener is not None:
@@ -697,20 +698,20 @@ def render_html_report(
         bias_html = _fmt_pct(r.tech.bias_ma5_pct, 1)
         overview_rows.append(
             f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
-            f'<td><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
+            f'<td class="tf-rank"><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
             f'<td class="l"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>'
             f'<div class="wl-row-grp-wrap" style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;">{grp_badges}</div></td>'
             f'<td class="mono">{r.tech.close:.2f}</td>'
-            f'<td class="mono">{_fmt_pct(r.tech.pct_change)}</td>'
+            f'<td class="mono tf-pct">{_fmt_pct(r.tech.pct_change)}</td>'
             f'<td class="kline-cell" data-code="{_esc(r.item.code)}">{_render_mini_kline_svg(r.kline_20d)}</td>'
             f'<td class="macd-cell" data-code="{_esc(r.item.code)}">{_render_mini_macd_svg(macd_20)}</td>'
-            f'<td class="mono"><b>{r.risk.adjusted_score:.1f}</b></td>'
-            f'<td class="mono">{bias_html}</td>'
+            f'<td class="mono tf-score"><b>{r.risk.adjusted_score:.1f}</b></td>'
+            f'<td class="mono tf-bias">{bias_html}</td>'
             f'<td class="mono dim">{pe_txt}</td>'
-            f'<td class="mono">{f5_html} / {t5_html}</td>'
-            f'<td class="mono dim">{ov_txt}</td>'
-            f'<td>{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</td>'
-            f'<td class="mono">{rr_txt}</td>'
+            f'<td class="mono tf-chips">{f5_html} / {t5_html}</td>'
+            f'<td class="mono dim tf-ov">{ov_txt}</td>'
+            f'<td class="tf-act">{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</td>'
+            f'<td class="mono tf-rr">{rr_txt}</td>'
             f'</tr>'
         )
 
@@ -1075,35 +1076,27 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       </div>
     </div>
     <div class="tab-bar no-print" id="wl-owner-tabs"></div>
-    <div class="tf-row no-print">
-      <div class="tf-bar" id="kline-tf-tabs">
-        <span class="tf-lbl">📊 迷你K線：</span>
-        <button type="button" class="btn" data-kline-tf="5">5日</button>
-        <button type="button" class="btn" data-kline-tf="10">10日</button>
-        <button type="button" class="btn primary" data-kline-tf="20">20日</button>
-        <button type="button" class="btn" data-kline-tf="22">1月</button>
-        <button type="button" class="btn" data-kline-tf="63">3月</button>
-        <button type="button" class="btn" data-kline-tf="126">半年</button>
-        <button type="button" class="btn" data-kline-tf="250">1年</button>
-      </div>
-      <div class="tf-bar" id="macd-tf-tabs">
-        <span class="tf-lbl">📈 迷你MACD：</span>
-        <button type="button" class="btn" data-macd-tf="5">5日</button>
-        <button type="button" class="btn" data-macd-tf="10">10日</button>
-        <button type="button" class="btn primary" data-macd-tf="20">20日</button>
-        <button type="button" class="btn" data-macd-tf="22">1月</button>
-        <button type="button" class="btn" data-macd-tf="63">3月</button>
-        <button type="button" class="btn" data-macd-tf="126">半年</button>
-        <button type="button" class="btn" data-macd-tf="250">1年</button>
-      </div>
+    <div class="tab-bar no-print" id="master-tf-tabs">
+      <span class="small dim" style="font-weight:600;margin-right:4px;">⏱️ 全表連動週期：</span>
+      <button type="button" class="btn" data-tf-key="1d" data-tf-bars="1">1日</button>
+      <button type="button" class="btn" data-tf-key="2d" data-tf-bars="2">2日</button>
+      <button type="button" class="btn" data-tf-key="3d" data-tf-bars="3">3日</button>
+      <button type="button" class="btn" data-tf-key="5d" data-tf-bars="5">5日</button>
+      <button type="button" class="btn" data-tf-key="2w" data-tf-bars="10">2週</button>
+      <button type="button" class="btn" data-tf-key="3w" data-tf-bars="15">3週</button>
+      <button type="button" class="btn primary" data-tf-key="1m" data-tf-bars="22">1個月</button>
+      <button type="button" class="btn" data-tf-key="2m" data-tf-bars="44">2個月</button>
+      <button type="button" class="btn" data-tf-key="3m" data-tf-bars="63">3個月</button>
+      <button type="button" class="btn" data-tf-key="6m" data-tf-bars="126">半年</button>
+      <button type="button" class="btn" data-tf-key="1y" data-tf-bars="250">1年</button>
     </div>
     <div class="scroll">
       <table>
         <thead>
           <tr>
-            <th>#</th><th class="l">標的 / 所屬標籤</th><th>現價/收盤</th><th>漲跌</th>
-            <th id="th-kline-lbl">近20日K線</th><th id="th-macd-lbl">近20日MACD</th>
-            <th>綜合分</th><th>5日乖離</th><th>PE</th><th>5日外資/投信(張)</th><th>上方套牢</th><th>最終建議與風險</th><th>風報比</th>
+            <th>#</th><th class="l">標的 / 所屬標籤</th><th>現價/收盤</th><th id="th-pct-lbl">1個月漲跌</th>
+            <th id="th-kline-lbl">1個月K線</th><th id="th-macd-lbl">1個月MACD</th>
+            <th>綜合分</th><th id="th-bias-lbl">1個月乖離</th><th>PE</th><th id="th-chips-lbl">外資/投信(張)</th><th id="th-ov-lbl">上方套牢</th><th>最終建議與風險</th><th>風報比</th>
           </tr>
         </thead>
         <tbody id="overview-tbody">{"".join(overview_rows)}</tbody>
@@ -2680,39 +2673,78 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return '<svg class="kline" viewBox="0 0 ' + w + ' ' + h + '" aria-label="Mini MACD">' + shapes.join("") + '</svg>';
   }}
 
-  var klineTfEl = document.getElementById("kline-tf-tabs");
-  if (klineTfEl) {{
-    klineTfEl.addEventListener("click", function(e) {{
-      var b = e.target.closest("button[data-kline-tf]");
-      if (!b) return;
-      var tf = b.getAttribute("data-kline-tf");
-      var n = parseInt(tf, 10) || 20;
-      klineTfEl.querySelectorAll("button").forEach(function(btn) {{ btn.classList.toggle("primary", btn === b); }});
-      var th = document.getElementById("th-kline-lbl");
-      if (th) th.textContent = "近" + (TF_LABELS[tf] || (n + "日")) + "K線";
-      document.querySelectorAll("#overview-tbody td.kline-cell[data-code]").forEach(function(td) {{
-        var code = td.getAttribute("data-code");
-        var ser = (STOCK_SERIES && STOCK_SERIES[code] && STOCK_SERIES[code].ohlc) ? STOCK_SERIES[code].ohlc : [];
-        td.innerHTML = buildMiniKlineSvgJs(ser.slice(-n));
-      }});
-    }});
+  // === 11 週期全表同步連動（1日/2日/3日/5日/2週/3週/1個月/2個月/3個月/半年/1年）===
+  var masterTfEl = document.getElementById("master-tf-tabs");
+  function badgeHtmlJs(action) {{
+    var map = {{ "分批低接": "ok", "建議加碼": "ok", "續抱": "accent", "觀望": "neutral", "減碼": "warn", "避開": "bad" }};
+    return '<span class="badge ' + (map[action] || "neutral") + '">' + escHtml(action) + '</span>';
+  }}
+  function riskBadgeJs(level) {{
+    var m = {{ "low": ["低風險", "ok"], "medium": ["中風險", "warn"], "high": ["高風險", "bad"] }};
+    var pair = m[level] || [level || "中風險", "neutral"];
+    return '<span class="badge ' + pair[1] + '">' + escHtml(pair[0]) + '</span>';
   }}
 
-  var macdTfEl = document.getElementById("macd-tf-tabs");
-  if (macdTfEl) {{
-    macdTfEl.addEventListener("click", function(e) {{
-      var b = e.target.closest("button[data-macd-tf]");
+  if (masterTfEl) {{
+    masterTfEl.addEventListener("click", function(e) {{
+      var b = e.target.closest("button[data-tf-key]");
       if (!b) return;
-      var tf = b.getAttribute("data-macd-tf");
-      var n = parseInt(tf, 10) || 20;
-      macdTfEl.querySelectorAll("button").forEach(function(btn) {{ btn.classList.toggle("primary", btn === b); }});
-      var th = document.getElementById("th-macd-lbl");
-      if (th) th.textContent = "近" + (TF_LABELS[tf] || (n + "日")) + "MACD";
-      document.querySelectorAll("#overview-tbody td.macd-cell[data-code]").forEach(function(td) {{
-        var code = td.getAttribute("data-code");
-        var ser = (STOCK_SERIES && STOCK_SERIES[code] && STOCK_SERIES[code].macd) ? STOCK_SERIES[code].macd : [];
-        td.innerHTML = buildMiniMacdSvgJs(ser.slice(-n));
+      var tfKey = b.getAttribute("data-tf-key");
+      var nBars = parseInt(b.getAttribute("data-tf-bars"), 10) || 22;
+      var lbl = b.textContent.trim();
+      masterTfEl.querySelectorAll("button").forEach(function(btn) {{ btn.classList.toggle("primary", btn === b); }});
+
+      var elPct = document.getElementById("th-pct-lbl");
+      var elKl = document.getElementById("th-kline-lbl");
+      var elMc = document.getElementById("th-macd-lbl");
+      var elBs = document.getElementById("th-bias-lbl");
+      if (elPct) elPct.textContent = lbl + "漲跌";
+      if (elKl) elKl.textContent = lbl + "K線";
+      if (elMc) elMc.textContent = lbl + "MACD";
+      if (elBs) elBs.textContent = lbl + "乖離";
+
+      var tbody = document.getElementById("overview-tbody");
+      if (!tbody) return;
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll("tr[data-wl-code]"));
+      rows.forEach(function(tr) {{
+        var code = tr.getAttribute("data-wl-code");
+        var pack = (STOCK_SERIES && STOCK_SERIES[code]) ? STOCK_SERIES[code] : null;
+        if (!pack) return;
+        var ohlc = Array.isArray(pack.ohlc) ? pack.ohlc.slice(-Math.max(nBars, 2)) : [];
+        var macd = Array.isArray(pack.macd) ? pack.macd.slice(-Math.max(nBars, 2)) : [];
+        var klTd = tr.querySelector("td.kline-cell");
+        var mcTd = tr.querySelector("td.macd-cell");
+        if (klTd) klTd.innerHTML = buildMiniKlineSvgJs(ohlc);
+        if (mcTd) mcTd.innerHTML = buildMiniMacdSvgJs(macd);
+
+        var m = (pack.tf && pack.tf[tfKey]) ? pack.tf[tfKey] : null;
+        if (!m) return;
+        tr.setAttribute("data-sort-score", String(m.score));
+        var pctTd = tr.querySelector("td.tf-pct");
+        var scTd = tr.querySelector("td.tf-score");
+        var bsTd = tr.querySelector("td.tf-bias");
+        var chTd = tr.querySelector("td.tf-chips");
+        var ovTd = tr.querySelector("td.tf-ov");
+        var actTd = tr.querySelector("td.tf-act");
+        var rrTd = tr.querySelector("td.tf-rr");
+        if (pctTd) pctTd.innerHTML = fmtSignedHtml(m.pct_change, true);
+        if (scTd) scTd.innerHTML = "<b>" + Number(m.score).toFixed(1) + "</b>";
+        if (bsTd) bsTd.innerHTML = fmtSignedHtml(m.bias_pct, true);
+        if (chTd) chTd.innerHTML = fmtSignedHtml(m.foreign_lots, false) + " / " + fmtSignedHtml(m.trust_lots, false);
+        if (ovTd) ovTd.textContent = Math.round(Number(m.overhead_pct || 0)) + "%";
+        if (actTd) actTd.innerHTML = badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level);
+        if (rrTd) rrTd.textContent = (m.rr !== null && m.rr !== undefined) ? (Number(m.rr).toFixed(2) + "x") : "–";
       }});
+
+      rows.sort(function(a, b) {{
+        return (Number(b.getAttribute("data-sort-score")) || 0) - (Number(a.getAttribute("data-sort-score")) || 0);
+      }});
+      rows.forEach(function(tr, idx) {{
+        var rTd = tr.querySelector("td.tf-rank");
+        if (rTd) rTd.innerHTML = '<span class="rank-num ' + (idx < 2 ? "top" : "") + '">' + (idx + 1) + '</span>';
+        tbody.appendChild(tr);
+      }});
+      applyWatchlistGroupOverrides();
     }});
   }}
 
