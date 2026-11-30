@@ -374,3 +374,64 @@ def test_screener_risk_badges_and_knife_5add_mutex() -> None:
     assert 'class="badge sig-lowliq"' in html_out
     assert "\x08" not in html_out
 
+
+def test_price_fetcher_heals_yfinance_trailing_nan_with_finmind_and_passes_data_gate(monkeypatch) -> None:
+    """Gate 7 P0 Regression: reproduce yfinance 2026-11-30 trailing NaN outage and verify self-healing via FinMind."""
+    import datetime
+    from radar.fetchers import price as price_mod
+    from radar.verifiers.data_gate import verify_input_data
+
+    dates = pd.bdate_range(end="2026-11-30", periods=25)
+    opens = [2145.0] * 24 + [float("nan")]
+    highs = [2180.0] * 24 + [float("nan")]
+    lows = [2130.0] * 24 + [float("nan")]
+    closes = [2180.0] * 24 + [float("nan")]
+    vols = [37731063.0] * 24 + [60053671.0]
+    corrupted_yf = pd.DataFrame(
+        {"Open": opens, "High": highs, "Low": lows, "Close": closes, "Volume": vols},
+        index=dates,
+    )
+    finmind_patch = pd.DataFrame(
+        {
+            "Open": [2145.0, 2225.0],
+            "High": [2180.0, 2295.0],
+            "Low": [2135.0, 2205.0],
+            "Close": [2180.0, 2280.0],
+            "Volume": [42505491.0, 67300182.0],
+        },
+        index=pd.to_datetime(["2026-11-27", "2026-11-30"]),
+    )
+
+    monkeypatch.setattr(price_mod.yf, "download", lambda *a, **kw: corrupted_yf)
+    monkeypatch.setattr(price_mod, "fetch_finmind_price_df", lambda code, start_date, timeout_sec=12: finmind_patch)
+
+    df, health = price_mod.fetch_price_history("2330", "TW", period="1mo")
+    assert health.ok is True
+    assert "+finmind" in health.source_name
+    assert str(df.index[-1].date()) == "2026-11-30"
+    assert float(df["Close"].iloc[-1]) == 2280.0
+    assert np.isfinite(df["Close"].to_numpy()).all()
+
+    gate = verify_input_data(
+        WatchlistItem(code="2330", name="台積電", market="TW"),
+        df,
+        [health],
+        reference_date=datetime.date(2026, 12, 1),
+    )
+    assert gate.passed is True, f"DataGate should pass after FinMind self-heal: {gate.blocking_errors}"
+
+    # Even if FinMind is offline, trailing NaN row MUST still be dropped so DataGate does not fail D02
+    monkeypatch.setattr(price_mod, "fetch_finmind_price_df", lambda code, start_date, timeout_sec=12: pd.DataFrame())
+    df_fb, health_fb = price_mod.fetch_price_history("2330", "TW", period="1mo")
+    assert health_fb.ok is True
+    assert str(df_fb.index[-1].date()) == "2026-11-27"
+    assert float(df_fb["Close"].iloc[-1]) == 2180.0
+    gate_fb = verify_input_data(
+        WatchlistItem(code="2330", name="台積電", market="TW"),
+        df_fb,
+        [health_fb],
+        reference_date=datetime.date(2026, 12, 1),
+    )
+    assert gate_fb.passed is True, f"DataGate should pass with NaN-stripped fallback: {gate_fb.blocking_errors}"
+
+

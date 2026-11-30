@@ -99,6 +99,33 @@ jobs:
           fi
           python -m radar.main --no-open $NOTIFY_FLAG $EXTRA_ARGS
 
+      - name: Gate 6/8 發布前生產報表健康度否決閘門（禁發空表或大規模 DataGate 阻斷）
+        run: |
+          python - << 'PY'
+          import pathlib, re, sys
+          p = pathlib.Path("outputs/reports/index.html")
+          if not p.is_file():
+              print("VETO: outputs/reports/index.html 不存在！")
+              sys.exit(1)
+          txt = p.read_text(encoding="utf-8")
+          if "\x08" in txt:
+              print("VETO: 報表包含 raw \\x08 控制字元！")
+              sys.exit(1)
+          tbody_m = re.search(r'<tbody[^>]*id="overview-tbody"[^>]*>(.*?)</tbody>', txt, flags=re.S)
+          if not tbody_m:
+              print("VETO: 找不到 01 自選股總覽表 overview-tbody！")
+              sys.exit(1)
+          tbody = tbody_m.group(1)
+          total_rows = len(re.findall(r'<tr data-wl-code="', tbody))
+          blocked_rows = len(re.findall(r'DataGate 阻斷', tbody))
+          valid_rows = total_rows - blocked_rows
+          print(f"Gate 8 Check: total_rows={total_rows}, valid_rows={valid_rows}, blocked_rows={blocked_rows}")
+          if total_rows == 0 or valid_rows == 0 or (blocked_rows / max(total_rows, 1)) > 0.3:
+              print("VETO: 超過 30% 或全部自選股遭 DataGate 阻斷，中止 GitHub Pages 覆蓋發布以保護線上報表！")
+              sys.exit(1)
+          print("Gate 8 PASSED: 線上報表健康度達標，放行部署。")
+          PY
+
       - name: 打包最新 HTML 日報供 GitHub Pages 發佈
         uses: actions/upload-pages-artifact@v3
         with:
