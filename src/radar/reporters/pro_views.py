@@ -1813,10 +1813,34 @@ PRO_VIEWS_JS = r"""
     });
   }
 
-  // 在 01 總覽表點擊任何一檔股票的 K 線格或 MACD 格，立即開啟詳細互動視窗（沿用總覽表目前選取週期）
+  // 在 01 總覽表點擊任何一檔股票名稱、K 線格或 MACD 格，皆可立即進入詳情（雲端標的前往完整個股報告；本機即時標的開啟 16 週期互動大圖視窗）
   var ovTbodyClick = document.getElementById("overview-tbody");
   if (ovTbodyClick) {
     ovTbodyClick.addEventListener("click", function(e) {
+      var stockLink = e.target.closest("a.wl-stock-link[data-stock-code]");
+      if (stockLink) {
+        e.preventDefault();
+        var sCode = String(stockLink.getAttribute("data-stock-code") || "").trim().toUpperCase();
+        if (!sCode) return;
+        var card = document.getElementById("stock-" + sCode);
+        if (card) {
+          card.style.display = "";
+          card.scrollIntoView({ behavior: "smooth", block: "start" });
+          card.style.outline = "2px solid var(--accent-hi)";
+          setTimeout(function() { card.style.outline = ""; }, 1800);
+          return;
+        }
+        var activeTfBtn0 = document.querySelector("#master-tf-tabs button.primary[data-tf-key]");
+        var curKey0 = activeTfBtn0 ? activeTfBtn0.getAttribute("data-tf-key") : "1m";
+        var curBars0 = activeTfBtn0 ? (parseInt(activeTfBtn0.getAttribute("data-tf-bars"), 10) || 22) : 22;
+        if (STOCK_SERIES && STOCK_SERIES[sCode]) {
+          openChartDetailModal(sCode, curKey0, curBars0);
+        } else {
+          if (typeof queueFetchLocalStocks === "function") queueFetchLocalStocks([sCode], false);
+          if (typeof showToast === "function") showToast("⏳ 正在補抓 " + sCode + " 完整 K 線與法人籌碼，請稍候再點一次即可開啟互動視窗");
+        }
+        return;
+      }
       var cell = e.target.closest("td.kline-cell, td.macd-cell");
       if (!cell) return;
       var code = cell.getAttribute("data-code");

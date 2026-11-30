@@ -677,7 +677,70 @@ def test_spacex_accuracy_red_flag_intraday_volume_and_live_quote_engine() -> Non
     assert "function refreshLiveRealtimeQuotes(" in html_text
     assert "function updateMarketCardWithLiveQuote(" in html_text
     assert "function updatePackWithLiveQuote(" in html_text
+    assert 'class="wl-stock-link"' in html_text
+    assert 'data-stock-code="2330"' in html_text
+    assert 'e.target.closest("a.wl-stock-link[data-stock-code]")' in html_text
+    assert "rallyShield" in html_text
     assert "\x08" not in html_text
+
+    # 4. Limit-up / rallying stock (+9.96% today, >=0% over 3d) must NEVER be mislabeled 三逃 even if close < ma20
+    from radar.engines.scoring import compute_constitution_signals
+
+    rally_tech = TechSnapshot(
+        date="2026-11-30",
+        close=149.0,
+        pct_change=9.96,
+        volume_lots=5000,
+        vol_ma5_lots=4000,
+        ma5=138.0,
+        ma10=140.0,
+        ma20=152.0,
+        ma60=155.0,
+        kd_k=60.0,
+        kd_d=50.0,
+        rsi14=55.0,
+        macd_hist=0.2,
+        atr14=5.0,
+        atr_pct=3.3,
+        bias_ma5_pct=7.9,
+        bias_ma20_pct=-2.0,
+        support_20d=120.0,
+        resistance_20d=160.0,
+        ma_bull_aligned=False,
+        volume_ratio=1.25,
+        tech_score=1,
+        tech_reasons=[],
+    )
+    rally_factors = FactorScores(
+        momentum=68.0,
+        stability=55.0,
+        chips=60.0,
+        value=62.0,
+        composite_score=62.0,
+        overhead_supply_pct=70.0,
+        ref_buy_low=140.0,
+        ref_buy_high=148.0,
+        ref_stop_loss=130.0,
+        ref_target_price=165.0,
+    )
+    high_r = RiskAssessment(
+        risk_score=65.0,
+        risk_level="high",
+        risk_penalty=10.0,
+        red_flags=[],
+        risk_flags=[],
+        red_flag_capped=False,
+        adjusted_score=52.0,
+    )
+    tags_rally = compute_constitution_signals(
+        tech=rally_tech,
+        factors=rally_factors,
+        risk=high_r,
+        tf_metrics={"3d": {"pct_change": 8.3}, "5d": {"pct_change": 12.0}},
+        code="2472",
+    )
+    assert "三逃" not in [t["short"] for t in tags_rally]
+
 
 
 

@@ -663,17 +663,20 @@ def compute_constitution_signals(
     tags: list[dict[str, str]] = []
 
     # 1. 三逃（三日快逃）：短線急挫破線 / 法人連倒 / 高風險紅旗破線 / 重套牢破底
+    # 防呆：當日大漲 >= +2% 且近3日非負（例如漲停板 +9.96%），除非官方紅旗/處置且下跌，絕不誤標「三逃」
     esc_reasons: list[str] = []
-    if pct_3d <= -5.0 and (tech.close < tech.ma5 or tech.close < tech.ma20) and (tech.macd_hist < 0 or pct_1d <= -2.5):
-        esc_reasons.append(f"近3日急跌 {pct_3d:+.1f}% 且破短期均線")
-    if pct_3d <= -3.5 and tech.close < tech.ma20 and (
-        (inst_5d is not None and inst_5d < 0) or (chips is not None and chips.foreign_streak_days <= -3)
-    ):
-        esc_reasons.append(f"近3日 {pct_3d:+.1f}% 破月線且法人偏空")
-    if (risk.red_flag_capped or risk.risk_level == "high") and (pct_3d <= -2.0 or pct_1d <= -3.0 or tech.close < tech.ma20):
-        esc_reasons.append("高風險/紅旗警訊且走勢轉弱")
-    if pct_3d <= -4.0 and ov >= 65.0:
-        esc_reasons.append(f"近3日 {pct_3d:+.1f}% 且上方套牢重({ov:.0f}%)")
+    rally_shield = (pct_1d >= 2.0 and pct_3d >= 0.0 and not risk.red_flag_capped)
+    if not rally_shield:
+        if pct_3d <= -5.0 and (tech.close < tech.ma5 or tech.close < tech.ma20) and (tech.macd_hist < 0 or pct_1d <= -2.5):
+            esc_reasons.append(f"近3日急跌 {pct_3d:+.1f}% 且破短期均線")
+        if pct_3d <= -3.5 and tech.close < tech.ma20 and (
+            (inst_5d is not None and inst_5d < 0) or (chips is not None and chips.foreign_streak_days <= -3)
+        ):
+            esc_reasons.append(f"近3日 {pct_3d:+.1f}% 破月線且法人偏空")
+        if (risk.red_flag_capped or risk.risk_level == "high") and (pct_3d <= -2.0 or pct_1d <= -3.0):
+            esc_reasons.append("高風險/紅旗警訊且走勢轉弱")
+        if pct_3d <= -4.0 and ov >= 65.0:
+            esc_reasons.append(f"近3日 {pct_3d:+.1f}% 且上方套牢重({ov:.0f}%)")
 
     if esc_reasons:
         tags.append(

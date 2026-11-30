@@ -929,7 +929,7 @@ def render_html_report(
         overview_rows.append(
             f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
             f'<td class="tf-rank"><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
-            f'<td class="l col-target"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
+            f'<td class="l col-target"><a href="#stock-{_esc(r.item.code)}" class="wl-stock-link" data-stock-code="{_esc(r.item.code)}" title="點擊檢視個股詳細報告"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
             f'<div class="wl-row-grp-wrap" style="margin-top:2px;display:flex;gap:3px;flex-wrap:wrap;">{grp_badges}</div></td>'
             f'<td class="mono tf-close"><div>{r.tech.close:.2f}</div><div class="today-chg">今 {_fmt_pct(r.tech.pct_change)}</div></td>'
             f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
@@ -2319,7 +2319,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     tr.setAttribute("data-local-wl", "1");
     tr.innerHTML =
       '<td class="tf-rank"><span class="rank-num">–</span></td>' +
-      '<td class="l col-target"><b>' + escHtml(name) + '</b> <span class="mono dim small">' + escHtml(code) + '.' + escHtml(market) + '</span>' + regBadges + ' <span class="badge warn" title="本機新增並由官方 FinMind 即時補抓 K 線與法人籌碼">⚡即時</span>' +
+      '<td class="l col-target"><a href="#stock-' + escHtml(code) + '" class="wl-stock-link" data-stock-code="' + escHtml(code) + '" title="點擊開啟詳細 K 線 / MACD 與法人籌碼視窗"><b>' + escHtml(name) + '</b></a> <span class="mono dim small">' + escHtml(code) + '.' + escHtml(market) + '</span>' + regBadges + ' <span class="badge warn" title="本機新增並由官方 FinMind 即時補抓 K 線與法人籌碼">⚡即時</span>' +
       '<div class="wl-row-grp-wrap" style="margin-top:2px;display:flex;gap:3px;flex-wrap:wrap;">' + grpBadges + '</div></td>' +
       '<td class="mono tf-close"><div>' + closeTxt + '</div><div class="today-chg">' + ((cand && cand.pct !== null && cand.pct !== undefined) ? ('今 ' + fmtSignedHtml(cand.pct, true)) : '') + '</div></td>' +
       '<td class="mono tf-pct">' + pctHtml + '</td>' +
@@ -2620,10 +2620,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var isEtf = String(code || "").toUpperCase().indexOf("00") === 0;
 
     var escReasons = [];
-    if (pct3d <= -5.0 && (cNow < ma5 || cNow < ma20) && (hist < 0 || pct1d <= -2.5)) escReasons.push("近3日急跌 " + pct3d.toFixed(1) + "% 且破短期均線");
-    if (pct3d <= -3.5 && cNow < ma20 && inst5d !== null && inst5d < 0) escReasons.push("近3日 " + pct3d.toFixed(1) + "% 破月線且法人偏空");
-    if ((hasDisp || riskLvl === "high") && (pct3d <= -2.0 || pct1d <= -3.0 || cNow < ma20)) escReasons.push("高風險/處置警訊且走勢轉弱");
-    if (pct3d <= -4.0 && ov >= 65) escReasons.push("近3日 " + pct3d.toFixed(1) + "% 且上方套牢重(" + Math.round(ov) + "%)");
+    var rallyShield = (pct1d >= 2.0 && pct3d >= 0.0 && !hasDisp);
+    if (!rallyShield) {{
+      if (pct3d <= -5.0 && (cNow < ma5 || cNow < ma20) && (hist < 0 || pct1d <= -2.5)) escReasons.push("近3日急跌 " + pct3d.toFixed(1) + "% 且破短期均線");
+      if (pct3d <= -3.5 && cNow < ma20 && inst5d !== null && inst5d < 0) escReasons.push("近3日 " + pct3d.toFixed(1) + "% 破月線且法人偏空");
+      if ((hasDisp || riskLvl === "high") && (pct3d <= -2.0 || pct1d <= -3.0)) escReasons.push("高風險/處置警訊且走勢轉弱");
+      if (pct3d <= -4.0 && ov >= 65) escReasons.push("近3日 " + pct3d.toFixed(1) + "% 且上方套牢重(" + Math.round(ov) + "%)");
+    }}
     if (escReasons.length) {{
       tags.push({{ key: "3esc", short: "三逃", label: "三日快逃", reason: "三日快逃：" + escReasons.slice(0, 2).join("；") }});
       return tags;
@@ -2682,6 +2685,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var cache = loadLiveSeriesCache();
       if (cache.items[c] && Array.isArray(cache.items[c].ohlc) && cache.items[c].ohlc.length) {{
         STOCK_SERIES[c] = cache.items[c];
+        STOCK_SERIES[c].sig_tags = computeClientConstitutionTagsJs(c, STOCK_SERIES[c].ohlc, STOCK_SERIES[c].macd, STOCK_SERIES[c].tf, findMarketRowByCode(c));
         if (STOCK_SERIES[c].close > 0) KNOWN_PRICES[c] = STOCK_SERIES[c].close;
         applySeriesToOverviewRow(c);
         return Promise.resolve();
