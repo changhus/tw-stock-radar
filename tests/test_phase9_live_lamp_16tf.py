@@ -393,3 +393,12 @@ def test_calendar_lookback_distinguishes_10d_vs_2w_and_market_detail_modal() -> 
     assert 'data-mm-key="1m"' in html_text
     assert 'data-mm-key="1y"' in html_text
 
+    # Smart batch watchlist import & group restore
+    assert 'id="wl-batch-modal"' in html_text
+    assert 'id="wb-raw-input"' in html_text
+    assert 'id="wb-confirm-btn"' in html_text
+    assert "function parseSmartStockInput(" in html_text
+    assert "function upsertWatchlistStocksToGroup(" in html_text
+    assert "wl-restore-default-btn" in html_text
+    assert "\x08" not in html_text  # guard against unescaped \b in Python f-string regexes
+

@@ -1239,6 +1239,12 @@ th.l, td.l {{ text-align: left; white-space: normal; }}
 .grp-check-grid {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }}
 .grp-check-item {{ display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--sub); cursor: pointer; font-size: 14.5px; }}
 .grp-check-item input {{ width: auto; margin: 0; accent-color: var(--accent); }}
+.wb-modal-box {{ max-width: 780px; }}
+.wb-textarea {{ width: 100%; min-height: 132px; background: var(--sub); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 9px; padding: 10px 12px; font-family: var(--font-mono); font-size: 14.5px; line-height: 1.5; resize: vertical; }}
+.wb-preview-box {{ margin-top: 10px; background: var(--sub); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; max-height: 220px; overflow-y: auto; }}
+.wb-preview-list {{ display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }}
+.wb-item {{ display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); font-size: 14px; cursor: pointer; }}
+.wb-item input {{ width: auto; margin: 0; accent-color: var(--accent); }}
 .rank-num {{ display: inline-flex; justify-content: center; align-items: center; min-width: 24px; height: 24px; border-radius: 5px; font-family: var(--font-mono); font-size: 15px; background: var(--chip); color: var(--muted); }}
 .rank-num.top {{ background: var(--accent-soft); color: var(--accent-hi); font-weight: 700; }}
 .kline {{ width: 86px; height: 26px; display: inline-block; vertical-align: middle; }}
@@ -1454,6 +1460,53 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <button type="button" class="btn danger" id="wl-grp-remove-btn">🗑️ 移出自選</button>
       </div>
       <button type="button" class="btn primary" id="wl-grp-save-btn">✓ 儲存多分組</button>
+    </div>
+  </div>
+</div>
+
+<!-- 1.6 智慧批次加入自選／分組 Modal（支援代號、股名、貼上表格、自動過濾價格與漲跌幅） -->
+<div class="modal-backdrop no-print" id="wl-batch-modal" role="dialog" aria-modal="true">
+  <div class="modal wb-modal-box">
+    <div class="sec-head" style="margin-bottom:8px;">
+      <h2 style="margin:0;font-size:19.5px;">⚡ 智慧批次加入自選股／指定分組</h2>
+      <button type="button" class="btn" id="close-wb-btn">關閉</button>
+    </div>
+    <div class="small dim" style="margin-bottom:10px;">
+      直接貼上<b>單檔代號、多檔代號、純中文股名</b>，或整張 <b>AI / LINE / Excel 表格</b>（例：<code>009816 凱基台灣TOP50 13.67 -0.29%</code> 或 <code>台積電、鴻海、廣運、華邦電</code>），系統會自動判別標的、過濾成交價與漲跌幅，並於加入後立刻透過官方 FinMind 補抓 1 年 K 線、MACD 與法人籌碼！
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:8px;margin-bottom:8px;">
+      <label class="fld"><span>加入至目標分組</span>
+        <select id="wb-group-select"></select>
+      </label>
+      <label class="fld"><span>或直接輸入全新分組名稱（選填，優先套用）</span>
+        <input type="text" id="wb-new-group-input" placeholder="例：朋友ETF、半導體權值、自選股6">
+      </label>
+    </div>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px;" class="small">
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="radio" name="wb-mode" value="add" checked style="width:auto;"> ➕ 加入此分組（保留原有其他分組）</label>
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="radio" name="wb-mode" value="move" style="width:auto;"> 🔀 移至此分組（覆蓋原有分組）</label>
+    </div>
+    <textarea class="wb-textarea" id="wb-raw-input" placeholder="可直接貼上多行清單、代號或股名，例如：&#10;009816 凱基台灣 TOP50 13.67 -0.29%&#10;009815 大華美國 MAG7+ 10.78 +1.60%&#10;6125 廣運 / 2344 華邦電 / 台積電 鴻海"></textarea>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn" id="wb-copy-ocr-prompt-btn" style="padding:3px 10px;font-size:13.5px;">📷 複製截圖 AI 辨識提示詞</button>
+        <button type="button" class="btn" id="wb-clear-btn" style="padding:3px 10px;font-size:13.5px;">🧹 清空輸入</button>
+      </div>
+      <div class="small dim" id="wb-parse-hint">貼上後下方自動即時判別</div>
+    </div>
+    <div class="wb-preview-box" id="wb-preview-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span class="small" id="wb-preview-summary">尚未輸入股票代號或股名</span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn" id="wb-check-all-btn" style="padding:2px 8px;font-size:12.5px;">全選</button>
+          <button type="button" class="btn" id="wb-uncheck-all-btn" style="padding:2px 8px;font-size:12.5px;">全不選</button>
+        </div>
+      </div>
+      <div class="wb-preview-list" id="wb-preview-list"></div>
+    </div>
+    <div class="wl-toolbar" style="margin-top:10px;padding-top:10px;">
+      <div class="small dim">※ 新增後將立刻顯示於上方 01 自選列並保存於本機瀏覽器</div>
+      <button type="button" class="btn primary" id="wb-confirm-btn">✓ 確認批次加入自選（0 檔）</button>
     </div>
   </div>
 </div>
@@ -3314,17 +3367,316 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       html += '<button type="button" class="btn ' + (activeWlOwner === o ? "primary" : "") + '" data-wl-owner="' + escHtml(o) + '">🏷️ ' + escHtml(o) + ' (' + cnt + ')</button>';
     }});
     html += '<button type="button" class="btn" id="wl-add-owner-btn">＋ 新增分組</button>';
-    html += '<button type="button" class="btn" id="wl-assign-btn">🏷️ 加入分組</button>';
+    html += '<button type="button" class="btn primary" id="wl-assign-btn">⚡ 批次加入／分組</button>';
+    if (localWlRemoved.length) {{
+      html += '<button type="button" class="btn" id="wl-restore-default-btn" title="一鍵還原原本雲端預設清單中曾被移除的標的">↩️ 還原預設 (' + localWlRemoved.length + ')</button>';
+    }}
     host.innerHTML = html;
     applyWatchlistGroupOverrides();
   }}
+
+  // ======================== 智慧批次解析（代號 / 股名 / 貼上表格自動過濾價格與漲跌幅） ========================
+  var NAME_TO_CODE_ENTRIES = null;
+  function getNameToCodeEntries() {{
+    if (NAME_TO_CODE_ENTRIES) return NAME_TO_CODE_ENTRIES;
+    var map = {{}};
+    function reg(name, code, market) {{
+      var n = String(name || "").replace(/\\s+/g, "").trim();
+      var c = String(code || "").trim().toUpperCase();
+      if (!n || n.length < 2 || !c) return;
+      if (!map[n]) map[n] = {{ code: c, name: String(name || "").trim(), market: market || "TW" }};
+    }}
+    Object.keys(SECURITY_DIRECTORY || {{}}).forEach(function(c) {{
+      var rec = SECURITY_DIRECTORY[c];
+      if (Array.isArray(rec) && rec[0]) reg(rec[0], c, rec[1] || "TW");
+    }});
+    (ALL_MARKET_CANDIDATES || []).forEach(function(r) {{
+      if (r && r.c && r.n) reg(r.n, r.c, r.m || "TW");
+    }});
+    (INITIAL_WATCHLIST || []).forEach(function(it) {{
+      if (it && it.code && it.name) reg(it.name, it.code, it.market || "TW");
+    }});
+    NAME_TO_CODE_ENTRIES = Object.keys(map).sort(function(a, b) {{ return b.length - a.length; }}).map(function(k) {{
+      return {{ key: k, code: map[k].code, name: map[k].name, market: map[k].market }};
+    }});
+    return NAME_TO_CODE_ENTRIES;
+  }}
+
+  function resolveBatchCodeMeta(code, hintName) {{
+    var c = String(code || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var dir = lookupLocalDir(c);
+    var cand = findMarketRowByCode(c);
+    var init = INITIAL_WATCHLIST.find(function(x) {{ return String(x.code || "").toUpperCase() === c; }});
+    var name = (dir && dir.name) || (cand && cand.n) || (init && init.name) || (hintName && hintName.trim()) || c;
+    var market = (dir && dir.market) || (cand && cand.m) || (init && init.market) || "TW";
+    var inWl = watchlist.some(function(x) {{ return String(x.code || "").toUpperCase() === c; }});
+    var wasRemoved = localWlRemoved.indexOf(c) >= 0;
+    return {{ code: c, name: name, market: market, inWl: inWl, wasRemoved: wasRemoved, known: !!(dir || cand || init) }};
+  }}
+
+  function parseSmartStockInput(rawText) {{
+    var txt = String(rawText || "");
+    if (!txt.trim()) return [];
+    var seen = {{}};
+    var results = [];
+    function pushItem(code, hintName) {{
+      var c = String(code || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+      if (!/^(?:00\\d{{2,4}}[A-Z]?|[1-9]\\d{{3}})$/.test(c)) return;
+      if (seen[c]) return;
+      seen[c] = true;
+      results.push(resolveBatchCodeMeta(c, hintName));
+    }}
+
+    var lines = txt.split(/\\r?\\n/);
+    var nameEntries = getNameToCodeEntries();
+
+    lines.forEach(function(rawLine) {{
+      var ln = rawLine.trim();
+      if (!ln) return;
+      // 跳過純表格分隔線或純標題列
+      if (/^[\\|\\-\\s:=]+$/.test(ln)) return;
+      if (/^(股票代號|代號|證券代號)/.test(ln.replace(/^\\|/, "").trim())) return;
+
+      // 1) 偵測是否為「表格單列」（開頭就是股票/ETF 代號，後面跟著名稱或成交價/漲跌幅，如「2454  聯發科  3680  -0.67%」）
+      var cleanTbl = ln.replace(/^\\|+/, "").trim();
+      var leadM = cleanTbl.match(/^(00\\d{{2,4}}[A-Z]?|[1-9]\\d{{3}})(?:\\.TWO?|\\b)(.*)$/i);
+      var looksLikeTableRow = false;
+      if (leadM) {{
+        var rest = (leadM[2] || "").replace(/^[\\s\\|,;\\t]+/, "");
+        // 若該列含 %、小數價格、Tab 分隔、Markdown | 分隔，或代號後方緊接中文字（如「2454 聯發科 3680」），視為單一標的列，避免把 3680/2180/1125 股價誤判成股票代號！
+        if (/%|\\t|\\||\\d+\\.\\d+|[\\u4e00-\\u9fff]/.test(rest)) {{
+          // 例外：若是「2330 台積電、2317 鴻海」多檔並排（同一行出現 2 個以上「代號+空白+中文」），則改用並排解析
+          var multiPairMatches = cleanTbl.match(/(?:00\\d{{2,4}}[A-Z]?|[1-9]\\d{{3}})\\s*[\\u4e00-\\u9fff]/gi);
+          if (!multiPairMatches || multiPairMatches.length <= 1) {{
+            looksLikeTableRow = true;
+            var colParts = rest.split(/\\t|\\|/);
+            var namePart = "";
+            if (colParts.length >= 2) {{
+              namePart = colParts[0].trim();
+            }} else {{
+              var nmM = rest.match(/^([^\\d\\t\\|]+?(?:\\s*(?:TOP50|MAG7\\+|S&P500|50|AI[^\\s\\d]*))?)(?=\\s+[+-]?\\d|$)/i);
+              namePart = (nmM && nmM[1]) ? nmM[1].trim() : rest.replace(/[+-]?\\d+(?:\\.\\d+)?%?/g, " ").trim();
+            }}
+            pushItem(leadM[1], namePart);
+          }}
+        }}
+      }}
+      if (looksLikeTableRow) return;
+
+      // 2) 多檔並排代號解析（先剔除帶小數點的價格、百分比、帶「元/張/億」的數字）
+      var stripped = ln
+        .replace(/[+-]?\\d+\\.\\d+%?/g, " ")
+        .replace(/[+-]?\\d+(?:,\\d+)*\\s*(?:%|元|張|股|億|萬|百萬)/g, " ");
+      var codeRe = /(?:^|[\\s,，、;；\\/|(\\[【])(00\\d{{2,4}}[A-Z]?|[1-9]\\d{{3}})(?:\\.TWO?)?(?=$|[\\s,，、;；\\/|)\\]】\\u4e00-\\u9fff])/gi;
+      var m;
+      while ((m = codeRe.exec(stripped)) !== null) {{
+        var rawC = m[1].toUpperCase();
+        // 避免把年份 (2024~2027) 當成代號
+        if (rawC === "2024" || rawC === "2025" || rawC === "2026" || rawC === "2027") continue;
+        pushItem(rawC, "");
+      }}
+
+      // 3) 若該行有中文字，用官方股名反向查表（支援直接貼「台積電、鴻海、廣運、華邦電」！）
+      var compact = ln.replace(/\\s+/g, "");
+      if (/[\\u4e00-\\u9fff]{{2,}}/.test(compact)) {{
+        var workTxt = compact;
+        for (var ni = 0; ni < nameEntries.length; ni++) {{
+          var ent = nameEntries[ni];
+          if (workTxt.indexOf(ent.key) >= 0) {{
+            pushItem(ent.code, ent.name);
+            workTxt = workTxt.split(ent.key).join(" ");
+            if (!/[\\u4e00-\\u9fff]{{2,}}/.test(workTxt)) break;
+          }}
+        }}
+      }}
+    }});
+    return results;
+  }}
+
+  var wbModalEl = document.getElementById("wl-batch-modal");
+  var wbRawInput = document.getElementById("wb-raw-input");
+  var wbParsedCache = [];
+
+  function renderBatchPreview() {{
+    var listEl = document.getElementById("wb-preview-list");
+    var sumEl = document.getElementById("wb-preview-summary");
+    var btnEl = document.getElementById("wb-confirm-btn");
+    if (!listEl || !wbRawInput) return;
+    wbParsedCache = parseSmartStockInput(wbRawInput.value);
+    if (!wbParsedCache.length) {{
+      listEl.innerHTML = '<span class="small dim">貼上代號（如 2330、009816）或股名（如 台積電、廣運、華邦電），系統會自動判別並顯示於此</span>';
+      if (sumEl) sumEl.textContent = "尚未辨識出股票代號或股名";
+      if (btnEl) btnEl.textContent = "✓ 確認批次加入自選（0 檔）";
+      return;
+    }}
+    var newCnt = 0, restoreCnt = 0, exCnt = 0;
+    listEl.innerHTML = wbParsedCache.map(function(it, idx) {{
+      var tag = "";
+      if (it.wasRemoved) {{ restoreCnt++; tag = '<span class="badge ok" style="font-size:11.5px;padding:1px 5px;">↩️還原</span>'; }}
+      else if (it.inWl) {{ exCnt++; tag = '<span class="badge accent" style="font-size:11.5px;padding:1px 5px;">已存在</span>'; }}
+      else {{ newCnt++; tag = '<span class="badge warn" style="font-size:11.5px;padding:1px 5px;">⚡新增</span>'; }}
+      return '<label class="wb-item"><input type="checkbox" data-wb-idx="' + idx + '" checked><b>' + escHtml(it.name) + '</b> <span class="mono dim small">' + escHtml(it.code) + '.' + escHtml(it.market) + '</span> ' + tag + '</label>';
+    }}).join("");
+    if (sumEl) {{
+      sumEl.innerHTML = '已自動辨識 <b>' + wbParsedCache.length + '</b> 檔（新增 ' + newCnt + ' · 還原 ' + restoreCnt + ' · 已在自選 ' + exCnt + '）';
+    }}
+    updateBatchConfirmCount();
+  }}
+
+  function updateBatchConfirmCount() {{
+    var listEl = document.getElementById("wb-preview-list");
+    var btnEl = document.getElementById("wb-confirm-btn");
+    if (!listEl || !btnEl) return;
+    var cnt = listEl.querySelectorAll('input[type="checkbox"]:checked').length;
+    btnEl.textContent = "✓ 確認批次加入自選（" + cnt + " 檔）";
+  }}
+
+  function openBatchImportModal() {{
+    if (!wbModalEl) return;
+    var sel = document.getElementById("wb-group-select");
+    if (sel) {{
+      var owners = getAllOwners();
+      var defG = (activeWlOwner && activeWlOwner !== "all") ? activeWlOwner : "自選股1";
+      sel.innerHTML = owners.map(function(o) {{
+        return '<option value="' + escHtml(o) + '"' + (o === defG ? ' selected' : '') + '>' + escHtml(o) + '</option>';
+      }}).join("");
+    }}
+    var newInp = document.getElementById("wb-new-group-input");
+    if (newInp) newInp.value = "";
+    wbModalEl.classList.add("open");
+    renderBatchPreview();
+    if (wbRawInput) setTimeout(function() {{ wbRawInput.focus(); }}, 50);
+  }}
+
+  function upsertWatchlistStocksToGroup(items, targetGrp, replaceMode) {{
+    if (!items || !items.length) return;
+    var grp = String(targetGrp || "自選股1").trim() || "自選股1";
+    if (DEFAULT_OWNERS.indexOf(grp) < 0 && customOwners.indexOf(grp) < 0) customOwners.push(grp);
+    var needFetch = [];
+    var addedCnt = 0, restoredCnt = 0, updatedCnt = 0;
+
+    items.forEach(function(meta) {{
+      var code = String(meta.code || "").trim().toUpperCase();
+      if (!code) return;
+      var wasRem = localWlRemoved.indexOf(code) >= 0;
+      if (wasRem) {{
+        localWlRemoved = localWlRemoved.filter(function(c) {{ return c !== code; }});
+        restoredCnt++;
+      }}
+      var existing = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === code; }});
+      var curGrps = existing ? getItemGroups(code, "") : [];
+      var nextGrps = replaceMode ? [grp] : (curGrps.indexOf(grp) >= 0 ? curGrps.slice() : curGrps.concat([grp]));
+      if (!nextGrps.length) nextGrps = [grp];
+      wlGroupOverrides[code] = nextGrps.slice();
+
+      if (existing) {{
+        existing.groups = nextGrps.slice();
+        existing.group = nextGrps[0];
+        if (meta.name && existing.name === code) existing.name = meta.name;
+        updatedCnt++;
+      }} else {{
+        var isCloudInit = INITIAL_WATCHLIST.some(function(x) {{ return String(x.code || "").toUpperCase() === code; }});
+        var newItem = {{
+          code: code, name: meta.name || code, market: meta.market || "TW",
+          en_keywords: "", group: nextGrps[0], groups: nextGrps.slice(),
+          is_local_added: (!IS_SERVER_MODE && !isCloudInit)
+        }};
+        watchlist.push(newItem);
+        if (!IS_SERVER_MODE && !isCloudInit) {{
+          localWlAdded = localWlAdded.filter(function(x) {{ return String(x.code || "").toUpperCase() !== code; }});
+          localWlAdded.push({{ code: code, name: newItem.name, market: newItem.market, en_keywords: "", group: nextGrps[0], groups: nextGrps.slice() }});
+        }}
+        if (!wasRem) addedCnt++;
+      }}
+      localWlAdded.forEach(function(it) {{
+        if (String(it.code || "").toUpperCase() === code) {{ it.groups = nextGrps.slice(); it.group = nextGrps[0]; }}
+      }});
+
+      var wlObj = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === code; }});
+      ensureOverviewRowForWatchlistItem(wlObj || {{ code: code, name: meta.name, market: meta.market, group: nextGrps[0], groups: nextGrps }});
+      if (!STOCK_SERIES[code] || !Array.isArray(STOCK_SERIES[code].ohlc) || !STOCK_SERIES[code].ohlc.length) {{
+        needFetch.push(code);
+      }}
+    }});
+
+    try {{
+      localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides));
+      localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners));
+      saveLocalWlDraft();
+    }} catch (err) {{}}
+
+    activeWlOwner = grp;
+    renderWlOwnerTabs();
+    syncAllQuickAddButtons();
+    updateRefreshLiveBtnVisibility();
+    renderPortfolioBook();
+
+    if (needFetch.length) queueFetchLocalStocks(needFetch, false);
+    if (IS_SERVER_MODE) {{
+      fetch("/api/watchlist", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ watchlist: watchlist }})
+      }}).catch(function() {{}});
+    }}
+    showToast("✓ 已成功處理 " + items.length + " 檔至「" + grp + "」（新增 " + addedCnt + " · 還原 " + restoredCnt + " · 更新分組 " + updatedCnt + "）" + (needFetch.length ? "，正在即時抓取 K 線 / MACD！" : ""));
+  }}
+
+  var closeWbBtn = document.getElementById("close-wb-btn");
+  if (closeWbBtn && wbModalEl) closeWbBtn.addEventListener("click", function() {{ wbModalEl.classList.remove("open"); }});
+  if (wbModalEl) wbModalEl.addEventListener("click", function(e) {{ if (e.target === wbModalEl) wbModalEl.classList.remove("open"); }});
+  if (wbRawInput) wbRawInput.addEventListener("input", renderBatchPreview);
+  var wbPrevListEl = document.getElementById("wb-preview-list");
+  if (wbPrevListEl) wbPrevListEl.addEventListener("change", updateBatchConfirmCount);
+  var wbChkAll = document.getElementById("wb-check-all-btn");
+  if (wbChkAll && wbPrevListEl) wbChkAll.addEventListener("click", function() {{
+    wbPrevListEl.querySelectorAll('input[type="checkbox"]').forEach(function(cb) {{ cb.checked = true; }});
+    updateBatchConfirmCount();
+  }});
+  var wbUnchkAll = document.getElementById("wb-uncheck-all-btn");
+  if (wbUnchkAll && wbPrevListEl) wbUnchkAll.addEventListener("click", function() {{
+    wbPrevListEl.querySelectorAll('input[type="checkbox"]').forEach(function(cb) {{ cb.checked = false; }});
+    updateBatchConfirmCount();
+  }});
+  var wbClearBtn = document.getElementById("wb-clear-btn");
+  if (wbClearBtn && wbRawInput) wbClearBtn.addEventListener("click", function() {{ wbRawInput.value = ""; renderBatchPreview(); wbRawInput.focus(); }});
+  var wbCopyOcrBtn = document.getElementById("wb-copy-ocr-prompt-btn");
+  if (wbCopyOcrBtn) wbCopyOcrBtn.addEventListener("click", function() {{
+    var pTxt = "請把這張台股截圖中的所有股票整理成每行一筆「代號 股名」的純文字清單（例如：009816 凱基台灣TOP50），不要加上價格或漲跌幅。";
+    if (navigator.clipboard && navigator.clipboard.writeText) {{
+      navigator.clipboard.writeText(pTxt).then(function() {{ showToast("✓ 已複製 AI 截圖辨識提示詞！貼到 Gemini/ChatGPT 辨識後再貼回此框即可一鍵匯入。"); }});
+    }} else {{
+      prompt("請複製以下提示詞：", pTxt);
+    }}
+  }});
+  var wbConfirmBtn = document.getElementById("wb-confirm-btn");
+  if (wbConfirmBtn) wbConfirmBtn.addEventListener("click", function() {{
+    if (!wbPrevListEl) return;
+    var chosen = [];
+    wbPrevListEl.querySelectorAll('input[type="checkbox"]:checked').forEach(function(cb) {{
+      var idx = parseInt(cb.getAttribute("data-wb-idx"), 10);
+      if (!isNaN(idx) && wbParsedCache[idx]) chosen.push(wbParsedCache[idx]);
+    }});
+    if (!chosen.length) {{ showToast("請先輸入並勾選至少 1 檔股票。"); return; }}
+    var newGrp = (document.getElementById("wb-new-group-input") ? document.getElementById("wb-new-group-input").value.trim() : "");
+    var selGrp = (document.getElementById("wb-group-select") ? document.getElementById("wb-group-select").value : "自選股1");
+    var targetGrp = newGrp || selGrp || "自選股1";
+    var modeRad = document.querySelector('input[name="wb-mode"]:checked');
+    var replaceMode = !!(modeRad && modeRad.value === "move");
+    upsertWatchlistStocksToGroup(chosen, targetGrp, replaceMode);
+    if (wbRawInput) wbRawInput.value = "";
+    if (wbModalEl) wbModalEl.classList.remove("open");
+  }});
+  document.addEventListener("keydown", function(e) {{
+    if (e.key === "Escape" && wbModalEl && wbModalEl.classList.contains("open")) wbModalEl.classList.remove("open");
+  }});
 
   var wlTabsEl = document.getElementById("wl-owner-tabs");
   if (wlTabsEl) {{
     wlTabsEl.addEventListener("click", function(e) {{
       var addBtn = e.target.closest("#wl-add-owner-btn");
       if (addBtn) {{
-        var name = prompt("請輸入新分組名稱（例：朋友A、親戚V、期望購買、避開清單、自選股6）：");
+        var name = prompt("請輸入新分組名稱（例：朋友ETF、半導體權值、期望買進、自選股6）：");
         if (name && name.trim()) {{
           var clean = name.trim();
           if (customOwners.indexOf(clean) < 0) customOwners.push(clean);
@@ -3336,29 +3688,27 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         }}
         return;
       }}
-      var assignBtn = e.target.closest("#wl-assign-btn");
-      if (assignBtn) {{
-        var codeIn = prompt("請輸入要加入分組的股票代號（例：2330）：");
-        if (!codeIn || !codeIn.trim()) return;
-        var code = codeIn.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
-        var owners = getAllOwners();
-        var targetGrp = prompt("請輸入要加入的分組（現有：" + owners.join(" / ") + "；同股可同時屬於多個分組）：", activeWlOwner === "all" ? "自選股2" : activeWlOwner);
-        if (!targetGrp || !targetGrp.trim()) return;
-        var grp = targetGrp.trim();
-        var tr = document.querySelector('#overview-tbody tr[data-wl-code="' + code + '"]');
-        var cur = getItemGroups(code, tr ? tr.getAttribute("data-wl-groups") : "");
-        if (cur.indexOf(grp) < 0) cur.push(grp);
-        wlGroupOverrides[code] = cur;
-        if (customOwners.indexOf(grp) < 0 && DEFAULT_OWNERS.indexOf(grp) < 0) customOwners.push(grp);
-        watchlist.forEach(function(it) {{ if (it.code === code) {{ it.groups = cur.slice(); it.group = cur[0]; }} }});
-        try {{
-          localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides));
-          localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners));
-        }} catch (err) {{}}
+      var restoreBtn = e.target.closest("#wl-restore-default-btn");
+      if (restoreBtn) {{
+        var cntR = localWlRemoved.length;
+        localWlRemoved = [];
+        saveLocalWlDraft();
+        INITIAL_WATCHLIST.forEach(function(it) {{
+          var c = String(it.code || "").toUpperCase();
+          if (!watchlist.some(function(x) {{ return String(x.code || "").toUpperCase() === c; }})) {{
+            watchlist.push(JSON.parse(JSON.stringify(it)));
+          }}
+          ensureOverviewRowForWatchlistItem(it);
+        }});
+        activeWlOwner = "all";
         renderWlOwnerTabs();
         syncAllQuickAddButtons();
-        renderPortfolioBook();
-        showToast("已將 " + code + " 加入「" + grp + "」（目前屬於：" + cur.join("、") + "）");
+        showToast("✓ 已還原 " + cntR + " 檔雲端預設自選股！");
+        return;
+      }}
+      var assignBtn = e.target.closest("#wl-assign-btn");
+      if (assignBtn) {{
+        openBatchImportModal();
         return;
       }}
       var b = e.target.closest("button[data-wl-owner]");
