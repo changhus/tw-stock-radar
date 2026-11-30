@@ -320,7 +320,18 @@ def run_daily_radar(
             records.append(StockReportRecord(item=item, data_gate=gate, news=combined_news, ai_mode="blocked"))
             continue
 
-        tech = compute_technicals(price_df)
+        # 盤中時段（台灣週一～週五 09:05~13:29）若最後一根日K為當日未收盤資料，改以盤中估量避免誤判「價漲量縮」
+        tw_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+        intraday_ratio: Optional[float] = None
+        if tw_now.weekday() < 5:
+            mins_open = (tw_now.hour - 9) * 60 + tw_now.minute
+            if 5 <= mins_open < 270:
+                last_idx = price_df.index[-1]
+                last_bar_iso = str(last_idx.date()) if hasattr(last_idx, "date") else str(last_idx)[:10]
+                if last_bar_iso == tw_now.date().isoformat():
+                    intraday_ratio = round(max(0.08, min(0.98, mins_open / 270.0)), 4)
+
+        tech = compute_technicals(price_df, intraday_elapsed_ratio=intraday_ratio)
         known_price_map[item.code.upper()] = (tech.close, tech.date)
         kline_20d = extract_kline_20d(price_df)
         reg_alerts = regulatory_fetcher.get_for_code(item.code)

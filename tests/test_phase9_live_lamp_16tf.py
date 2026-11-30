@@ -623,4 +623,62 @@ def test_constitution_signals_5add_wkup_3esc_long_and_mutual_exclusion() -> None
     assert "長期投資" in html_text
 
 
+def test_spacex_accuracy_red_flag_intraday_volume_and_live_quote_engine() -> None:
+    from radar.engines.scoring import scan_adverse_red_flags
+    from radar.engines.technicals import compute_technicals
+    from radar.schemas import NewsItem
+
+    # 1. Non-official news roundup mentioning "處置股票" must NOT falsely convict a non-disposal blue chip (e.g. 2454)
+    rss_roundup = NewsItem(
+        news_id="NEWS_TW_04",
+        title="台積電、聯發科領軍大漲，這3檔處置股票卻逆勢重挫",
+        published_at="2026-11-30 10:00",
+        source="news_rss",
+        is_official=False,
+    )
+    assert scan_adverse_red_flags([rss_roundup]) == []
+
+    # Official MOPS announcement mentioning "處置股票" MUST still trigger red flag
+    mops_disposal = NewsItem(
+        news_id="MOPS_01",
+        title="公告本公司股票列為處置股票事宜",
+        published_at="2026-11-30 09:00",
+        source="mops",
+        is_official=True,
+    )
+    assert len(scan_adverse_red_flags([mops_disposal])) == 1
+
+    # 2. Intraday partial volume (e.g., 10:42 AM = 38% elapsed, 15,000 lots vs 30,000 5d avg -> projected ~39,500 lots)
+    #    must NOT falsely penalize "-1 價漲量縮" or falsely emit "量縮價不跌"
+    df = _make_df(65).copy()
+    df["Volume"] = 30_000_000  # 30,000 lots full-day baseline
+    df.iloc[-1, df.columns.get_loc("Open")] = float(df["Close"].iloc[-2]) * 1.005
+    df.iloc[-1, df.columns.get_loc("Close")] = float(df["Close"].iloc[-2]) * 1.025
+    df.iloc[-1, df.columns.get_loc("High")] = float(df["Close"].iloc[-1]) * 1.005
+    df.iloc[-1, df.columns.get_loc("Low")] = float(df["Open"].iloc[-1]) * 0.995
+    df.iloc[-1, df.columns.get_loc("Volume")] = 15_000_000  # 50% of daily avg at 38% elapsed -> pace > 130%!
+
+    tech_eod = compute_technicals(df, intraday_elapsed_ratio=None)
+    tech_intra = compute_technicals(df, intraday_elapsed_ratio=0.38)
+    assert any("價漲量縮" in r for r in tech_eod.tech_reasons)
+    assert not any("價漲量縮" in r for r in tech_intra.tech_reasons)
+    assert "量縮價不跌" not in tech_intra.best_four_buy
+    assert "量大收紅" in tech_intra.best_four_buy
+    assert tech_intra.tech_score > tech_eod.tech_score
+
+    # 3. HTML report embeds today-chg sub-line, live quote badge/buttons, and CNYES live sync engine
+    rec = _make_record(df)
+    html_text = render_html_report(records=[rec], generated_at="2026-11-30 11:05:00", model_id="test", elapsed_sec=1.0)
+    assert 'class="today-chg"' in html_text
+    assert 'id="live-quote-badge"' in html_text
+    assert 'id="live-quote-refresh-btn"' in html_text
+    assert 'id="ov-live-quote-btn"' in html_text
+    assert "ws.api.cnyes.com/ws/api/v1/quote/quotes/" in html_text
+    assert "function refreshLiveRealtimeQuotes(" in html_text
+    assert "function updateMarketCardWithLiveQuote(" in html_text
+    assert "function updatePackWithLiveQuote(" in html_text
+    assert "\x08" not in html_text
+
+
+
 

@@ -68,6 +68,8 @@ def render_cloud_status_and_timestamps_bar(
           <span id="cloud-lamp-time" class="small mono dim"></span>
         </div>
         <div class="csb-actions no-print">
+          <span id="live-quote-badge" class="small mono dim" style="margin-right:4px;">⏳ 連線即時盤價中...</span>
+          <button type="button" class="btn" id="live-quote-refresh-btn" style="padding:3px 10px;font-size:14px;" title="立即向市場同步加權/櫃買指數與全部自選股最新盤中／收盤報價">⚡ 即時刷新盤價</button>
           <button type="button" class="btn primary" id="cloud-reload-btn" style="display:none;">✨ 發現新版報表，點此立即更新</button>
           <button type="button" class="btn" id="cloud-check-btn" style="padding:3px 10px;font-size:14px;">↻ 檢查燈號</button>
           <a class="btn" id="cloud-run-link" href="{_e(actions_url)}" target="_blank" rel="noopener" style="padding:3px 10px;font-size:14px;">查看雲端紀錄 ↗</a>
@@ -200,7 +202,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             f'<div class="mkt-val mono {cls}">{q.close:,.2f}</div>'
             f"</div>{spark}</div>"
             f'<div class="mkt-chg mono">{_fmt_signed_num(q.change)} ({_fmt_signed_pct(q.pct_change)})</div>'
-            f'<div class="small dim mono" style="margin-top:2px;">{extra_html}</div>'
+            f'<div class="small dim mono mkt-extra" style="margin-top:2px;">{extra_html}</div>'
             f"</div>"
         )
 

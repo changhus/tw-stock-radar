@@ -931,7 +931,7 @@ def render_html_report(
             f'<td class="tf-rank"><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
             f'<td class="l col-target"><a href="#stock-{_esc(r.item.code)}"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
             f'<div class="wl-row-grp-wrap" style="margin-top:2px;display:flex;gap:3px;flex-wrap:wrap;">{grp_badges}</div></td>'
-            f'<td class="mono">{r.tech.close:.2f}</td>'
+            f'<td class="mono tf-close"><div>{r.tech.close:.2f}</div><div class="today-chg">今 {_fmt_pct(r.tech.pct_change)}</div></td>'
             f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
             f'<td class="kline-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
             f'<td class="macd-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_macd_svg(macd_20)}</td>'
@@ -1285,15 +1285,18 @@ th.th-sort:hover {{ color: var(--accent-hi); background: var(--accent-soft); }}
 th.th-sort.sort-active {{ color: var(--accent-hi); }}
 .sort-ind {{ display: inline-block; margin-left: 2px; font-size: 10.5px; opacity: 0.45; }}
 th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
-#overview table th {{ white-space: nowrap; padding: 6px 4px; font-size: 13.5px; }}
-#overview table td {{ padding: 5px 4px; font-size: 14px; line-height: 1.25; }}
-#overview table .badge {{ padding: 1px 6px; font-size: 12.5px; }}
-#overview table .rank-num {{ min-width: 21px; height: 21px; font-size: 13px; }}
-#overview table th.col-target, #overview table td.col-target {{ min-width: 165px; max-width: 220px; white-space: nowrap; }}
-#overview table th.col-chips, #overview table td.col-chips {{ min-width: 126px; }}
-#overview table th.col-act, #overview table td.col-act {{ min-width: 112px; }}
-#overview table th.col-ops, #overview table td.col-ops {{ min-width: 96px; text-align: center; white-space: nowrap; }}
-.wl-row-btn {{ padding: 2px 6px; font-size: 12.5px; border-radius: 6px; }}
+#overview table th {{ white-space: nowrap; padding: 5px 2.5px; font-size: 12.5px; }}
+#overview table td {{ padding: 4px 2.5px; font-size: 13px; line-height: 1.22; }}
+#overview table .badge {{ padding: 1px 5px; font-size: 11.5px; }}
+#overview table .rank-num {{ min-width: 20px; height: 20px; font-size: 12px; }}
+#overview table .kline {{ width: 72px; height: 24px; }}
+#overview table td.tf-close {{ line-height: 1.15; }}
+#overview table .today-chg {{ font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; }}
+#overview table th.col-target, #overview table td.col-target {{ min-width: 124px; max-width: 162px; white-space: normal; }}
+#overview table th.col-chips, #overview table td.col-chips {{ min-width: 96px; font-size: 12.5px; }}
+#overview table th.col-act, #overview table td.col-act {{ min-width: 96px; }}
+#overview table th.col-ops, #overview table td.col-ops {{ min-width: 76px; text-align: center; white-space: nowrap; }}
+.wl-row-btn {{ padding: 2px 5px; font-size: 11.5px; border-radius: 5px; }}
 .grp-modal-box {{ max-width: 540px; }}
 .grp-quick-pills {{ display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 14px; }}
 .grp-check-grid {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }}
@@ -1413,10 +1416,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <span class="small dim" style="font-weight:600;margin-right:4px;">⏱️ 全表連動週期：</span>
       {master_tf_buttons}
       <button type="button" class="btn" id="tf-sort-toggle-btn" title="預設鎖定標的順序不跳動；開啟後會依所選週期綜合分重排">📌 鎖定順序</button>
+      <button type="button" class="btn" id="ov-live-quote-btn" title="立即向市場同步全部自選股與大盤即時成交價及今日漲跌幅（盤中亦自動每 30 秒刷新）">⚡ 即時盤價</button>
       <button type="button" class="btn" id="wl-refresh-live-btn" style="display:none;" title="從官方 FinMind 即時重新抓取本機新增自選股之 1 年 K 線、MACD 與法人籌碼">↻ 重抓新增行情</button>
     </div>
     <div class="small dim no-print" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:-4px 0 8px;">
-      <span>💡 點擊表頭即刷新遞減／遞增排序 · 體質信號：</span>
+      <span>💡 點擊表頭即刷新遞減／遞增排序 · 「現價」下方固定顯示<b>今日即時漲跌</b> · 體質信號：</span>
       <span class="badge sig-5add" style="padding:1px 6px;font-size:12px;">5加</span><span>5日短線加抱</span>
       <span class="badge sig-wkup" style="padding:1px 6px;font-size:12px;">周上</span><span>1周往上</span>
       <span class="badge sig-3esc" style="padding:1px 6px;font-size:12px;">三逃</span><span>三日快逃</span>
@@ -1427,17 +1431,17 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <thead id="overview-thead">
           <tr>
             <th class="th-sort" data-ov-sort="rank" title="點擊排序（先遞減，再點切換遞增）">#<span class="sort-ind">⇅</span></th>
-            <th class="l col-target th-sort" data-ov-sort="code" title="點擊依代號排序">標的 / 所屬標籤<span class="sort-ind">⇅</span></th>
-            <th class="th-sort" data-ov-sort="close" title="點擊依現價排序">現價<span class="sort-ind">⇅</span></th>
+            <th class="l col-target th-sort" data-ov-sort="code" title="點擊依代號排序">標的 / 標籤<span class="sort-ind">⇅</span></th>
+            <th class="th-sort" data-ov-sort="close" title="點擊依現價排序（下方固定顯示今日即時漲跌）">現價<span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="pct" title="點擊依所選週期漲跌幅排序"><span id="th-pct-lbl">1個月漲跌</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="kline" title="點擊依所選週期 K 線強弱排序"><span id="th-kline-lbl">1個月K線</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="macd" title="點擊依最新 MACD 柱狀動能排序"><span id="th-macd-lbl">1個月MACD</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="score" title="點擊依綜合分排序">綜合分<span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="bias" title="點擊依所選週期乖離排序"><span id="th-bias-lbl">1個月乖離</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="pe" title="點擊依本益比 PE 排序">PE<span class="sort-ind">⇅</span></th>
-            <th class="col-chips th-sort" data-ov-sort="chips" title="點擊依所選週期外資+投信合計排序"><span id="th-chips-lbl">1個月外資/投信(張)</span><span class="sort-ind">⇅</span></th>
+            <th class="col-chips th-sort" data-ov-sort="chips" title="點擊依所選週期外資+投信合計排序"><span id="th-chips-lbl">1個月外/投(張)</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="ov" title="點擊依套牢比例排序"><span id="th-ov-lbl">套牢</span><span class="sort-ind">⇅</span></th>
-            <th class="col-act th-sort" data-ov-sort="action" title="點擊依建議強度與風險排序｜體質標籤：5加=5日短線加抱、周上=1周往上、三逃=三日快逃、長投=長期投資">建議與風險<span class="sort-ind">⇅</span></th>
+            <th class="col-act th-sort" data-ov-sort="action" title="點擊依建議強度與風險排序｜體質標籤：5加=5日短線加抱、周上=1周往上、三逃=三日快逃、長投=長期投資">建議/風險<span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="rr" title="點擊依風報比排序">風報比<span class="sort-ind">⇅</span></th>
             <th class="col-ops no-print">操作</th>
           </tr>
@@ -2317,7 +2321,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       '<td class="tf-rank"><span class="rank-num">–</span></td>' +
       '<td class="l col-target"><b>' + escHtml(name) + '</b> <span class="mono dim small">' + escHtml(code) + '.' + escHtml(market) + '</span>' + regBadges + ' <span class="badge warn" title="本機新增並由官方 FinMind 即時補抓 K 線與法人籌碼">⚡即時</span>' +
       '<div class="wl-row-grp-wrap" style="margin-top:2px;display:flex;gap:3px;flex-wrap:wrap;">' + grpBadges + '</div></td>' +
-      '<td class="mono tf-close">' + closeTxt + '</td>' +
+      '<td class="mono tf-close"><div>' + closeTxt + '</div><div class="today-chg">' + ((cand && cand.pct !== null && cand.pct !== undefined) ? ('今 ' + fmtSignedHtml(cand.pct, true)) : '') + '</div></td>' +
       '<td class="mono tf-pct">' + pctHtml + '</td>' +
       '<td class="kline-cell" data-code="' + escHtml(code) + '" title="點擊開啟詳細 K 線與 MACD 互動視窗"><span class="small dim">⏳載入K線</span></td>' +
       '<td class="macd-cell" data-code="' + escHtml(code) + '" title="點擊開啟詳細 K 線與 MACD 互動視窗"><span class="small dim">⏳MACD</span></td>' +
@@ -2552,7 +2556,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var lbl = activeBtn ? activeBtn.textContent.trim().replace(/^近/, "") : "1個月";
 
     var closeTd = tr.querySelector("td.tf-close");
-    if (closeTd && pack.close > 0) closeTd.textContent = Number(pack.close).toFixed(2);
+    if (closeTd && pack.close > 0) {{
+      var pctSub = (pack.pct !== null && pack.pct !== undefined && isFinite(Number(pack.pct))) ? ('今 ' + fmtSignedHtml(Number(pack.pct), true)) : '';
+      closeTd.innerHTML = '<div>' + Number(pack.close).toFixed(2) + '</div><div class="today-chg">' + pctSub + '</div>';
+    }}
     var klTd = tr.querySelector("td.kline-cell");
     var mcTd = tr.querySelector("td.macd-cell");
     var ohlc = Array.isArray(pack.ohlc) ? pack.ohlc.slice(-Math.max(nBars, 1)) : [];
@@ -4529,7 +4536,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (elKl) elKl.textContent = lbl + "K線";
       if (elMc) elMc.textContent = lbl + "MACD";
       if (elBs) elBs.textContent = lbl + "乖離";
-      if (elCh) elCh.textContent = lbl + "外資/投信(張)";
+      if (elCh) elCh.textContent = lbl + "外/投(張)";
 
       var tbody = document.getElementById("overview-tbody");
       if (!tbody) return;
@@ -4576,6 +4583,265 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
 
+  // === 盤中／最新市場即時報價同步引擎（CNYES CORS* API，同步大盤加權/櫃買＋全部自選股現價、今日漲跌、16週期與體質標籤）===
+  var LIVE_QUOTE_API_BASE = "https://ws.api.cnyes.com/ws/api/v1/quote/quotes/";
+  var liveQuoteBusy = false;
+
+  function pad2(n) {{ return (n < 10 ? "0" : "") + n; }}
+
+  function getTaipeiClockParts(epochSec) {{
+    var ms = (Number(epochSec) + 8 * 3600) * 1000;
+    var d = new Date(ms);
+    var y = d.getUTCFullYear(), mo = d.getUTCMonth() + 1, da = d.getUTCDate();
+    var h = d.getUTCHours(), mi = d.getUTCMinutes(), s = d.getUTCSeconds();
+    return {{
+      iso: y + "-" + pad2(mo) + "-" + pad2(da),
+      hhmmss: pad2(h) + ":" + pad2(mi) + ":" + pad2(s),
+      hhmm: pad2(h) + ":" + pad2(mi),
+      weekday: d.getUTCDay(),
+      minsFromOpen: (h - 9) * 60 + mi
+    }};
+  }}
+
+  function isTaipeiTradingHoursNow() {{
+    var nowSec = Math.floor(Date.now() / 1000);
+    var c = getTaipeiClockParts(nowSec);
+    return (c.weekday >= 1 && c.weekday <= 5 && c.minsFromOpen >= -2 && c.minsFromOpen <= 276);
+  }}
+
+  function updateMarketCardWithLiveQuote(sym, q) {{
+    if (!q || !(q.price > 0)) return;
+    var ms = (typeof MARKET_INDEX_SERIES !== "undefined" && MARKET_INDEX_SERIES) ? MARKET_INDEX_SERIES[sym] : null;
+    if (ms && ms.trade_date && q.iso < ms.trade_date) return;
+    if (ms) {{
+      ms.close = Number(q.price.toFixed(2));
+      ms.change = Number(q.chg.toFixed(2));
+      ms.pct_change = Number(q.pct.toFixed(2));
+      ms.trade_date = q.iso;
+      if (q.turnoverB > 0) ms.turnover_b = q.turnoverB;
+      var bar = [Number(q.open.toFixed(2)), Number(q.high.toFixed(2)), Number(q.low.toFixed(2)), Number(q.price.toFixed(2))];
+      if (Array.isArray(ms.dates) && Array.isArray(ms.ohlc)) {{
+        if (ms.dates.length && ms.dates[ms.dates.length - 1] === q.iso) {{
+          ms.ohlc[ms.ohlc.length - 1] = bar;
+          if (Array.isArray(ms.vols) && ms.vols.length && q.turnoverB > 0) ms.vols[ms.vols.length - 1] = q.turnoverB;
+          if (Array.isArray(ms.sparkline) && ms.sparkline.length) ms.sparkline[ms.sparkline.length - 1] = ms.close;
+        }} else {{
+          ms.ohlc.push(bar);
+          ms.dates.push(q.iso);
+          if (Array.isArray(ms.vols)) ms.vols.push(q.turnoverB || 0);
+          if (Array.isArray(ms.sparkline)) {{
+            ms.sparkline.push(ms.close);
+            if (ms.sparkline.length > 20) ms.sparkline = ms.sparkline.slice(-20);
+          }}
+        }}
+      }}
+    }}
+    var card = document.querySelector('.mkt-card[data-mkt-sym="' + sym + '"]');
+    if (!card) return;
+    var valEl = card.querySelector(".mkt-val");
+    var chgEl = card.querySelector(".mkt-chg");
+    var extEl = card.querySelector(".mkt-extra");
+    var cls = q.pct > 0 ? "up" : (q.pct < 0 ? "down" : "");
+    var sgnC = q.chg > 0 ? "+" : "";
+    var sgnP = q.pct > 0 ? "+" : "";
+    if (valEl) {{
+      valEl.className = "mkt-val mono " + cls;
+      valEl.textContent = q.price.toLocaleString("en-US", {{ minimumFractionDigits: 2, maximumFractionDigits: 2 }});
+    }}
+    if (chgEl) {{
+      chgEl.innerHTML = '<span class="' + cls + '">' + sgnC + q.chg.toLocaleString("en-US", {{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}) + '</span> (<span class="' + cls + '">' + sgnP + q.pct.toFixed(2) + '%</span>)';
+    }}
+    if (extEl) {{
+      var bits = [];
+      if (q.turnoverB > 0) bits.push("成交 " + q.turnoverB.toLocaleString("en-US", {{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}) + "億");
+      bits.push((q.isLiveSession ? "🔴盤中 " : "收盤 ") + q.hhmmss);
+      bits.push(q.iso);
+      extEl.textContent = bits.join(" · ");
+    }}
+  }}
+
+  function reconcileLiveSigTagsJs(code, pack, cand) {{
+    if (!pack || !Array.isArray(pack.ohlc) || pack.ohlc.length < 5) return pack ? (pack.sig_tags || []) : [];
+    var prevTags = Array.isArray(pack.sig_tags) ? pack.sig_tags : [];
+    var prevLong = prevTags.find(function(t) {{ return t && t.key === "long"; }});
+    var fresh = computeClientConstitutionTagsJs(code, pack.ohlc, pack.macd, pack.tf, cand);
+    var hasEsc = fresh.some(function(t) {{ return t && t.key === "3esc"; }});
+    if (hasEsc) return fresh;
+    if (prevLong && !fresh.some(function(t) {{ return t && t.key === "long"; }})) {{
+      fresh.push(prevLong);
+    }}
+    return fresh;
+  }}
+
+  function updatePackWithLiveQuote(code, q) {{
+    if (!q || !(q.price > 0)) return false;
+    var c = String(code || "").toUpperCase();
+    var pack = (STOCK_SERIES && STOCK_SERIES[c]) ? STOCK_SERIES[c] : null;
+    if (pack && Array.isArray(pack.dates) && pack.dates.length && q.iso < pack.dates[pack.dates.length - 1]) {{
+      return false;
+    }}
+    KNOWN_PRICES[c] = Number(q.price.toFixed(2));
+    if (!pack) {{
+      var trOnly = document.querySelector('#overview-tbody tr[data-wl-code="' + c + '"]');
+      if (trOnly) {{
+        var cTd = trOnly.querySelector("td.tf-close");
+        if (cTd) cTd.innerHTML = '<div>' + q.price.toFixed(2) + '</div><div class="today-chg">今 ' + fmtSignedHtml(q.pct, true) + '</div>';
+      }}
+      return true;
+    }}
+    pack.close = Number(q.price.toFixed(2));
+    pack.pct = Number(q.pct.toFixed(2));
+    if (q.prev > 0) pack.prev_close = Number(q.prev.toFixed(2));
+    pack.day_open = Number(q.open.toFixed(2));
+    pack.day_high = Number(q.high.toFixed(2));
+    pack.day_low = Number(q.low.toFixed(2));
+    if (q.volLots > 0) pack.vol_lots = q.volLots;
+
+    if (Array.isArray(pack.ohlc) && pack.ohlc.length && Array.isArray(pack.dates)) {{
+      var liveBar = [pack.day_open, pack.day_high, pack.day_low, pack.close];
+      if (pack.dates.length && pack.dates[pack.dates.length - 1] === q.iso) {{
+        pack.ohlc[pack.ohlc.length - 1] = liveBar;
+        if (Array.isArray(pack.vols) && pack.vols.length && q.volLots > 0) pack.vols[pack.vols.length - 1] = q.volLots;
+      }} else {{
+        pack.ohlc.push(liveBar);
+        pack.dates.push(q.iso);
+        if (Array.isArray(pack.vols)) pack.vols.push(q.volLots || 0);
+        if (pack.ohlc.length > 255) {{
+          pack.ohlc.shift();
+          pack.dates.shift();
+          if (Array.isArray(pack.vols) && pack.vols.length > 255) pack.vols.shift();
+        }}
+      }}
+      var closes = pack.ohlc.map(function(b) {{ return Number(b[3]) || 0; }});
+      pack.macd = computeMacdSeriesJs(closes);
+
+      if (pack.tf && typeof pack.tf === "object") {{
+        Object.keys(pack.tf).forEach(function(tfKey) {{
+          var m = pack.tf[tfKey];
+          if (!m) return;
+          if (tfKey === "1d") {{
+            m.pct_change = pack.pct;
+            return;
+          }}
+          var winN = Math.min(closes.length, Math.max(1, parseInt(m.bars, 10) || 22));
+          var startPos = Math.max(0, closes.length - winN);
+          var subC = closes.slice(startPos);
+          var refIdx = Math.max(0, startPos - 1);
+          var cRef = closes[refIdx] || subC[0] || pack.close;
+          m.pct_change = cRef > 0 ? Number((((pack.close - cRef) / cRef) * 100).toFixed(2)) : 0;
+          var sumC = 0, aboveCnt = 0;
+          subC.forEach(function(v) {{ sumC += v; if (v > pack.close) aboveCnt++; }});
+          var maN = subC.length ? (sumC / subC.length) : pack.close;
+          m.bias_pct = maN > 0 ? Number((((pack.close - maN) / maN) * 100).toFixed(1)) : 0;
+          m.overhead_pct = Math.round((aboveCnt / Math.max(subC.length, 1)) * 100);
+        }});
+      }}
+      var cand = (typeof findMarketRowByCode === "function") ? findMarketRowByCode(c) : null;
+      pack.sig_tags = reconcileLiveSigTagsJs(c, pack, cand);
+    }}
+    applySeriesToOverviewRow(c);
+    return true;
+  }}
+
+  function refreshLiveRealtimeQuotes(isManual) {{
+    if (liveQuoteBusy) return Promise.resolve();
+    var badgeEl = document.getElementById("live-quote-badge");
+    var btnTop = document.getElementById("live-quote-refresh-btn");
+    var btnOv = document.getElementById("ov-live-quote-btn");
+    var codeMap = {{}};
+    document.querySelectorAll("#overview-tbody tr[data-wl-code]").forEach(function(tr) {{
+      if (tr.getAttribute("data-wl-removed") === "1") return;
+      var c = String(tr.getAttribute("data-wl-code") || "").trim().toUpperCase();
+      if (c) codeMap[c] = true;
+    }});
+    if (Array.isArray(watchlist)) {{
+      watchlist.forEach(function(it) {{
+        var c = String((it && it.code) || "").trim().toUpperCase();
+        if (c) codeMap[c] = true;
+      }});
+    }}
+    var syms = ["TWS:TSE01:INDEX", "TWS:OTC01:INDEX"];
+    Object.keys(codeMap).forEach(function(c) {{ syms.push("TWS:" + c + ":STOCK"); }});
+
+    var chunks = [];
+    for (var i = 0; i < syms.length; i += 40) chunks.push(syms.slice(i, i + 40));
+
+    liveQuoteBusy = true;
+    if (isManual && badgeEl) badgeEl.textContent = "⏳ 正在同步即時盤價...";
+    if (btnTop) btnTop.disabled = true;
+    if (btnOv) btnOv.disabled = true;
+
+    return Promise.all(chunks.map(function(ch) {{
+      return fetch(LIVE_QUOTE_API_BASE + encodeURIComponent(ch.join(",")))
+        .then(function(r) {{ return r.ok ? r.json() : null; }})
+        .catch(function() {{ return null; }});
+    }})).then(function(results) {{
+      var updatedCnt = 0;
+      var latestTs = 0;
+      results.forEach(function(payload) {{
+        var rows = (payload && Array.isArray(payload.data)) ? payload.data : [];
+        rows.forEach(function(item) {{
+          if (!item || typeof item !== "object") return;
+          var sid = String(item["0"] || "");
+          var price = Number(item["6"]);
+          var ts = Number(item["200007"] || 0);
+          if (!isFinite(price) || price <= 0 || !ts) return;
+          if (ts > latestTs) latestTs = ts;
+          var clk = getTaipeiClockParts(ts);
+          var prev = Number(item["21"] || 0);
+          var chg = (item["11"] !== null && item["11"] !== undefined && isFinite(Number(item["11"]))) ? Number(item["11"]) : (prev > 0 ? (price - prev) : 0);
+          var pct = (item["56"] !== null && item["56"] !== undefined && isFinite(Number(item["56"]))) ? Number(item["56"]) : (prev > 0 ? (chg / prev * 100) : 0);
+          var openP = Number(item["19"] || price);
+          var highP = Number(item["12"] || Math.max(openP, price));
+          var lowP = Number(item["13"] || Math.min(openP, price));
+          var volLots = Math.round(Number(item["200013"] || item["800001"] || 0));
+          var tvNtd = Number(item["200067"] || 0);
+          var qObj = {{
+            price: price, chg: chg, pct: pct, prev: prev, open: openP, high: highP, low: lowP,
+            volLots: isFinite(volLots) ? volLots : 0,
+            turnoverB: (isFinite(tvNtd) && tvNtd > 0) ? Number((tvNtd / 1e8).toFixed(1)) : 0,
+            iso: clk.iso, hhmmss: clk.hhmmss,
+            isLiveSession: (clk.weekday >= 1 && clk.weekday <= 5 && clk.minsFromOpen >= 0 && clk.minsFromOpen < 270)
+          }};
+          if (sid === "TWS:TSE01:INDEX") {{
+            updateMarketCardWithLiveQuote("TAIEX", qObj);
+            updatedCnt++;
+          }} else if (sid === "TWS:OTC01:INDEX") {{
+            updateMarketCardWithLiveQuote("TPEX", qObj);
+            updatedCnt++;
+          }} else if (sid.indexOf("TWS:") === 0) {{
+            var code = String(item["200010"] || sid.split(":")[1] || "").trim().toUpperCase();
+            if (code && updatePackWithLiveQuote(code, qObj)) updatedCnt++;
+          }}
+        }});
+      }});
+      if (updatedCnt > 0 && latestTs > 0) {{
+        var lk = getTaipeiClockParts(latestTs);
+        var liveNow = isTaipeiTradingHoursNow();
+        if (badgeEl) {{
+          badgeEl.innerHTML = (liveNow ? '<span class="up"><b>🟢 盤中即時</b></span> ' : '<span>🕒 最新報價</span> ') +
+            '<b>' + lk.iso + ' ' + lk.hhmmss + '</b> · 已同步 ' + updatedCnt + ' 檔';
+        }}
+        if (typeof applyOverviewRowOrder === "function") applyOverviewRowOrder();
+        if (typeof renderMainPortfolioSection === "function") try {{ renderMainPortfolioSection(); }} catch (e) {{}}
+        if (typeof renderPortfolioBook === "function") try {{ renderPortfolioBook(); }} catch (e) {{}}
+        if (typeof wlViewMode !== "undefined" && wlViewMode === "split" && typeof renderSplitLeftList === "function") try {{ renderSplitLeftList(); }} catch (e) {{}}
+        if (isManual) showToast("⚡ 已同步最新市場即時報價（" + lk.hhmmss + "，共 " + updatedCnt + " 檔含大盤）");
+      }} else if (badgeEl) {{
+        badgeEl.textContent = "🕒 使用報表快照價（離線或即時源暫無回應）";
+      }}
+    }}).finally(function() {{
+      liveQuoteBusy = false;
+      if (btnTop) btnTop.disabled = false;
+      if (btnOv) btnOv.disabled = false;
+    }});
+  }}
+
+  var lqTopBtn = document.getElementById("live-quote-refresh-btn");
+  var lqOvBtn = document.getElementById("ov-live-quote-btn");
+  if (lqTopBtn) lqTopBtn.addEventListener("click", function() {{ refreshLiveRealtimeQuotes(true); }});
+  if (lqOvBtn) lqOvBtn.addEventListener("click", function() {{ refreshLiveRealtimeQuotes(true); }});
+
 {PRO_VIEWS_JS}
 {PORTFOLIO_M5_JS}
 
@@ -4583,6 +4849,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   try {{ renderWlOwnerTabs(); }} catch (e) {{ console.error("renderWlOwnerTabs init error:", e); }}
   try {{ syncAllQuickAddButtons(); }} catch (e) {{ console.error("syncAllQuickAddButtons init error:", e); }}
   try {{ renderPortfolioBook(); }} catch (e) {{ console.error("renderPortfolioBook init error:", e); }}
+  setTimeout(function() {{
+    try {{ refreshLiveRealtimeQuotes(false); }} catch (e) {{ console.error("live quote init error:", e); }}
+  }}, 400);
+  setInterval(function() {{
+    if (document.visibilityState === "visible" && isTaipeiTradingHoursNow()) {{
+      try {{ refreshLiveRealtimeQuotes(false); }} catch (e) {{}}
+    }}
+  }}, 30000);
 }})();
 </script>
 </body>

@@ -136,12 +136,19 @@ def compute_overhead_supply_pct(df: pd.DataFrame, lookback: int = 60) -> Optiona
     return round(above_vol / total_vol * 100.0, 1)
 
 
+# 官方處置／全額交割已有證交所與櫃買官方清單 (regulatory_alerts) 精準判定，
+# 避免一般盤面新聞標題同時提及權值股與他檔「處置股票」而造成誤殺（如聯發科 2454）
+_OFFICIAL_ONLY_ADVERSE_MARKERS: frozenset[str] = frozenset({"處置股票", "全額交割"})
+
+
 def scan_adverse_red_flags(news_items: list[NewsItem]) -> list[str]:
     hits: list[str] = []
     seen: set[str] = set()
     for item in news_items:
         stripped = _NEGATED_RISK_RE.sub(" ", item.title or "")
         for marker in ADVERSE_MARKERS:
+            if marker in _OFFICIAL_ONLY_ADVERSE_MARKERS and not item.is_official:
+                continue
             if marker in stripped:
                 label = f"{'官方重訊' if item.is_official else '新聞'}命中[{marker}]({item.news_id})"
                 if label not in seen:

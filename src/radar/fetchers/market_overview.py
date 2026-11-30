@@ -12,6 +12,7 @@ TWSE_MI_INDEX_URL = "https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX"
 TWSE_FMTQIK_URL = "https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK"
 TPEX_INDEX_URL = "https://www.tpex.org.tw/openapi/v1/tpex_index"
 FINMIND_URL = "https://api.finmindtrade.com/api/v4/data"
+CNYES_LIVE_INDEX_URL = "https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWS:TSE01:INDEX,TWS:OTC01:INDEX"
 
 TWSE_SECTOR_INDEX_NAMES: list[tuple[str, str]] = [
     ("電子工業類指數", "電子類"),
@@ -370,6 +371,83 @@ class MarketOverviewFetcher:
                         volumes_1y=tp_v,
                     )
                 )
+
+        # 3.5 盤中／最新交易即時同步（避免盤中 MI_INDEX 仍停留在前一交易日，與 01 區自選股不同日）
+        try:
+            session_rt = create_tw_session()
+            r_rt = session_rt.get(CNYES_LIVE_INDEX_URL, timeout=min(self.timeout_sec, 10))
+            if r_rt.ok:
+                rt_json = r_rt.json()
+                rt_rows = rt_json.get("data", []) if isinstance(rt_json, dict) else []
+                rt_map: dict[str, dict[str, Any]] = {}
+                for item_rt in rt_rows:
+                    if not isinstance(item_rt, dict):
+                        continue
+                    sid = str(item_rt.get("0") or "")
+                    if sid == "TWS:TSE01:INDEX":
+                        rt_map["TAIEX"] = item_rt
+                    elif sid == "TWS:OTC01:INDEX":
+                        rt_map["TPEX"] = item_rt
+                tz_tw = datetime.timezone(datetime.timedelta(hours=8))
+                for idx_m, mq in enumerate(major):
+                    live_row = rt_map.get(mq.symbol)
+                    if not live_row:
+                        continue
+                    lp = _f(live_row.get("6"))
+                    ts_raw = _f(live_row.get("200007"))
+                    if lp is None or lp <= 0 or ts_raw is None:
+                        continue
+                    dt_tw = datetime.datetime.fromtimestamp(float(ts_raw), tz=tz_tw)
+                    live_iso = dt_tw.date().isoformat()
+                    if mq.trade_date and live_iso < mq.trade_date:
+                        continue
+                    l_chg = _f(live_row.get("11"))
+                    l_pct = _f(live_row.get("56"))
+                    l_prev = _f(live_row.get("21"))
+                    if l_chg is None and l_prev and l_prev > 0:
+                        l_chg = lp - l_prev
+                    if l_pct is None and l_prev and l_prev > 0 and l_chg is not None:
+                        l_pct = l_chg / l_prev * 100.0
+                    l_tv = _f(live_row.get("200067"))
+                    l_tb = round(l_tv / 1e8, 1) if (l_tv and l_tv > 0) else mq.turnover_b
+                    l_open = _f(live_row.get("19")) or lp
+                    l_high = _f(live_row.get("12")) or max(l_open, lp)
+                    l_low = _f(live_row.get("13")) or min(l_open, lp)
+                    new_ohlc = list(mq.ohlc_1y)
+                    new_dates = list(mq.dates_1y)
+                    new_vols = list(mq.volumes_1y)
+                    new_spark = list(mq.sparkline)
+                    live_bar = [round(l_open, 2), round(l_high, 2), round(l_low, 2), round(lp, 2)]
+                    if new_dates and new_dates[-1] == live_iso:
+                        new_ohlc[-1] = live_bar
+                        if new_vols and l_tb is not None:
+                            new_vols[-1] = l_tb
+                        if new_spark:
+                            new_spark[-1] = round(lp, 2)
+                    elif live_iso > (mq.trade_date or ""):
+                        new_ohlc.append(live_bar)
+                        new_dates.append(live_iso)
+                        new_vols.append(l_tb or 0.0)
+                        new_spark.append(round(lp, 2))
+                        if len(new_spark) > 20:
+                            new_spark = new_spark[-20:]
+                    hhmm_note = f"盤中 {dt_tw.strftime('%H:%M')}" if (dt_tw.hour < 13 or (dt_tw.hour == 13 and dt_tw.minute < 30)) else mq.note
+                    major[idx_m] = mq.model_copy(
+                        update={
+                            "trade_date": live_iso,
+                            "close": round(lp, 2),
+                            "change": round(l_chg if l_chg is not None else mq.change, 2),
+                            "pct_change": round(l_pct if l_pct is not None else mq.pct_change, 2),
+                            "turnover_b": l_tb,
+                            "sparkline": new_spark,
+                            "ohlc_1y": new_ohlc,
+                            "dates_1y": new_dates,
+                            "volumes_1y": new_vols,
+                            "note": hhmm_note,
+                        }
+                    )
+        except Exception:
+            pass
 
         # 4. FinMind TAIFEX 台指期日/夜盤（1 年完整日 K）與法人未平倉
         start_d = (datetime.date.today() - datetime.timedelta(days=380)).isoformat()

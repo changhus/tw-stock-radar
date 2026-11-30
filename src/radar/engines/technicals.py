@@ -1,10 +1,14 @@
 from __future__ import annotations
+from typing import Optional
 import numpy as np
 import pandas as pd
 from radar.schemas import TechSnapshot
 
 
-def compute_technicals(df: pd.DataFrame) -> TechSnapshot:
+def compute_technicals(
+    df: pd.DataFrame,
+    intraday_elapsed_ratio: Optional[float] = None,
+) -> TechSnapshot:
     if df is None or df.empty or len(df) < 21:
         raise ValueError("樣本不足：至少需 21 筆日線資料才可計算技術面與月線斜率")
 
@@ -87,6 +91,12 @@ def compute_technicals(df: pd.DataFrame) -> TechSnapshot:
     vol_now = int(round(float(vol.iloc[-1]) / 1000.0))
     vol_ma5_val = float(vol_ma5.iloc[-1]) if pd.notna(vol_ma5.iloc[-1]) else 0.0
     vol_ma5_now = int(round(vol_ma5_val / 1000.0))
+    is_intraday_partial = (
+        intraday_elapsed_ratio is not None
+        and 0.0 < float(intraday_elapsed_ratio) < 0.98
+    )
+    eff_vol_scale = max(float(intraday_elapsed_ratio), 0.08) if is_intraday_partial else 1.0
+    eff_vol_now = int(round(vol_now / eff_vol_scale)) if is_intraday_partial else vol_now
 
     hist_now = float(macd_hist.iloc[-1])
     hist_prev = float(macd_hist.iloc[-2])
@@ -130,9 +140,12 @@ def compute_technicals(df: pd.DataFrame) -> TechSnapshot:
     else:
         reasons.append("0 MACD 動能持平")
 
-    if c_now > c_prev and vol_now < vol_ma5_now:
+    if c_now > c_prev and eff_vol_now < vol_ma5_now:
         tech_score -= 1
-        reasons.append(f"-1 價漲量縮（今日 {vol_now} 張低於 5 日均量 {vol_ma5_now} 張）")
+        if is_intraday_partial:
+            reasons.append(f"-1 盤中價漲量縮（目前 {vol_now} 張，估量約 {eff_vol_now} 張低於 5 日均量 {vol_ma5_now} 張）")
+        else:
+            reasons.append(f"-1 價漲量縮（今日 {vol_now} 張低於 5 日均量 {vol_ma5_now} 張）")
 
     # 融入 daily_stock_analysis 紀律：MA5 乖離率防追高 & 均線多頭排列
     bias_ma5_pct = ((c_now - ma5_now) / ma5_now * 100.0) if ma5_now > 0 else 0.0
@@ -144,11 +157,11 @@ def compute_technicals(df: pd.DataFrame) -> TechSnapshot:
         tech_score -= 1
         reasons.append(f"-1 短線乖離過大 (MA5 乖離 +{bias_ma5_pct:.1f}% > 5%)，嚴禁追高，等待回踩均線")
 
-    # 融入 mlouielu/twstock 經典四大買賣點 (BestFourPoint)
+    # 融入 mlouielu/twstock 經典四大買賣點 (BestFourPoint)；盤中以估量比較避免誤判量縮
     open_s = work["Open"].astype(float)
     o_now = float(open_s.iloc[-1])
     o_prev = float(open_s.iloc[-2])
-    v_now_raw = float(vol.iloc[-1])
+    v_now_raw = float(vol.iloc[-1]) / eff_vol_scale if is_intraday_partial else float(vol.iloc[-1])
     v_prev_raw = float(vol.iloc[-2])
     ma3 = close.rolling(3).mean()
     ma6 = close.rolling(6).mean()
