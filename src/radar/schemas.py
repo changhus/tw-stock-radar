@@ -385,6 +385,7 @@ class StockReportRecord(BaseModel):
     prev_volume_lots: Optional[int] = None
     regulatory_alerts: list[RegulatoryAlertItem] = Field(default_factory=list)
     tf_metrics: dict[str, dict[str, object]] = Field(default_factory=dict)
+    constitution_tags: list[dict[str, str]] = Field(default_factory=list)
     factors: Optional[FactorScores] = None
     risk: Optional[RiskAssessment] = None
     ai_draft: Optional[AISignalDraft] = None

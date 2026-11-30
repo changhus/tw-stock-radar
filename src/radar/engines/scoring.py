@@ -611,3 +611,153 @@ def compute_timeframe_metrics(
             "chips_exact": chips_exact,
         }
     return out
+
+
+def compute_constitution_signals(
+    tech: Optional[TechSnapshot],
+    factors: Optional[FactorScores],
+    risk: Optional[RiskAssessment],
+    chips: Optional[ChipsSnapshot] = None,
+    valuation: Optional[ValuationSnapshot] = None,
+    revenue: Optional[MonthlyRevenueSnapshot] = None,
+    tf_metrics: Optional[dict[str, dict[str, object]]] = None,
+    code: str = "",
+) -> list[dict[str, str]]:
+    """純 Python 確定性依個股體質判讀短中長期信號標籤：
+    - 5加（5日短線加抱）
+    - 周上（1周往上）
+    - 三逃（三日快逃）
+    - 長投（長期投資）
+    嚴格互斥原則：觸發「三逃」時絕不同時輸出「5加 / 周上 / 長投」。
+    """
+    if tech is None or factors is None or risk is None:
+        return []
+
+    def _tf_pct(tf_key: str, fallback: float) -> float:
+        if tf_metrics and tf_key in tf_metrics:
+            raw = tf_metrics[tf_key].get("pct_change")
+            if raw is not None:
+                try:
+                    return float(raw)
+                except (TypeError, ValueError):
+                    pass
+        return float(fallback)
+
+    pct_1d = float(tech.pct_change)
+    pct_3d = _tf_pct("3d", pct_1d)
+    pct_5d = _tf_pct("5d", pct_3d)
+    f5 = chips.foreign_5d_lots if chips is not None else None
+    t5 = chips.trust_5d_lots if chips is not None else None
+    inst_5d = (f5 + t5) if (f5 is not None and t5 is not None) else None
+    ov = float(factors.overhead_supply_pct) if factors.overhead_supply_pct is not None else 50.0
+    adj_score = float(risk.adjusted_score)
+    is_etf = str(code or "").strip().upper().startswith("00")
+
+    tags: list[dict[str, str]] = []
+
+    # 1. 三逃（三日快逃）：短線急挫破線 / 法人連倒 / 高風險紅旗破線 / 重套牢破底
+    esc_reasons: list[str] = []
+    if pct_3d <= -5.0 and (tech.close < tech.ma5 or tech.close < tech.ma20) and (tech.macd_hist < 0 or pct_1d <= -2.5):
+        esc_reasons.append(f"近3日急跌 {pct_3d:+.1f}% 且破短期均線")
+    if pct_3d <= -3.5 and tech.close < tech.ma20 and (
+        (inst_5d is not None and inst_5d < 0) or (chips is not None and chips.foreign_streak_days <= -3)
+    ):
+        esc_reasons.append(f"近3日 {pct_3d:+.1f}% 破月線且法人偏空")
+    if (risk.red_flag_capped or risk.risk_level == "high") and (pct_3d <= -2.0 or pct_1d <= -3.0 or tech.close < tech.ma20):
+        esc_reasons.append("高風險/紅旗警訊且走勢轉弱")
+    if pct_3d <= -4.0 and ov >= 65.0:
+        esc_reasons.append(f"近3日 {pct_3d:+.1f}% 且上方套牢重({ov:.0f}%)")
+
+    if esc_reasons:
+        tags.append(
+            {
+                "key": "3esc",
+                "short": "三逃",
+                "label": "三日快逃",
+                "reason": "三日快逃：" + "；".join(esc_reasons[:2]),
+            }
+        )
+        return tags
+
+    # 2. 5加（5日短線加抱）：近5日強勢站穩5日線、不過熱、且具備至少2項籌碼/動能/體質確認
+    if not risk.red_flag_capped and risk.risk_level != "high":
+        if pct_5d >= 2.0 and tech.close >= tech.ma5 and tech.bias_ma5_pct <= 7.5:
+            confirms: list[str] = []
+            if inst_5d is not None and (inst_5d > 0 or (t5 is not None and t5 > 0)):
+                confirms.append(f"5日法人偏多({inst_5d:+d}張)")
+            if tech.macd_hist > 0 or tech.ma_bull_aligned:
+                confirms.append("MACD/均線多頭")
+            if adj_score >= 55.0 and ov < 55.0:
+                confirms.append(f"綜合分{adj_score:.0f}/輕套牢")
+            if len(confirms) >= 2:
+                tags.append(
+                    {
+                        "key": "5add",
+                        "short": "5加",
+                        "label": "5日短線加抱",
+                        "reason": f"5日短線加抱：近5日 {pct_5d:+.1f}% 站穩5日線，" + "、".join(confirms[:2]),
+                    }
+                )
+
+    # 3. 周上（1周往上）：週線動能翻揚且站穩短期均線
+    if not risk.red_flag_capped:
+        wk_up_a = pct_5d >= 1.0 and tech.close >= tech.ma5 and (tech.close >= tech.ma10 or tech.macd_hist > 0)
+        wk_up_b = pct_5d > 0.0 and pct_3d > 0.0 and tech.macd_hist > 0 and tech.close >= tech.ma20
+        if wk_up_a or wk_up_b:
+            wk_desc = f"近5日 {pct_5d:+.1f}%"
+            if tech.macd_hist > 0:
+                wk_desc += "、MACD紅柱"
+            if tech.close >= tech.ma10:
+                wk_desc += "、站上10日線"
+            tags.append(
+                {
+                    "key": "wkup",
+                    "short": "周上",
+                    "label": "1周往上",
+                    "reason": f"1周往上：{wk_desc}",
+                }
+            )
+
+    # 4. 長投（長期投資）：低/中風險、體質穩健、估值/殖利率/營收/低波動或ETF分散優勢
+    if not risk.red_flag_capped and risk.risk_level != "high":
+        if is_etf:
+            if risk.risk_level == "low" and (adj_score >= 52.0 or (tech.ma60 > 0 and tech.close >= tech.ma60)):
+                tags.append(
+                    {
+                        "key": "long",
+                        "short": "長投",
+                        "label": "長期投資",
+                        "reason": f"長期投資：ETF 分散穩健且低風險（綜合分 {adj_score:.1f}）",
+                    }
+                )
+        elif adj_score >= 56.0 and factors.stability >= 52.0:
+            pillars: list[str] = []
+            if valuation is not None:
+                if valuation.pe_ratio is not None and 0.0 < valuation.pe_ratio <= 25.0:
+                    pillars.append(f"合理PE({valuation.pe_ratio:.1f})")
+                elif valuation.pb_ratio is not None and 0.0 < valuation.pb_ratio <= 2.5:
+                    pillars.append(f"合理PB({valuation.pb_ratio:.2f})")
+                if valuation.dividend_yield_pct is not None and valuation.dividend_yield_pct >= 3.5:
+                    pillars.append(f"殖利率{valuation.dividend_yield_pct:.1f}%")
+            if revenue is not None and (
+                (revenue.yoy_pct is not None and revenue.yoy_pct >= 8.0)
+                or (revenue.cum_yoy_pct is not None and revenue.cum_yoy_pct >= 8.0)
+            ):
+                yoy_show = revenue.yoy_pct if revenue.yoy_pct is not None else revenue.cum_yoy_pct
+                pillars.append(f"營收成長({yoy_show:+.1f}%)")
+            if (tech.ma60 > 0 and tech.close >= tech.ma60 and factors.value >= 58.0) or factors.value >= 66.0:
+                pillars.append(f"基本面/季線穩健(價值分{factors.value:.0f})")
+            if risk.risk_level == "low" and (factors.volatility_20d_pct is None or factors.volatility_20d_pct <= 34.0):
+                pillars.append("低風險低波動")
+            if len(pillars) >= 2:
+                tags.append(
+                    {
+                        "key": "long",
+                        "short": "長投",
+                        "label": "長期投資",
+                        "reason": "長期投資：" + "、".join(pillars[:3]),
+                    }
+                )
+
+    return tags
+

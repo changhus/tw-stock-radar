@@ -15,6 +15,7 @@ from radar.engines.market_board import compute_hot_rankings, compute_market_brea
 from radar.engines.portfolio import compute_portfolio_summary
 from radar.engines.scoring import (
     assess_deterministic_risk,
+    compute_constitution_signals,
     compute_factor_scores,
     compute_timeframe_metrics,
     extract_full_series_1y,
@@ -399,6 +400,16 @@ def run_daily_radar(
             base_action=sig_gate.final_action if sig_gate else "觀望",
             base_rr=sig_gate.computed_rr if sig_gate else None,
         )
+        constitution_tags = compute_constitution_signals(
+            tech=tech,
+            factors=factors,
+            risk=risk,
+            chips=chips_snap,
+            valuation=val_snap,
+            revenue=rev_snap,
+            tf_metrics=tf_metrics,
+            code=item.code,
+        )
         records.append(
             StockReportRecord(
                 item=item,
@@ -422,6 +433,7 @@ def run_daily_radar(
                 prev_volume_lots=prev_vol_v,
                 regulatory_alerts=reg_alerts,
                 tf_metrics=tf_metrics,
+                constitution_tags=constitution_tags,
                 factors=factors,
                 risk=risk,
                 ai_draft=ai_draft,

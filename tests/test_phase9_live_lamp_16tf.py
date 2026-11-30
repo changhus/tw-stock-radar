@@ -402,3 +402,225 @@ def test_calendar_lookback_distinguishes_10d_vs_2w_and_market_detail_modal() -> 
     assert "wl-restore-default-btn" in html_text
     assert "\x08" not in html_text  # guard against unescaped \b in Python f-string regexes
 
+
+def test_overview_and_screener_click_to_sort_headers_and_js() -> None:
+    from radar.schemas import MarketScreenerResult, ScreenerPick
+
+    df = _make_df(260)
+    rec = _make_record(df)
+    scr = MarketScreenerResult(
+        generated_at="2026-11-30 10:25:00",
+        universe_scanned=1953,
+        passed_liquidity=416,
+        red_flag_excluded=25,
+        add_picks=[
+            ScreenerPick(
+                code="9945",
+                name="潤泰新",
+                market="TW",
+                industry="其他業",
+                theme_tags=["其他"],
+                close=25.7,
+                pct_change=-1.34,
+                turnover_m=520.0,
+                pe_ratio=4.2,
+                pb_ratio=0.4,
+                dividend_yield_pct=4.3,
+                rev_yoy_pct=47.7,
+                foreign_5d_lots=3848,
+                trust_5d_lots=116,
+                total_5d_lots=3964,
+                score=100.0,
+                recommendation="建議加碼",
+                reasons=["月營收YoY +47.7%", "低PE 4.2"],
+            )
+        ],
+        hold_picks=[],
+        industry_top_picks={},
+    )
+    html_text = render_html_report(
+        records=[rec],
+        generated_at="2026-11-30 10:25:00",
+        model_id="test",
+        elapsed_sec=1.0,
+        screener=scr,
+    )
+
+    # Section 01: all 13 sortable column headers + inner span labels so timeframe switching preserves sort arrows
+    assert 'id="overview-thead"' in html_text
+    for col in ("rank", "code", "close", "pct", "kline", "macd", "score", "bias", "pe", "chips", "ov", "action", "rr"):
+        assert f'data-ov-sort="{col}"' in html_text, f"missing 01 sort col {col}"
+    for span_id in ("th-pct-lbl", "th-kline-lbl", "th-macd-lbl", "th-bias-lbl", "th-chips-lbl", "th-ov-lbl"):
+        assert f'<span id="{span_id}">' in html_text, f"missing inner span {span_id}"
+
+    # Section 02: all 11 sortable column headers
+    assert 'id="scr-thead"' in html_text
+    for col in ("rec", "code", "industry", "close", "pct", "pe", "dy", "yoy", "chips", "score", "reasons"):
+        assert f'data-scr-sort="{col}"' in html_text, f"missing 02 sort col {col}"
+
+    # Shared sorting JS primitives
+    assert "function compareSortVals(" in html_text
+    assert "function getScrSortVal(" in html_text
+    assert "function getOvRowSortVal(" in html_text
+    assert "function updateOvSortHeaders(" in html_text
+    assert "function updateScrSortHeaders(" in html_text
+    assert "function sigBadgesHtmlJs(" in html_text
+    assert "function computeClientConstitutionTagsJs(" in html_text
+    assert "\x08" not in html_text
+
+
+def test_constitution_signals_5add_wkup_3esc_long_and_mutual_exclusion() -> None:
+    from radar.engines.scoring import compute_constitution_signals
+    from radar.schemas import MonthlyRevenueSnapshot, ValuationSnapshot
+
+    base_tech = dict(
+        date="2026-11-27",
+        close=100.0,
+        pct_change=1.8,
+        volume_lots=3000,
+        vol_ma5_lots=2500,
+        ma5=98.0,
+        ma10=96.0,
+        ma20=94.0,
+        ma60=90.0,
+        kd_k=65.0,
+        kd_d=58.0,
+        rsi14=60.0,
+        macd_hist=0.45,
+        atr14=2.0,
+        atr_pct=2.0,
+        bias_ma5_pct=2.0,
+        bias_ma20_pct=6.0,
+        support_20d=92.0,
+        resistance_20d=108.0,
+        ma_bull_aligned=True,
+        volume_ratio=1.2,
+        tech_score=3,
+        tech_reasons=[],
+    )
+    base_factors = FactorScores(
+        momentum=74.0,
+        stability=70.0,
+        chips=72.0,
+        value=68.0,
+        composite_score=71.0,
+        volatility_20d_pct=22.0,
+        overhead_supply_pct=15.0,
+        ref_buy_low=96.0,
+        ref_buy_high=99.0,
+        ref_stop_loss=91.0,
+        ref_target_price=112.0,
+    )
+    low_risk = RiskAssessment(
+        risk_score=12.0,
+        risk_level="low",
+        risk_penalty=2.0,
+        red_flags=[],
+        risk_flags=[],
+        red_flag_capped=False,
+        adjusted_score=69.0,
+    )
+    bull_chips = ChipsSnapshot(
+        code="2330",
+        market="TW",
+        latest_date="2026-11-27",
+        days_collected=5,
+        foreign_1d_lots=500,
+        trust_1d_lots=150,
+        dealer_1d_lots=20,
+        total_1d_lots=670,
+        foreign_5d_lots=2500,
+        trust_5d_lots=600,
+        dealer_5d_lots=80,
+        total_5d_lots=3180,
+        foreign_streak_days=4,
+        trust_streak_days=3,
+    )
+    good_val = ValuationSnapshot(code="2330", pe_ratio=16.5, pb_ratio=2.2, dividend_yield_pct=4.1)
+    good_rev = MonthlyRevenueSnapshot(code="2330", company_name="台積電", market="TW", year_month="2026-10", revenue_k=1000000, yoy_pct=24.5, cum_yoy_pct=18.2)
+
+    # 1. Strong healthy bull stock -> triggers 5加, 周上, 長投 (and NOT 三逃)
+    tags_bull = compute_constitution_signals(
+        tech=TechSnapshot(**base_tech),
+        factors=base_factors,
+        risk=low_risk,
+        chips=bull_chips,
+        valuation=good_val,
+        revenue=good_rev,
+        tf_metrics={"3d": {"pct_change": 2.4}, "5d": {"pct_change": 4.2}},
+        code="2330",
+    )
+    shorts_bull = [t["short"] for t in tags_bull]
+    assert "5加" in shorts_bull
+    assert "周上" in shorts_bull
+    assert "長投" in shorts_bull
+    assert "三逃" not in shorts_bull
+
+    # 2. Steady weekly climber without institutional buy -> triggers 周上 (and NOT 5加 if only 1 confirm, NOT 三逃)
+    weak_chips = bull_chips.model_copy(update={"foreign_5d_lots": -500, "trust_5d_lots": -100, "total_5d_lots": -600})
+    mid_factors = base_factors.model_copy(update={"overhead_supply_pct": 60.0, "stability": 45.0, "value": 48.0})
+    mid_risk = low_risk.model_copy(update={"risk_level": "medium", "adjusted_score": 52.0})
+    tags_wk = compute_constitution_signals(
+        tech=TechSnapshot(**{**base_tech, "macd_hist": 0.2, "ma_bull_aligned": False}),
+        factors=mid_factors,
+        risk=mid_risk,
+        chips=weak_chips,
+        tf_metrics={"3d": {"pct_change": 0.9}, "5d": {"pct_change": 1.6}},
+        code="2317",
+    )
+    assert [t["short"] for t in tags_wk] == ["周上"]
+
+    # 3. Sharp 3-day breakdown -> strictly triggers ONLY 三逃 (mutually exclusive with 5加/周上/長投)
+    bear_tech = TechSnapshot(
+        **{
+            **base_tech,
+            "close": 86.0,
+            "pct_change": -3.4,
+            "ma5": 92.0,
+            "ma10": 94.0,
+            "ma20": 95.0,
+            "macd_hist": -0.8,
+            "ma_bull_aligned": False,
+        }
+    )
+    high_risk = low_risk.model_copy(update={"risk_level": "high", "risk_score": 72.0, "adjusted_score": 34.0})
+    tags_esc = compute_constitution_signals(
+        tech=bear_tech,
+        factors=base_factors.model_copy(update={"overhead_supply_pct": 80.0}),
+        risk=high_risk,
+        chips=weak_chips,
+        valuation=good_val,
+        revenue=good_rev,
+        tf_metrics={"3d": {"pct_change": -6.8}, "5d": {"pct_change": -8.2}},
+        code="2454",
+    )
+    assert [t["short"] for t in tags_esc] == ["三逃"]
+
+    # 4. Low-risk ETF with no PE/revenue -> qualifies cleanly for 長投
+    tags_etf = compute_constitution_signals(
+        tech=TechSnapshot(**{**base_tech, "pct_change": 0.2, "close": 95.0, "ma5": 95.5, "ma10": 95.2, "ma20": 94.0, "ma60": 91.0, "macd_hist": -0.05}),
+        factors=base_factors,
+        risk=low_risk,
+        chips=None,
+        valuation=None,
+        revenue=None,
+        tf_metrics={"3d": {"pct_change": -0.3}, "5d": {"pct_change": 0.1}},
+        code="0050",
+    )
+    assert [t["short"] for t in tags_etf] == ["長投"]
+
+    # 5. HTML report renders all 4 badge classes cleanly
+    df = _make_df(260)
+    rec = _make_record(df).model_copy(update={"constitution_tags": tags_bull + tags_esc})
+    html_text = render_html_report(records=[rec], generated_at="2026-11-30 10:35:00", model_id="test", elapsed_sec=1.0)
+    assert 'class="badge sig-5add"' in html_text
+    assert 'class="badge sig-wkup"' in html_text
+    assert 'class="badge sig-3esc"' in html_text
+    assert 'class="badge sig-long"' in html_text
+    assert "5日短線加抱" in html_text
+    assert "1周往上" in html_text
+    assert "三日快逃" in html_text
+    assert "長期投資" in html_text
+
+
+
