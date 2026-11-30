@@ -41,6 +41,9 @@ class MarketIndexQuote(BaseModel):
     pct_change: float = 0.0
     turnover_b: Optional[float] = None
     sparkline: list[float] = Field(default_factory=list)
+    ohlc_1y: list[list[float]] = Field(default_factory=list)
+    dates_1y: list[str] = Field(default_factory=list)
+    volumes_1y: list[float] = Field(default_factory=list)
     note: str = ""
 
 

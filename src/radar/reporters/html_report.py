@@ -21,6 +21,7 @@ from radar.reporters.pro_views import (
     render_chart_detail_modal,
     render_cloud_status_and_timestamps_bar,
     render_market_dashboard_section,
+    render_market_detail_modal,
     render_screener_pro_mode_tabs_and_panes,
     render_tf_buttons_html,
     render_watchlist_view_switcher_and_panes,
@@ -720,9 +721,30 @@ def render_html_report(
             "tf": r.tf_metrics,
         }
     hot_rankings_payload: dict[str, list[dict[str, object]]] = {}
-    if market_dashboard and market_dashboard.hot_rankings:
-        for rk, items_h in market_dashboard.hot_rankings.items():
-            hot_rankings_payload[rk] = [x.model_dump() for x in items_h]
+    market_index_series_payload: dict[str, dict[str, object]] = {}
+    market_futures_chips_payload: Optional[dict[str, object]] = None
+    if market_dashboard:
+        if market_dashboard.hot_rankings:
+            for rk, items_h in market_dashboard.hot_rankings.items():
+                hot_rankings_payload[rk] = [x.model_dump() for x in items_h]
+        for mq_item in list(market_dashboard.major_indices or []) + list(market_dashboard.macro_indicators or []):
+            market_index_series_payload[mq_item.symbol] = {
+                "symbol": mq_item.symbol,
+                "name": mq_item.name,
+                "category": mq_item.category,
+                "trade_date": mq_item.trade_date,
+                "close": mq_item.close,
+                "change": mq_item.change,
+                "pct_change": mq_item.pct_change,
+                "turnover_b": mq_item.turnover_b,
+                "note": mq_item.note,
+                "sparkline": mq_item.sparkline,
+                "ohlc": mq_item.ohlc_1y,
+                "dates": mq_item.dates_1y,
+                "vols": mq_item.volumes_1y,
+            }
+        if market_dashboard.futures_chips is not None:
+            market_futures_chips_payload = market_dashboard.futures_chips.model_dump()
     all_candidates_payload: list[dict[str, object]] = []
     if screener and screener.all_candidates:
         for c_row in screener.all_candidates:
@@ -1098,6 +1120,7 @@ def render_html_report(
     )
     master_tf_buttons = render_tf_buttons_html("data-tf-key", "data-tf-bars", default_key="1m")
     chart_detail_modal = render_chart_detail_modal()
+    market_detail_modal = render_market_detail_modal()
     market_dashboard_section = render_market_dashboard_section(market_dashboard)
     bottom_ticker_bar = render_bottom_ticker_bar(market_dashboard, global_markets=global_markets)
     wl_view_switcher, wl_split_and_wall = render_watchlist_view_switcher_and_panes()
@@ -1490,6 +1513,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
 {chart_detail_modal}
 
+{market_detail_modal}
+
 {bottom_ticker_bar}
 
 <script>
@@ -1499,6 +1524,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var INITIAL_REALIZED = {_js_json(realized_payload)};
   var INITIAL_DIVIDENDS = {_js_json(dividends_payload)};
   var STOCK_SERIES = {_js_json(stock_series_payload)};
+  var MARKET_INDEX_SERIES = {_js_json(market_index_series_payload)};
+  var MARKET_FUTURES_CHIPS = {_js_json(market_futures_chips_payload)};
   var HOT_RANKINGS = {_js_json(hot_rankings_payload)};
   var ALL_MARKET_CANDIDATES = {_js_json(all_candidates_payload)};
   var US_SERIES_1Y = {_js_json(us_series_1y or {})};
@@ -2232,14 +2259,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
     LIVE_TF_WINDOWS.forEach(function(spec) {{
       var key = spec[0], label = spec[1], nBars = spec[2];
-      var winN = Math.min(closes.length, Math.max(1, nBars));
-      var refIdx = Math.max(0, closes.length - 1 - winN);
+      var sIdx = (typeof sliceStartByTf === "function") ? sliceStartByTf(dates, closes.length, key, nBars) : Math.max(0, closes.length - Math.max(1, nBars));
+      var winN = Math.max(1, closes.length - sIdx);
+      var refIdx = Math.max(0, sIdx - 1);
       var cRef = closes[refIdx];
       var pct = cRef > 0 ? Number((((cNow - cRef) / cRef) * 100).toFixed(2)) : 0;
 
-      var subC = closes.slice(-winN);
-      var subV = vols.slice(-winN);
-      var subD = dates.slice(-winN);
+      var subC = closes.slice(sIdx);
+      var subV = vols.slice(sIdx);
+      var subD = dates.slice(sIdx);
       var bias = null;
       if (winN > 1) {{
         var avgC = subC.reduce(function(a, b) {{ return a + b; }}, 0) / subC.length;
@@ -2287,6 +2315,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
       out[key] = {{
         label: label,
+        bars: winN,
         pct_change: pct,
         bias_pct: bias,
         overhead_pct: ovPct,
@@ -2389,7 +2418,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     liveFetchInFlight[c] = true;
 
     var dPrice = new Date(); dPrice.setMonth(dPrice.getMonth() - 14);
-    var dChips = new Date(); dChips.setMonth(dChips.getMonth() - 7);
+    var dChips = new Date(); dChips.setMonth(dChips.getMonth() - 13);
     var startP = dPrice.toISOString().slice(0, 10);
     var startC = dChips.toISOString().slice(0, 10);
     var pUrl = "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=" + encodeURIComponent(c) + "&start_date=" + startP;
@@ -3786,14 +3815,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         var code = tr.getAttribute("data-wl-code");
         var pack = (STOCK_SERIES && STOCK_SERIES[code]) ? STOCK_SERIES[code] : null;
         if (!pack) return;
-        var ohlc = Array.isArray(pack.ohlc) ? pack.ohlc.slice(-Math.max(nBars, 1)) : [];
-        var macd = Array.isArray(pack.macd) ? pack.macd.slice(-Math.max(nBars, 1)) : [];
+        var m = (pack.tf && pack.tf[tfKey]) ? pack.tf[tfKey] : null;
+        var effBars = (m && m.bars) ? Math.max(1, parseInt(m.bars, 10) || nBars) : nBars;
+        var ohlc = Array.isArray(pack.ohlc) ? pack.ohlc.slice(-effBars) : [];
+        var macd = Array.isArray(pack.macd) ? pack.macd.slice(-effBars) : [];
         var klTd = tr.querySelector("td.kline-cell");
         var mcTd = tr.querySelector("td.macd-cell");
         if (klTd) klTd.innerHTML = buildMiniKlineSvgJs(ohlc);
         if (mcTd) mcTd.innerHTML = buildMiniMacdSvgJs(macd);
 
-        var m = (pack.tf && pack.tf[tfKey]) ? pack.tf[tfKey] : null;
         if (!m) return;
         tr.setAttribute("data-sort-score", String(m.score));
         var pctTd = tr.querySelector("td.tf-pct");

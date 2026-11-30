@@ -320,3 +320,76 @@ def test_strata_cloud_max_tokens_capped_for_groq_throughput() -> None:
     lp = local._build_payload([{"role": "user", "content": "hi"}], include_extras=False)
     assert cp["max_tokens"] == 700
     assert lp["max_tokens"] == 1400
+
+
+def test_calendar_lookback_distinguishes_10d_vs_2w_and_market_detail_modal() -> None:
+    from radar.schemas import MarketDashboardData, MarketIndexQuote
+
+    # Build weekday-only business calendar (exact Mon-Fri trading days)
+    bdays = pd.bdate_range("2025-11-03", periods=260)
+    rows = []
+    px = 100.0
+    for i, ts in enumerate(bdays):
+        px = round(px * (1.002 if i % 4 != 0 else 0.997), 2)
+        rows.append({"Date": ts, "Open": px, "High": round(px * 1.01, 2), "Low": round(px * 0.99, 2), "Close": px, "Volume": 1_000_000})
+    df_b = pd.DataFrame(rows).set_index("Date")
+    rec = _make_record(df_b)
+    # 10d = strict 10 trading days; 2w = 14 calendar days (inclusive Mon-Fri span = 11 bars -> distinct from 10d!)
+    assert rec.tf_metrics["10d"]["bars"] == 10
+    assert rec.tf_metrics["2w"]["bars"] == 11
+    assert rec.tf_metrics["2w"]["start_date"] < rec.tf_metrics["10d"]["start_date"]
+
+    # Market & Macro clickable detail modal verification
+    dates_sample = [ts.strftime("%Y-%m-%d") for ts in bdays[-30:]]
+    ohlc_sample = [[39000.0 + i * 10, 39100.0 + i * 10, 38900.0 + i * 10, 39050.0 + i * 10] for i in range(30)]
+    vix_ohlc = [[18.0 + (i % 5), 19.5 + (i % 5), 17.5 + (i % 5), 18.5 + (i % 5)] for i in range(30)]
+    dash = MarketDashboardData(
+        generated_at="2026-11-30 08:20:00",
+        trade_date=dates_sample[-1],
+        major_indices=[
+            MarketIndexQuote(
+                symbol="TAIEX",
+                name="加權指數",
+                category="tw_index",
+                trade_date=dates_sample[-1],
+                close=39308.08,
+                change=156.27,
+                pct_change=0.40,
+                turnover_b=6946.6,
+                sparkline=[b[3] for b in ohlc_sample[-15:]],
+                ohlc_1y=ohlc_sample,
+                dates_1y=dates_sample,
+                volumes_1y=[6500.0 + i * 20 for i in range(30)],
+            )
+        ],
+        macro_indicators=[
+            MarketIndexQuote(
+                symbol="^VIX",
+                name="VIX 恐慌指數",
+                category="macro",
+                trade_date=dates_sample[-1],
+                close=23.81,
+                change=-2.99,
+                pct_change=-11.16,
+                sparkline=[b[3] for b in vix_ohlc[-15:]],
+                ohlc_1y=vix_ohlc,
+                dates_1y=dates_sample,
+                note="警戒區 · 波動放大",
+            )
+        ],
+    )
+    html_text = render_html_report(
+        records=[rec],
+        generated_at="2026-11-30 08:20:00",
+        model_id="test",
+        elapsed_sec=1.0,
+        market_dashboard=dash,
+    )
+    assert 'id="mkt-detail-modal"' in html_text
+    assert 'data-mkt-sym="TAIEX"' in html_text
+    assert 'data-mkt-sym="^VIX"' in html_text
+    assert "var MARKET_INDEX_SERIES =" in html_text
+    assert "function openMarketDetailModal(" in html_text
+    assert 'data-mm-key="1m"' in html_text
+    assert 'data-mm-key="1y"' in html_text
+

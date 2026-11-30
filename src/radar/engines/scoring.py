@@ -436,6 +436,20 @@ TIMEFRAME_WINDOWS: list[tuple[str, str, int]] = [
 ]
 
 
+# 短天期 (1d~10d) 嚴格取近 N 個交易日；週/月/年 (2w~1y) 改採日曆回溯區間，讓「近10日」與「近2週」有明確區隔
+CALENDAR_LOOKBACK_DAYS: dict[str, int] = {
+    "2w": 14,
+    "3w": 21,
+    "1m": 30,
+    "2m": 60,
+    "3m": 90,
+    "4m": 120,
+    "6m": 180,
+    "8m": 240,
+    "1y": 365,
+}
+
+
 def compute_timeframe_metrics(
     df: pd.DataFrame,
     tech: TechSnapshot,
@@ -445,7 +459,7 @@ def compute_timeframe_metrics(
     base_action: str = "觀望",
     base_rr: Optional[float] = None,
 ) -> dict[str, dict[str, object]]:
-    """純 Python 確定性計算 16 個週期的連動指標（漲跌、乖離、上方套牢、綜合分、建議、風險、風報比）。"""
+    """純 Python 確定性計算 16 個週期的連動指標（短天期交易日 / 週月年日曆回溯）。"""
     if df is None or df.empty:
         return {}
     work = df.copy()
@@ -461,16 +475,32 @@ def compute_timeframe_metrics(
         return {}
 
     c_now = float(closes.iloc[-1])
+    has_dt_index = hasattr(closes.index[-1], "date")
+    end_dt = closes.index[-1].date() if has_dt_index else None
     out: dict[str, dict[str, object]] = {}
 
     for key, label, n_bars in TIMEFRAME_WINDOWS:
-        win_n = min(len(closes), max(1, n_bars))
-        sub_c = closes.tail(win_n)
-        sub_h = highs.tail(win_n)
-        sub_l = lows.tail(win_n)
+        cal_days = CALENDAR_LOOKBACK_DAYS.get(key)
+        if cal_days is not None and has_dt_index and end_dt is not None:
+            cutoff_iso = (end_dt - pd.Timedelta(days=cal_days)).isoformat()
+            pos_list = [i for i, idx_v in enumerate(closes.index) if idx_v.date().isoformat() >= cutoff_iso]
+            start_pos = pos_list[0] if pos_list else 0
+            win_n = max(1, len(closes) - start_pos)
+        else:
+            win_n = min(len(closes), max(1, n_bars))
+            start_pos = max(0, len(closes) - win_n)
+        sub_c = closes.iloc[start_pos:]
+        sub_h = highs.iloc[start_pos:]
+        sub_l = lows.iloc[start_pos:]
+        start_iso_lbl = sub_c.index[0].date().isoformat() if has_dt_index else ""
+        end_iso_lbl = sub_c.index[-1].date().isoformat() if has_dt_index else ""
 
         # 1. 週期漲跌幅 %
-        ref_idx = max(0, len(closes) - 1 - win_n)
+        ref_idx = max(0, start_pos - 1) if cal_days is None else max(0, start_pos)
+        if cal_days is not None and start_pos > 0 and has_dt_index and end_dt is not None:
+            cutoff_d = (end_dt - pd.Timedelta(days=cal_days)).isoformat()
+            if closes.index[start_pos].date().isoformat() > cutoff_d:
+                ref_idx = start_pos - 1
         c_ref = float(closes.iloc[ref_idx])
         pct_chg = round(((c_now - c_ref) / c_ref * 100.0), 2) if c_ref > 0 else 0.0
 
@@ -566,6 +596,8 @@ def compute_timeframe_metrics(
         out[key] = {
             "label": label,
             "bars": win_n,
+            "start_date": start_iso_lbl,
+            "end_date": end_iso_lbl,
             "pct_change": pct_chg,
             "bias_pct": bias_pct,
             "overhead_pct": overhead_pct,

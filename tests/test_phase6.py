@@ -292,8 +292,10 @@ def test_timeframe_chips_strict_date_alignment_and_no_5d_fake() -> None:
     assert tf_full["1d"]["foreign_lots"] == -999
     assert tf_full["1d"]["trust_lots"] == 888
     assert tf_full["5d"]["foreign_lots"] == 4 * 10 - 999
-    assert tf_full["1m"]["foreign_lots"] == 21 * 10 - 999
-    assert tf_full["1y"]["foreign_lots"] == 249 * 10 - 999
+    assert 21 <= int(tf_full["1m"]["bars"]) <= 23
+    assert tf_full["1m"]["foreign_lots"] == (int(tf_full["1m"]["bars"]) - 1) * 10 - 999
+    assert int(tf_full["1y"]["bars"]) >= 250
+    assert tf_full["1y"]["foreign_lots"] == (int(tf_full["1y"]["bars"]) - 1) * 10 - 999
     assert tf_full["1y"]["chips_exact"] is True
 
     # FinMind 解析器驗證（外資含外資自營商，單位換算為張）

@@ -121,7 +121,23 @@ def parse_finmind_tx_quotes(rows: list[dict[str, Any]]) -> list[MarketIndexQuote
             continue
         ordered_dates = sorted(by_date.keys())
         latest = by_date[ordered_dates[-1]]
-        spark = [round(float(_f(by_date[d].get("close")) or 0.0), 2) for d in ordered_dates[-15:]]
+        tail_dates = ordered_dates[-250:]
+        spark = [round(float(_f(by_date[d].get("close")) or 0.0), 2) for d in tail_dates[-20:]]
+        ohlc_1y: list[list[float]] = []
+        dates_1y: list[str] = []
+        vols_1y: list[float] = []
+        for d in tail_dates:
+            row_d = by_date[d]
+            cl = float(_f(row_d.get("close")) or 0.0)
+            if cl <= 0:
+                continue
+            op = float(_f(row_d.get("open")) or cl)
+            hi = float(_f(row_d.get("max")) or max(op, cl))
+            lo = float(_f(row_d.get("min")) or min(op, cl))
+            vo = float(_f(row_d.get("volume")) or 0.0)
+            ohlc_1y.append([round(op, 2), round(hi, 2), round(lo, 2), round(cl, 2)])
+            dates_1y.append(d)
+            vols_1y.append(round(vo, 0))
         close_v = float(_f(latest.get("close")) or 0.0)
         chg_v = float(_f(latest.get("spread")) or 0.0)
         pct_v = float(_f(latest.get("spread_per")) or 0.0)
@@ -136,6 +152,9 @@ def parse_finmind_tx_quotes(rows: list[dict[str, Any]]) -> list[MarketIndexQuote
                 change=round(chg_v, 2),
                 pct_change=round(pct_v, 2),
                 sparkline=spark,
+                ohlc_1y=ohlc_1y,
+                dates_1y=dates_1y,
+                volumes_1y=vols_1y,
                 note=f"{note_prefix} {contract}".strip(),
             )
         )
@@ -241,6 +260,34 @@ class MarketOverviewFetcher:
             if tv and tv > 0:
                 taiex_turnover_b = round(tv / 1e8, 1)
 
+        # 1.5 FinMind 1 年完整日 K 線與成交金額（TAIEX 加權指數 & TPEx 櫃買指數）
+        idx_start = (datetime.date.today() - datetime.timedelta(days=385)).isoformat()
+        finmind_idx_series: dict[str, tuple[list[list[float]], list[str], list[float]]] = {}
+        for fm_id in ("TAIEX", "TPEx"):
+            fm_p = self._get_json(
+                f"finmind_idx_1y_{fm_id}_{idx_start}",
+                FINMIND_URL,
+                params={"dataset": "TaiwanStockPrice", "data_id": fm_id, "start_date": idx_start},
+            )
+            raw_rows = fm_p.get("data", []) if isinstance(fm_p, dict) else []
+            if isinstance(raw_rows, list) and raw_rows:
+                valid_r = [r for r in raw_rows if isinstance(r, dict) and (_f(r.get("close")) or 0.0) > 0]
+                valid_r.sort(key=lambda r: str(r.get("date") or ""))
+                o_list: list[list[float]] = []
+                d_list: list[str] = []
+                v_list: list[float] = []
+                for r in valid_r[-255:]:
+                    cl = float(_f(r.get("close")) or 0.0)
+                    op = float(_f(r.get("open")) or cl)
+                    hi = float(_f(r.get("max")) or max(op, cl))
+                    lo = float(_f(r.get("min")) or min(op, cl))
+                    tm_b = round(float(_f(r.get("Trading_money")) or 0.0) / 1e8, 1)
+                    o_list.append([round(op, 2), round(hi, 2), round(lo, 2), round(cl, 2)])
+                    d_list.append(str(r.get("date") or "")[:10])
+                    v_list.append(tm_b)
+                if o_list:
+                    finmind_idx_series[fm_id] = (o_list, d_list, v_list)
+
         # 2. TWSE MI_INDEX（官方加權＋主要類股指數）
         mi_data = self._get_json("mkt_twse_mi_index", TWSE_MI_INDEX_URL)
         if isinstance(mi_data, list):
@@ -266,6 +313,9 @@ class MarketOverviewFetcher:
                 if pct is None:
                     prev = c - pts
                     pct = (pts / prev * 100.0) if prev > 0 else 0.0
+                s_o, s_d, s_v = finmind_idx_series.get(sym, ([], [], []))
+                if not spark and s_o:
+                    spark = [b[3] for b in s_o[-20:]]
                 return MarketIndexQuote(
                     symbol=sym,
                     name=disp_name,
@@ -276,6 +326,9 @@ class MarketOverviewFetcher:
                     pct_change=round(pct, 2),
                     turnover_b=tb,
                     sparkline=spark,
+                    ohlc_1y=s_o,
+                    dates_1y=s_d,
+                    volumes_1y=s_v,
                 )
 
             taiex_q = _make_twse_quote("發行量加權股價指數", "加權指數", "TAIEX", "tw_index", taiex_spark, taiex_turnover_b)
@@ -286,7 +339,7 @@ class MarketOverviewFetcher:
                 if sq:
                     sectors.append(sq)
 
-        # 3. TPEx 官方櫃買指數（含 20 日走勢）
+        # 3. TPEx 官方櫃買指數（含 1 年走勢）
         tpex_data = self._get_json("mkt_tpex_index", TPEX_INDEX_URL)
         if isinstance(tpex_data, list) and tpex_data:
             tpex_spark: list[float] = []
@@ -300,6 +353,7 @@ class MarketOverviewFetcher:
             if c_now and c_now > 0:
                 prev_t = c_now - chg_now
                 pct_t = (chg_now / prev_t * 100.0) if prev_t > 0 else 0.0
+                tp_o, tp_d, tp_v = finmind_idx_series.get("TPEx", ([], [], []))
                 major.append(
                     MarketIndexQuote(
                         symbol="TPEX",
@@ -309,14 +363,18 @@ class MarketOverviewFetcher:
                         close=round(c_now, 2),
                         change=round(chg_now, 2),
                         pct_change=round(pct_t, 2),
-                        sparkline=tpex_spark,
+                        turnover_b=tp_v[-1] if tp_v and tp_v[-1] > 0 else None,
+                        sparkline=tpex_spark or ([b[3] for b in tp_o[-20:]] if tp_o else []),
+                        ohlc_1y=tp_o,
+                        dates_1y=tp_d,
+                        volumes_1y=tp_v,
                     )
                 )
 
-        # 4. FinMind TAIFEX 台指期日/夜盤與法人未平倉
-        start_d = (datetime.date.today() - datetime.timedelta(days=25)).isoformat()
+        # 4. FinMind TAIFEX 台指期日/夜盤（1 年完整日 K）與法人未平倉
+        start_d = (datetime.date.today() - datetime.timedelta(days=380)).isoformat()
         tx_payload = self._get_json(
-            f"finmind_tx_daily_{start_d}",
+            f"finmind_tx_daily_1y_{start_d}",
             FINMIND_URL,
             params={"dataset": "TaiwanFuturesDaily", "data_id": "TX", "start_date": start_d},
         )
@@ -333,13 +391,13 @@ class MarketOverviewFetcher:
         if isinstance(fi_payload, dict) and isinstance(fi_payload.get("data"), list):
             futures_chips = parse_finmind_tx_insti(fi_payload["data"])
 
-        # 5. 美股期貨、美元/台幣匯率 ＋ 總經溫度計（VIX 恐慌指數、美債10年殖利率、美元指數 DXY）
+        # 5. 美股期貨、美元/台幣匯率 ＋ 總經溫度計（1 年完整日 K：VIX、美債10年殖利率、美元指數 DXY）
         all_yf_targets = GLOBAL_FUTURES_FX + GLOBAL_MACRO_TARGETS
         try:
             yf_syms = [s for s, _, _ in all_yf_targets]
             df = yf.download(
                 tickers=yf_syms,
-                period="1mo",
+                period="1y",
                 interval="1d",
                 group_by="ticker",
                 auto_adjust=False,
@@ -353,9 +411,10 @@ class MarketOverviewFetcher:
                         sub = df[sym] if (is_multi and sym in df.columns.get_level_values(0)) else (df if not is_multi else None)
                         if sub is None or "Close" not in sub.columns:
                             continue
-                        closes = sub["Close"].dropna().astype(float)
-                        if len(closes) < 1:
+                        clean_sub = sub.dropna(subset=["Close"]).tail(255)
+                        if clean_sub.empty:
                             continue
+                        closes = clean_sub["Close"].astype(float)
                         c_now = float(closes.iloc[-1])
                         c_prev = float(closes.iloc[-2]) if len(closes) >= 2 else c_now
                         chg = c_now - c_prev
@@ -363,6 +422,18 @@ class MarketOverviewFetcher:
                         dt_idx = closes.index[-1]
                         dt_str = str(dt_idx.date()) if hasattr(dt_idx, "date") else str(dt_idx)[:10]
                         digits = 3 if sym == "^TNX" else 2
+                        ohlc_yf: list[list[float]] = []
+                        dates_yf: list[str] = []
+                        vols_yf: list[float] = []
+                        for ts_i, row_y in clean_sub.iterrows():
+                            cl_v = float(row_y["Close"])
+                            op_v = float(row_y["Open"]) if ("Open" in clean_sub.columns and pd.notna(row_y["Open"])) else cl_v
+                            hi_v = float(row_y["High"]) if ("High" in clean_sub.columns and pd.notna(row_y["High"])) else max(op_v, cl_v)
+                            lo_v = float(row_y["Low"]) if ("Low" in clean_sub.columns and pd.notna(row_y["Low"])) else min(op_v, cl_v)
+                            vo_v = float(row_y["Volume"]) if ("Volume" in clean_sub.columns and pd.notna(row_y["Volume"])) else 0.0
+                            ohlc_yf.append([round(op_v, digits), round(hi_v, digits), round(lo_v, digits), round(cl_v, digits)])
+                            dates_yf.append(str(ts_i.date()) if hasattr(ts_i, "date") else str(ts_i)[:10])
+                            vols_yf.append(round(vo_v, 0))
                         quote = MarketIndexQuote(
                             symbol=sym,
                             name=label,
@@ -371,7 +442,10 @@ class MarketOverviewFetcher:
                             close=round(c_now, digits),
                             change=round(chg, digits),
                             pct_change=round(pct, 2),
-                            sparkline=[round(float(x), 3) for x in closes.tail(15).tolist()],
+                            sparkline=[round(float(x), 3) for x in closes.tail(20).tolist()],
+                            ohlc_1y=ohlc_yf,
+                            dates_1y=dates_yf,
+                            volumes_1y=vols_yf,
                             note=classify_macro_regime(sym, c_now) if cat == "macro" else "",
                         )
                         if sym == "TWD=X" and c_now > 20.0:

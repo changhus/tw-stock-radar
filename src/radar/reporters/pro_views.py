@@ -17,16 +17,16 @@ TF_BUTTONS_16: list[tuple[str, str, int, str]] = [
     ("4d", "近4日", 4, "4個交易日"),
     ("5d", "近5日", 5, "5個交易日"),
     ("7d", "近7日", 7, "7個交易日"),
-    ("10d", "近10日", 10, "10個交易日"),
-    ("2w", "近2週", 10, "近2週（10個交易日）"),
-    ("3w", "近3週", 15, "近3週（15個交易日）"),
-    ("1m", "近1個月", 22, "近1個月（22個交易日）"),
-    ("2m", "近2個月", 44, "近2個月（44個交易日）"),
-    ("3m", "近3個月", 63, "近3個月（63個交易日）"),
-    ("4m", "近4個月", 84, "近4個月（84個交易日）"),
-    ("6m", "近半年", 126, "近半年（126個交易日）"),
-    ("8m", "近8個月", 168, "近8個月（168個交易日）"),
-    ("1y", "近1年", 250, "近1年（250個交易日）"),
+    ("10d", "近10日", 10, "嚴格近10個交易日"),
+    ("2w", "近2週", 11, "日曆回溯14天（含週末／休市自動對齊交易日）"),
+    ("3w", "近3週", 16, "日曆回溯21天"),
+    ("1m", "近1個月", 22, "日曆回溯30天"),
+    ("2m", "近2個月", 44, "日曆回溯60天"),
+    ("3m", "近3個月", 63, "日曆回溯90天"),
+    ("4m", "近4個月", 84, "日曆回溯120天"),
+    ("6m", "近半年", 126, "日曆回溯180天"),
+    ("8m", "近8個月", 168, "日曆回溯240天"),
+    ("1y", "近1年", 250, "日曆回溯365天"),
 ]
 
 
@@ -104,6 +104,37 @@ def render_chart_detail_modal() -> str:
     """
 
 
+def render_market_detail_modal() -> str:
+    """點擊 00 區大盤、期貨、匯率或 VIX／美債／美元指數卡片時彈出的放大互動詳細視窗。"""
+    tf_btns = render_tf_buttons_html("data-mm-key", "data-mm-bars", default_key="1m")
+    return f"""
+    <div class="modal-backdrop no-print" id="mkt-detail-modal" role="dialog" aria-modal="true">
+      <div class="modal chart-modal-box">
+        <div class="sec-head" style="margin-bottom:8px;">
+          <div id="mm-header-left"></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <div class="filter-group" id="mm-style-btns">
+              <button type="button" class="btn primary" data-mm-style="kline">🕯️ K線 / 均線</button>
+              <button type="button" class="btn" data-mm-style="line">📈 折線 / 面積</button>
+            </div>
+            <button type="button" class="btn" id="close-mm-btn">關閉</button>
+          </div>
+        </div>
+        <div class="tab-bar" id="mm-tf-btns" style="margin-bottom:8px;padding:7px 10px;">
+          <span class="small dim" style="font-weight:600;margin-right:4px;">⏱️ 週期：</span>
+          {tf_btns}
+        </div>
+        <div class="mm-kpi-grid" id="mm-kpi-strip"></div>
+        <div class="split-hover-bar mono small" id="mm-hover-bar">移動滑鼠至圖表檢視每日開高低收與 MACD 數值</div>
+        <div class="split-chart-stage" id="mm-main-stage"></div>
+        <div class="split-sub-stage" id="mm-vol-stage"></div>
+        <div class="split-sub-stage" id="mm-macd-stage"></div>
+        <div class="sub-panel small" id="mm-insight-box" style="margin-top:10px;"></div>
+      </div>
+    </div>
+    """
+
+
 def _e(val: object) -> str:
     return html.escape("" if val is None else str(val), quote=True)
 
@@ -163,9 +194,9 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             extra_bits.append(q.trade_date)
         extra_html = " · ".join(_e(b) for b in extra_bits)
         major_cards.append(
-            f'<div class="mkt-card">'
+            f'<div class="mkt-card clickable-card" data-mkt-sym="{_e(q.symbol)}" title="點擊放大檢視 1 年完整走勢、均線、MACD 與區間統計">'
             f'<div class="mkt-card-top"><div>'
-            f'<div class="mkt-lbl">{_e(q.name)}</div>'
+            f'<div class="mkt-lbl">{_e(q.name)} <span class="mkt-zoom-hint">🔍</span></div>'
             f'<div class="mkt-val mono {cls}">{q.close:,.2f}</div>'
             f"</div>{spark}</div>"
             f'<div class="mkt-chg mono">{_fmt_signed_num(q.change)} ({_fmt_signed_pct(q.pct_change)})</div>'
@@ -200,9 +231,9 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             val_fmt = f"{mq.close:.3f}%" if mq.symbol == "^TNX" else f"{mq.close:,.2f}"
             chg_digits = 3 if mq.symbol == "^TNX" else 2
             m_cards.append(
-                f'<div class="mkt-card macro-card">'
+                f'<div class="mkt-card macro-card clickable-card" data-mkt-sym="{_e(mq.symbol)}" title="點擊放大檢視 1 年完整走勢、警戒水位線與區間統計">'
                 f'<div class="mkt-card-top"><div>'
-                f'<div class="mkt-lbl">🌡️ {_e(mq.name)} <span class="mono dim">{_e(mq.symbol)}</span></div>'
+                f'<div class="mkt-lbl">🌡️ {_e(mq.name)} <span class="mono dim">{_e(mq.symbol)}</span> <span class="mkt-zoom-hint">🔍</span></div>'
                 f'<div class="mkt-val mono {cls}">{val_fmt}</div>'
                 f"</div>{spark}</div>"
                 f'<div class="mkt-chg mono">{_fmt_signed_num(mq.change, chg_digits)} ({_fmt_signed_pct(mq.pct_change)})</div>'
@@ -689,6 +720,18 @@ td.kline-cell:hover, td.macd-cell:hover { background: var(--accent-soft); outlin
 .mkt-val { font-size: 22px; font-weight: 700; line-height: 1.25; margin-top: 2px; }
 .mkt-chg { font-size: 15px; margin-top: 4px; }
 .mkt-spark { width: 96px; height: 30px; flex-shrink: 0; }
+.mkt-card.clickable-card { cursor: pointer; transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s; }
+.mkt-card.clickable-card:hover { border-color: var(--accent-hi); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(59,130,246,0.16); }
+.mkt-zoom-hint { font-size: 12px; opacity: 0.45; margin-left: 3px; transition: opacity 0.15s; }
+.mkt-card.clickable-card:hover .mkt-zoom-hint { opacity: 1; }
+.mm-kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+@media (max-width: 820px) { .mm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mm-kpi { background: var(--sub); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; }
+.mm-kpi .lbl { font-size: 13px; color: var(--muted); }
+.mm-kpi .val { font-size: 16.5px; font-weight: 700; margin-top: 2px; }
+.mm-range-track { height: 6px; border-radius: 999px; background: var(--chip); position: relative; margin-top: 5px; }
+.mm-range-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--down), var(--warn), var(--up)); }
+.mm-range-dot { position: absolute; top: -3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); transform: translateX(-50%); }
 .sec-idx-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding: 10px 12px; background: var(--sub); border: 1px solid var(--border); border-radius: 9px; }
 .sec-idx-pill { font-size: 14.5px; padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
 .sec-idx-name { color: var(--muted); margin-right: 5px; font-weight: 600; }
@@ -1049,7 +1092,7 @@ PRO_VIEWS_JS = r"""
     var allVols = p.vols || [];
     var allMacd = p.macd || [];
     var totalLen = allOhlc.length;
-    var startIdx = Math.max(0, totalLen - splitBarsCount);
+    var startIdx = sliceStartByTf(allDates, totalLen, splitTfKey, splitBarsCount);
     var ohlc = allOhlc.slice(startIdx);
     var dates = allDates.slice(startIdx);
     var vols = allVols.slice(startIdx);
@@ -1495,7 +1538,7 @@ PRO_VIEWS_JS = r"""
     var allDates = p.dates || [];
     var allVols = p.vols || [];
     var allMacd = p.macd || [];
-    var startIdx = Math.max(0, allOhlc.length - cmBarsCount);
+    var startIdx = sliceStartByTf(allDates, allOhlc.length, cmTfKey, cmBarsCount);
     var ohlc = allOhlc.slice(startIdx);
     var dates = allDates.slice(startIdx);
     var vols = allVols.slice(startIdx);
@@ -1682,7 +1725,7 @@ PRO_VIEWS_JS = r"""
     var p = STOCK_SERIES[code];
     if (!p || !Array.isArray(p.ohlc) || !p.ohlc.length) return;
     var bars = nBars || 22;
-    var startIdx = Math.max(0, p.ohlc.length - bars);
+    var startIdx = sliceStartByTf(p.dates || [], p.ohlc.length, tfKey || "1m", bars);
     panelEl.setAttribute("data-sc-active-key", tfKey || "1m");
     panelEl.setAttribute("data-sc-active-bars", String(bars));
     panelEl.querySelectorAll(".sc-tf-btns button[data-sc-key]").forEach(function(btn) {
@@ -1997,5 +2040,386 @@ PRO_VIEWS_JS = r"""
     switchWlView("split", code);
     var ov = document.getElementById("overview");
     if (ov) ov.scrollIntoView({ behavior: "smooth" });
+  });
+
+  // ======================== 週期區間切分（短天期交易日 / 週月年日曆回溯） ========================
+  function sliceStartByTf(datesArr, totalLen, tfKey, fallbackBars) {
+    if (!totalLen) return 0;
+    var calMap = {
+      "2w": 14, "3w": 21, "1m": 30, "2m": 60, "3m": 90,
+      "4m": 120, "6m": 180, "8m": 240, "1y": 365
+    };
+    var calDays = calMap[tfKey];
+    if (calDays && Array.isArray(datesArr) && datesArr.length === totalLen) {
+      var lastIso = String(datesArr[totalLen - 1] || "").slice(0, 10);
+      var endDt = new Date(lastIso + "T00:00:00");
+      if (!isNaN(endDt.getTime())) {
+        endDt.setDate(endDt.getDate() - calDays);
+        var cutIso = endDt.toISOString().slice(0, 10);
+        for (var i = 0; i < totalLen; i++) {
+          if (String(datesArr[i] || "").slice(0, 10) >= cutIso) return i;
+        }
+        return 0;
+      }
+    }
+    return Math.max(0, totalLen - Math.max(1, fallbackBars || 22));
+  }
+
+  // ======================== 00 區大盤／期貨／匯率／VIX／美債／美元指數 放大互動詳細視窗 ========================
+  var mmModalEl = document.getElementById("mkt-detail-modal");
+  var mmActiveSym = null;
+  var mmTfKey = "1m";
+  var mmBarsCount = 22;
+  var mmChartStyle = "kline";
+
+  var MKT_REF_LEVELS = {
+    "^VIX": [
+      { v: 15, label: "15 低恐慌界線", col: "var(--down)" },
+      { v: 20, label: "20 警戒線", col: "var(--warn)" },
+      { v: 30, label: "30 極度恐慌線", col: "var(--up)" }
+    ],
+    "^TNX": [
+      { v: 4.0, label: "4.0% 中性界線", col: "var(--warn)" },
+      { v: 4.5, label: "4.5% 估值壓抑線", col: "var(--up)" }
+    ],
+    "DX-Y.NYB": [
+      { v: 100, label: "100 強弱分界", col: "var(--warn)" },
+      { v: 105, label: "105 強勢美元壓力", col: "var(--up)" }
+    ]
+  };
+
+  function getMarketInsightHtml(sym, item, ma20, pos52) {
+    var notes = [];
+    if (sym === "^VIX") {
+      notes.push("<b>VIX 恐慌指數解讀</b>：&lt;15 代表市場平靜偏多；15～20 為常態區間；20～30 代表波動放大須留意拉回風險；&gt;30 屬極度恐慌（短線易出現急殺與恐慌低點）。目前讀數 <b>" + Number(item.close).toFixed(2) + "</b>（" + escHtml(item.note || "") + "）。");
+    } else if (sym === "^TNX") {
+      notes.push("<b>美國 10 年期公債殖利率解讀</b>：無風險利率基準；&ge;4.5% 時高本益比成長股／AI 科技股估值易受壓抑，&lt;4.0% 則有利資金回流股市。目前 <b>" + Number(item.close).toFixed(3) + "%</b>（" + escHtml(item.note || "") + "）。");
+    } else if (sym === "DX-Y.NYB") {
+      notes.push("<b>美元指數 DXY 解讀</b>：衡量美元對一籃子主要貨幣強弱；&ge;105 強勢美元通常伴隨外資保守與台幣貶值壓力，&lt;100 弱勢美元則有利外資回補台股等新興市場。目前 <b>" + Number(item.close).toFixed(2) + "</b>。");
+    } else if (sym === "TWD=X") {
+      notes.push("<b>美元／台幣匯率解讀</b>：數值上升代表台幣貶值（外資偏向匯出，不利大型權值股，但有利出口電子股匯兌）；數值下降代表台幣升值（外資熱錢流入）。");
+    } else if (sym === "TX_position" || sym === "TX_after_market") {
+      var fc = (typeof MARKET_FUTURES_CHIPS === "object" && MARKET_FUTURES_CHIPS) ? MARKET_FUTURES_CHIPS : null;
+      var fcTxt = fc ? (" ｜ 最新三大法人台指期淨未平倉 (" + escHtml(fc.trade_date || "") + ")：外資 <b>" + Number(fc.foreign_net_oi || 0).toLocaleString() + "</b> 口 (日 " + fmtSignedHtml(fc.foreign_daily_net, false) + ")、投信 <b>" + Number(fc.trust_net_oi || 0).toLocaleString() + "</b> 口、自營 <b>" + Number(fc.dealer_net_oi || 0).toLocaleString() + "</b> 口。") : "";
+      notes.push("<b>台指期領先指標解讀</b>：日盤反映台股現貨開盤至收盤情緒，夜盤（15:00～次日 05:00）即時反應歐美股市波動，為隔日台股跳空開盤之最直接風向球。" + fcTxt);
+    } else if (sym === "TAIEX" || sym === "TPEX") {
+      notes.push("<b>" + escHtml(item.name) + " 解讀</b>：" + (sym === "TAIEX" ? "反映台灣上市大型權值股（台積電、鴻海、聯發科等）整體趨勢" : "反映上櫃中小型成長股與內資主力熱度") + (item.turnover_b ? ("；最新官方成交金額 <b>" + Number(item.turnover_b).toLocaleString() + " 億</b>") : "") + "。");
+    } else {
+      notes.push("<b>美股期貨風向解讀</b>：小那斯達克 (NQ=F) 與台股科技／半導體連動度最高，小標普 (ES=F) 與小道瓊 (YM=F) 反映美股整體風險情緒。");
+    }
+    if (ma20 !== null && isFinite(ma20) && ma20 > 0) {
+      var above = item.close >= ma20;
+      notes.push("均線位置：目前位於月線 (MA20: " + ma20.toFixed(sym === "^TNX" ? 3 : 2) + ") <b>" + (above ? "之上（偏多結構）" : "之下（偏弱整理）") + "</b>，處於近 1 年區間的 <b>" + Math.round(pos52) + "%</b> 水位。");
+    }
+    return notes.join("<br>");
+  }
+
+  function renderMarketDetailModal() {
+    if (!mmModalEl || !mmActiveSym || typeof MARKET_INDEX_SERIES !== "object" || !MARKET_INDEX_SERIES || !MARKET_INDEX_SERIES[mmActiveSym]) return;
+    var sym = mmActiveSym;
+    var item = MARKET_INDEX_SERIES[sym];
+    var isTnx = sym === "^TNX";
+    var digits = isTnx ? 3 : 2;
+    var suffix = isTnx ? "%" : "";
+
+    var allOhlc = Array.isArray(item.ohlc) && item.ohlc.length ? item.ohlc : (Array.isArray(item.sparkline) ? item.sparkline.map(function(v) { return [v, v, v, v]; }) : []);
+    var allDates = Array.isArray(item.dates) && item.dates.length === allOhlc.length ? item.dates : allOhlc.map(function(_, i) { return "D" + (i + 1); });
+    var allVols = Array.isArray(item.vols) && item.vols.length === allOhlc.length ? item.vols : allOhlc.map(function() { return 0; });
+    var allCloses = allOhlc.map(function(b) { return Number(b[3]); });
+    var allMacd = (typeof computeMacdSeriesJs === "function") ? computeMacdSeriesJs(allCloses) : [];
+
+    // Header
+    var hdrEl = document.getElementById("mm-header-left");
+    if (hdrEl) {
+      var cls = item.pct_change > 0 ? "up" : (item.pct_change < 0 ? "down" : "");
+      var chgSign = item.change > 0 ? "+" : "";
+      var noteBadge = item.note ? (' <span class="badge accent">' + escHtml(item.note) + '</span>') : "";
+      var turnBadge = item.turnover_b ? (' <span class="badge">成交 ' + Number(item.turnover_b).toLocaleString() + ' 億</span>') : "";
+      hdrEl.innerHTML =
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+        '<h2 style="margin:0;font-size:21px;">📊 ' + escHtml(item.name) + ' <span class="mono dim small">' + escHtml(sym) + '</span></h2>' +
+        '<span class="mono ' + cls + '" style="font-size:21px;font-weight:700;">' + Number(item.close).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }) + suffix + '</span>' +
+        '<span class="mono ' + cls + '">' + chgSign + Number(item.change).toFixed(digits) + ' (' + fmtSignedHtml(item.pct_change, true) + ')</span>' +
+        noteBadge + turnBadge +
+        '</div>';
+    }
+
+    // Active buttons state
+    var tfBox = document.getElementById("mm-tf-btns");
+    if (tfBox) {
+      tfBox.querySelectorAll("button[data-mm-key]").forEach(function(btn) {
+        btn.classList.toggle("primary", btn.getAttribute("data-mm-key") === mmTfKey);
+      });
+    }
+    var stBox = document.getElementById("mm-style-btns");
+    if (stBox) {
+      stBox.querySelectorAll("button[data-mm-style]").forEach(function(btn) {
+        btn.classList.toggle("primary", btn.getAttribute("data-mm-style") === mmChartStyle);
+      });
+    }
+
+    if (!allOhlc.length) return;
+    var startIdx = sliceStartByTf(allDates, allOhlc.length, mmTfKey, mmBarsCount);
+    var ohlc = allOhlc.slice(startIdx);
+    var dates = allDates.slice(startIdx);
+    var vols = allVols.slice(startIdx);
+    var macd = allMacd.slice(startIdx);
+
+    // Compute rich period + 52W stats
+    var refIdx = startIdx > 0 ? (startIdx - 1) : 0;
+    var refClose = allOhlc[refIdx][3];
+    var curClose = ohlc[ohlc.length - 1][3];
+    var perDiff = curClose - refClose;
+    var perPct = refClose > 0 ? (perDiff / refClose * 100) : 0;
+
+    var pHi = ohlc[0][1], pLo = ohlc[0][2], pHiDt = dates[0], pLoDt = dates[0];
+    ohlc.forEach(function(b, i) {
+      if (b[1] > pHi) { pHi = b[1]; pHiDt = dates[i]; }
+      if (b[2] < pLo) { pLo = b[2]; pLoDt = dates[i]; }
+    });
+    var yHi = allOhlc[0][1], yLo = allOhlc[0][2];
+    allOhlc.forEach(function(b) { if (b[1] > yHi) yHi = b[1]; if (b[2] < yLo) yLo = b[2]; });
+    var pos52 = (yHi > yLo) ? Math.max(0, Math.min(100, (curClose - yLo) / (yHi - yLo) * 100)) : 50;
+
+    var ma5Arr = calcSma(allCloses, 5), ma20Arr = calcSma(allCloses, 20), ma60Arr = calcSma(allCloses, 60);
+    var lastMa5 = ma5Arr[ma5Arr.length - 1], lastMa20 = ma20Arr[ma20Arr.length - 1], lastMa60 = ma60Arr[ma60Arr.length - 1];
+    var bias20 = (lastMa20 && lastMa20 > 0) ? ((curClose - lastMa20) / lastMa20 * 100) : null;
+
+    function retForKey(k, fb) {
+      var si = sliceStartByTf(allDates, allOhlc.length, k, fb);
+      var ri = si > 0 ? si - 1 : 0;
+      var rc = allOhlc[ri][3];
+      return rc > 0 ? ((curClose - rc) / rc * 100) : null;
+    }
+    var r5d = retForKey("5d", 5), r1m = retForKey("1m", 22), r3m = retForKey("3m", 63), r1y = retForKey("1y", 250);
+
+    var kpiEl = document.getElementById("mm-kpi-strip");
+    if (kpiEl) {
+      kpiEl.innerHTML =
+        '<div class="mm-kpi"><div class="lbl">所選區間漲跌（' + escHtml(dates[0] || "") + ' ~ ' + escHtml(dates[dates.length - 1] || "") + ' · ' + ohlc.length + '日）</div>' +
+        '<div class="val mono">' + fmtSignedHtml(perPct, true) + ' <span class="small dim">(' + (perDiff >= 0 ? "+" : "") + perDiff.toFixed(digits) + suffix + ')</span></div></div>' +
+        '<div class="mm-kpi"><div class="lbl">區間最高 / 最低</div>' +
+        '<div class="val mono"><span class="up">' + pHi.toFixed(digits) + suffix + '</span> / <span class="down">' + pLo.toFixed(digits) + suffix + '</span></div>' +
+        '<div class="small mono dim">高 ' + escHtml((pHiDt || "").slice(5)) + ' · 低 ' + escHtml((pLoDt || "").slice(5)) + '</div></div>' +
+        '<div class="mm-kpi"><div class="lbl">近 1 年區間水位（' + Math.round(pos52) + '%）</div>' +
+        '<div class="small mono" style="display:flex;justify-content:space-between;"><span>低 ' + yLo.toFixed(digits) + suffix + '</span><span>高 ' + yHi.toFixed(digits) + suffix + '</span></div>' +
+        '<div class="mm-range-track"><div class="mm-range-fill" style="width:' + pos52.toFixed(1) + '%"></div><div class="mm-range-dot" style="left:' + pos52.toFixed(1) + '%"></div></div></div>' +
+        '<div class="mm-kpi"><div class="lbl">均線結構 &amp; 月線乖離</div>' +
+        '<div class="small mono">MA5 <b>' + (lastMa5 !== null ? lastMa5.toFixed(digits) : "–") + '</b> · MA20 <b>' + (lastMa20 !== null ? lastMa20.toFixed(digits) : "–") + '</b> · MA60 <b>' + (lastMa60 !== null ? lastMa60.toFixed(digits) : "–") + '</b></div>' +
+        '<div class="small mono">距 MA20 乖離：<b>' + fmtSignedHtml(bias20, true) + '</b></div></div>' +
+        '<div class="mm-kpi"><div class="lbl">短中長期報酬對照</div>' +
+        '<div class="small mono">5日 ' + fmtSignedHtml(r5d, true) + ' ｜ 1月 ' + fmtSignedHtml(r1m, true) + '</div>' +
+        '<div class="small mono">3月 ' + fmtSignedHtml(r3m, true) + ' ｜ 1年 ' + fmtSignedHtml(r1y, true) + '</div></div>' +
+        '<div class="mm-kpi"><div class="lbl">資料來源與最新日期</div>' +
+        '<div class="val mono" style="font-size:15px;">' + escHtml(item.trade_date || dates[dates.length - 1] || "") + '</div>' +
+        '<div class="small dim">共載入 ' + allOhlc.length + ' 筆真實日線歷史</div></div>';
+    }
+
+    // Main Chart SVG (K-Line or Area Line + MA5/20/60 + Macro Threshold Reference Lines)
+    var W = 980, H = 280, padL = 14, padT = 22, padB = 24, axisW = 72;
+    var plotW = W - padL - axisW, plotH = H - padT - padB;
+    var lo = ohlc[0][2], hi = ohlc[0][1];
+    ohlc.forEach(function(b) { if (b[2] < lo) lo = b[2]; if (b[1] > hi) hi = b[1]; });
+    var refs = MKT_REF_LEVELS[sym] || [];
+    refs.forEach(function(rf) { if (rf.v < lo && (lo - rf.v) < (hi - lo) * 0.6) lo = rf.v; if (rf.v > hi && (rf.v - hi) < (hi - lo) * 0.6) hi = rf.v; });
+    var padSpan = Math.max((hi - lo) * 0.1, Math.abs(hi) * 0.004, 1e-4);
+    lo -= padSpan; hi += padSpan;
+    var span = Math.max(hi - lo, 1e-4);
+    var yOf = function(v) { return padT + (1 - (v - lo) / span) * plotH; };
+    var step = plotW / ohlc.length;
+    var bw = Math.max(2, Math.min(26, step * 0.56));
+
+    var parts = [];
+    for (var g = 0; g <= 4; g++) {
+      var gv = lo + (span * g / 4), gy = yOf(gv);
+      parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>');
+      parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(digits) + suffix + '</text>');
+    }
+    // Macro threshold lines (VIX 15/20/30, TNX 4.0/4.5, DXY 100/105)
+    refs.forEach(function(rf) {
+      if (rf.v >= lo && rf.v <= hi) {
+        var ry = yOf(rf.v);
+        parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '" stroke="' + rf.col + '" stroke-dasharray="4,4" stroke-width="1.2" opacity="0.7"/>');
+        parts.push('<text x="' + (padL + 6) + '" y="' + (ry - 4).toFixed(1) + '" fill="' + rf.col + '" font-size="11" font-family="var(--font-mono)">' + escHtml(rf.label) + '</text>');
+      }
+    });
+
+    if (mmChartStyle === "line") {
+      var lPts = [];
+      for (var li = 0; li < ohlc.length; li++) {
+        lPts.push((padL + (li + 0.5) * step).toFixed(1) + "," + yOf(ohlc[li][3]).toFixed(1));
+      }
+      var lCol = perDiff >= 0 ? "var(--up)" : "var(--down)";
+      if (lPts.length >= 2) {
+        var areaPoly = (padL + 0.5 * step).toFixed(1) + "," + (H - padB) + " " + lPts.join(" ") + " " + (padL + (ohlc.length - 0.5) * step).toFixed(1) + "," + (H - padB);
+        parts.push('<polygon points="' + areaPoly + '" fill="' + lCol + '" fill-opacity="0.16"/>');
+        parts.push('<polyline fill="none" stroke="' + lCol + '" stroke-width="2.1" points="' + lPts.join(" ") + '"/>');
+      } else if (lPts.length === 1) {
+        var lp0 = lPts[0].split(",");
+        parts.push('<circle cx="' + lp0[0] + '" cy="' + lp0[1] + '" r="4.5" fill="' + lCol + '"/>');
+      }
+    } else {
+      for (var ci = 0; ci < ohlc.length; ci++) {
+        var bar = ohlc[ci], cx = padL + (ci + 0.5) * step;
+        var col = bar[3] >= bar[0] ? "var(--up)" : "var(--down)";
+        var yTop = yOf(Math.max(bar[0], bar[3])), yBot = yOf(Math.min(bar[0], bar[3]));
+        parts.push('<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + yOf(bar[1]).toFixed(1) + '" y2="' + yOf(bar[2]).toFixed(1) + '" stroke="' + col + '" stroke-width="1.3"/>');
+        parts.push('<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yTop.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, yBot - yTop).toFixed(1) + '" fill="' + col + '" rx="0.8"/>');
+      }
+    }
+
+    function drawMmMa(arr, color) {
+      var sl = arr.slice(startIdx), pts = [];
+      for (var m = 0; m < sl.length; m++) if (sl[m] !== null && isFinite(sl[m])) pts.push((padL + (m + 0.5) * step).toFixed(1) + "," + yOf(sl[m]).toFixed(1));
+      if (pts.length >= 2) parts.push('<polyline fill="none" stroke="' + color + '" stroke-width="1.35" points="' + pts.join(" ") + '"/>');
+    }
+    drawMmMa(ma5Arr, "#38bdf8"); drawMmMa(ma20Arr, "#fbbf24"); drawMmMa(ma60Arr, "#c084fc");
+    parts.push('<text x="' + padL + '" y="' + (padT - 6) + '" font-size="11" font-family="var(--font-mono)" fill="#38bdf8">MA5</text>');
+    parts.push('<text x="' + (padL + 36) + '" y="' + (padT - 6) + '" font-size="11" font-family="var(--font-mono)" fill="#fbbf24">MA20</text>');
+    parts.push('<text x="' + (padL + 78) + '" y="' + (padT - 6) + '" font-size="11" font-family="var(--font-mono)" fill="#c084fc">MA60</text>');
+
+    var tickN = Math.min(6, dates.length);
+    for (var t = 0; t < tickN; t++) {
+      var ti = tickN === 1 ? 0 : Math.floor(t * (dates.length - 1) / (tickN - 1));
+      var tx = padL + (ti + 0.5) * step;
+      parts.push('<text x="' + Math.min(padL + plotW - 56, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml((dates[ti] || "").slice(5)) + '</text>');
+    }
+    parts.push('<line id="mm-cross-k" x1="-10" x2="-10" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
+    parts.push('<rect id="mm-hit-k" x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="transparent" style="cursor:crosshair;"/>');
+    var mainStage = document.getElementById("mm-main-stage");
+    if (mainStage) mainStage.innerHTML = '<svg id="mm-k-svg" viewBox="0 0 ' + W + ' ' + H + '">' + parts.join("") + '</svg>';
+
+    // Optional Volume / Turnover sub-chart
+    var volStage = document.getElementById("mm-vol-stage");
+    var maxV = Math.max.apply(null, vols.map(function(x) { return Number(x) || 0; })) || 0;
+    var volUnit = (sym === "TAIEX" || sym === "TPEX") ? "億" : "口";
+    if (volStage) {
+      if (maxV > 0) {
+        var vH = 84, vPadT = 16, vPadB = 10, vPlotH = vH - vPadT - vPadB;
+        var vs = [];
+        for (var vi = 0; vi < vols.length; vi++) {
+          var vx = padL + (vi + 0.5) * step;
+          var vh = Math.max(1.5, ((Number(vols[vi]) || 0) / maxV) * vPlotH);
+          var vcol = ohlc[vi][3] >= ohlc[vi][0] ? "var(--up)" : "var(--down)";
+          vs.push('<rect x="' + (vx - bw / 2).toFixed(1) + '" y="' + (vH - vPadB - vh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + vh.toFixed(1) + '" fill="' + vcol + '" fill-opacity="0.65" rx="0.5"/>');
+        }
+        vs.push('<line id="mm-cross-v" x1="-10" x2="-10" y1="' + vPadT + '" y2="' + (vH - vPadB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
+        vs.push('<rect id="mm-hit-v" x="' + padL + '" y="' + vPadT + '" width="' + plotW + '" height="' + vPlotH + '" fill="transparent" style="cursor:crosshair;"/>');
+        volStage.innerHTML = '<div class="split-sub-card"><div class="small mono" style="margin-bottom:2px;">成交量能 · 最新 <b>' + Number(vols[vols.length - 1] || 0).toLocaleString() + ' ' + volUnit + '</b></div><svg id="mm-v-svg" viewBox="0 0 ' + W + ' ' + vH + '">' + vs.join("") + '</svg></div>';
+      } else {
+        volStage.innerHTML = "";
+      }
+    }
+
+    // Dedicated MACD sub-chart
+    var mcStage = document.getElementById("mm-macd-stage");
+    if (mcStage && macd.length) {
+      var mH = 135, mPadT = 18, mPadB = 20, mPlotH = mH - mPadT - mPadB;
+      var mMax = 0;
+      macd.forEach(function(b) { mMax = Math.max(mMax, Math.abs(b[0]), Math.abs(b[1]), Math.abs(b[2])); });
+      if (mMax <= 1e-6) mMax = 1;
+      var midM = mPadT + mPlotH / 2, halfM = mPlotH / 2;
+      var ms = [
+        '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + midM.toFixed(1) + '" y2="' + midM.toFixed(1) + '" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>',
+        '<text x="' + (padL + plotW + 6) + '" y="' + (mPadT + 9) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">+' + mMax.toFixed(2) + '</text>',
+        '<text x="' + (padL + plotW + 6) + '" y="' + (midM + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">0.00</text>',
+        '<text x="' + (padL + plotW + 6) + '" y="' + (mH - mPadB) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">-' + mMax.toFixed(2) + '</text>'
+      ];
+      var dPts = [], sPts = [];
+      for (var mi = 0; mi < macd.length; mi++) {
+        var mx = padL + (mi + 0.5) * step, hv = macd[mi][2];
+        var mh = Math.max(2, (Math.abs(hv) / mMax) * halfM);
+        ms.push('<rect x="' + (mx - bw / 2).toFixed(1) + '" y="' + (hv >= 0 ? midM - mh : midM).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + mh.toFixed(1) + '" fill="' + (hv >= 0 ? "var(--up)" : "var(--down)") + '" fill-opacity="0.78" rx="0.6"/>');
+        dPts.push(mx.toFixed(1) + "," + (midM - (macd[mi][0] / mMax) * halfM).toFixed(1));
+        sPts.push(mx.toFixed(1) + "," + (midM - (macd[mi][1] / mMax) * halfM).toFixed(1));
+      }
+      if (dPts.length >= 2) {
+        ms.push('<polyline fill="none" stroke="#60a5fa" stroke-width="1.6" points="' + dPts.join(" ") + '"/>');
+        ms.push('<polyline fill="none" stroke="#fbbf24" stroke-width="1.4" points="' + sPts.join(" ") + '"/>');
+      } else if (dPts.length === 1) {
+        var dp1 = dPts[0].split(","), sp1 = sPts[0].split(",");
+        ms.push('<circle cx="' + dp1[0] + '" cy="' + dp1[1] + '" r="4" fill="#60a5fa"/>');
+        ms.push('<circle cx="' + sp1[0] + '" cy="' + sp1[1] + '" r="4" fill="#fbbf24"/>');
+      }
+      ms.push('<line id="mm-cross-m" x1="-10" x2="-10" y1="' + mPadT + '" y2="' + (mH - mPadB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
+      ms.push('<rect id="mm-hit-m" x="' + padL + '" y="' + mPadT + '" width="' + plotW + '" height="' + mPlotH + '" fill="transparent" style="cursor:crosshair;"/>');
+      var lastM = macd[macd.length - 1];
+      mcStage.innerHTML = '<div class="split-sub-card"><div class="small mono" style="margin-bottom:3px;">📈 MACD (12, 26, 9) · <span style="color:#60a5fa;">DIF ' + Number(lastM[0]).toFixed(2) + '</span> · <span style="color:#fbbf24;">DEA ' + Number(lastM[1]).toFixed(2) + '</span> · 柱狀 <b class="' + (lastM[2] >= 0 ? "up" : "down") + '">' + (lastM[2] >= 0 ? "+" : "") + Number(lastM[2]).toFixed(2) + '</b></div><svg id="mm-m-svg" viewBox="0 0 ' + W + ' ' + mH + '">' + ms.join("") + '</svg></div>';
+    }
+
+    var hoverBar = document.getElementById("mm-hover-bar");
+    function updateMmHover(idx) {
+      if (idx < 0 || idx >= ohlc.length) return;
+      var b = ohlc[idx], dt = dates[idx] || "", vVal = Number(vols[idx] || 0);
+      var prevC = idx > 0 ? ohlc[idx - 1][3] : (startIdx > 0 ? allOhlc[startIdx - 1][3] : b[0]);
+      var dChg = b[3] - prevC;
+      var dPct = prevC > 0 ? (dChg / prevC * 100) : 0;
+      var mc = macd[idx];
+      var vStr = maxV > 0 ? (" ｜ 量 " + vVal.toLocaleString() + " " + volUnit) : "";
+      var mStr = mc ? (' ｜ <span style="color:#60a5fa;">DIF ' + Number(mc[0]).toFixed(2) + '</span> / <span style="color:#fbbf24;">DEA ' + Number(mc[1]).toFixed(2) + '</span> / 柱 <b class="' + (mc[2] >= 0 ? "up" : "down") + '">' + (mc[2] >= 0 ? "+" : "") + Number(mc[2]).toFixed(2) + '</b>') : "";
+      if (hoverBar) {
+        hoverBar.innerHTML = '<b>' + escHtml(dt) + '</b> ｜ 開 ' + b[0].toFixed(digits) + suffix + ' 高 ' + b[1].toFixed(digits) + suffix + ' 低 ' + b[2].toFixed(digits) + suffix + ' 收 <b>' + b[3].toFixed(digits) + suffix + '</b> (' + fmtSignedHtml(dPct, true) + ')' + vStr + mStr;
+      }
+      var cx = (padL + (idx + 0.5) * step).toFixed(1);
+      ["mm-cross-k", "mm-cross-v", "mm-cross-m"].forEach(function(cid) {
+        var el = document.getElementById(cid);
+        if (el) { el.setAttribute("x1", cx); el.setAttribute("x2", cx); el.style.display = ""; }
+      });
+    }
+    updateMmHover(ohlc.length - 1);
+    [["mm-hit-k", "mm-k-svg"], ["mm-hit-v", "mm-v-svg"], ["mm-hit-m", "mm-m-svg"]].forEach(function(pair) {
+      var hEl = document.getElementById(pair[0]), rSvg = document.getElementById(pair[1]);
+      if (hEl && rSvg) {
+        hEl.addEventListener("mousemove", function(ev) {
+          var rect = rSvg.getBoundingClientRect();
+          var relX = ((ev.clientX - rect.left) / rect.width) * W - padL;
+          updateMmHover(Math.max(0, Math.min(ohlc.length - 1, Math.floor(relX / step))));
+        });
+      }
+    });
+
+    var insEl = document.getElementById("mm-insight-box");
+    if (insEl) insEl.innerHTML = getMarketInsightHtml(sym, item, lastMa20, pos52);
+  }
+
+  function openMarketDetailModal(sym) {
+    if (!mmModalEl || typeof MARKET_INDEX_SERIES !== "object" || !MARKET_INDEX_SERIES || !MARKET_INDEX_SERIES[sym]) return;
+    mmActiveSym = sym;
+    mmTfKey = "1m";
+    mmBarsCount = 22;
+    mmChartStyle = (sym === "^VIX" || sym === "^TNX" || sym === "DX-Y.NYB" || sym === "TWD=X") ? "line" : "kline";
+    mmModalEl.classList.add("open");
+    renderMarketDetailModal();
+  }
+
+  var closeMmBtn = document.getElementById("close-mm-btn");
+  if (closeMmBtn && mmModalEl) closeMmBtn.addEventListener("click", function() { mmModalEl.classList.remove("open"); });
+  if (mmModalEl) mmModalEl.addEventListener("click", function(e) { if (e.target === mmModalEl) mmModalEl.classList.remove("open"); });
+  var mmTfEl = document.getElementById("mm-tf-btns");
+  if (mmTfEl) {
+    mmTfEl.addEventListener("click", function(e) {
+      var b = e.target.closest("button[data-mm-key]");
+      if (!b) return;
+      mmTfKey = b.getAttribute("data-mm-key") || "1m";
+      mmBarsCount = parseInt(b.getAttribute("data-mm-bars"), 10) || 22;
+      renderMarketDetailModal();
+    });
+  }
+  var mmStyleEl = document.getElementById("mm-style-btns");
+  if (mmStyleEl) {
+    mmStyleEl.addEventListener("click", function(e) {
+      var b = e.target.closest("button[data-mm-style]");
+      if (!b) return;
+      mmChartStyle = b.getAttribute("data-mm-style") || "kline";
+      renderMarketDetailModal();
+    });
+  }
+  document.addEventListener("click", function(e) {
+    var card = e.target.closest(".mkt-card[data-mkt-sym]");
+    if (!card) return;
+    openMarketDetailModal(card.getAttribute("data-mkt-sym"));
+  });
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && mmModalEl && mmModalEl.classList.contains("open")) mmModalEl.classList.remove("open");
   });
 """
