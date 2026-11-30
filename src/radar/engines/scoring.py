@@ -160,7 +160,8 @@ def scan_adverse_red_flags(news_items: list[NewsItem]) -> list[str]:
 
 # 景氣循環／建案完工入帳型產業：不應以一般成長股「低本益比／極端高YoY」滿分加權
 CYCLICAL_INDUSTRY_KEYWORDS: tuple[str, ...] = (
-    "建材", "營造", "建設", "航運", "鋼鐵", "水泥", "面板",
+    "建材", "營造", "營建", "建設", "航運", "海運", "鋼鐵", "水泥", "面板",
+    "塑膠", "塑化", "橡膠", "紡織", "造紙", "玻璃",
 )
 
 
@@ -766,9 +767,21 @@ def compute_constitution_signals(
             }
         )
 
-    # 2. 5加（5日短線加抱）：受流動性與風報比安全閥約束（低量或風報比 < 1.2x 不誘多發放）
+    # 2. 5加（5日短線加抱）：受流動性、風報比與接刀防呆約束（低量、風報比<1.2x、綜合分<50或接刀警一律禁發5加）
+    is_knife_cond = (
+        rr is not None
+        and rr >= 1.5
+        and (adj_score < 50.0 or risk.risk_level == "high" or risk.red_flag_capped)
+    )
     rr_allows_5add = (rr is None) or (rr >= 1.2)
-    if not risk.red_flag_capped and risk.risk_level != "high" and not is_low_liq and rr_allows_5add:
+    if (
+        not risk.red_flag_capped
+        and risk.risk_level != "high"
+        and not is_low_liq
+        and not is_knife_cond
+        and adj_score >= 50.0
+        and rr_allows_5add
+    ):
         if pct_5d >= 2.0 and tech.close >= tech.ma5 and tech.bias_ma5_pct <= 7.5:
             confirms: list[str] = []
             if inst_5d is not None and (inst_5d > 0 or (t5 is not None and t5 > 0)):

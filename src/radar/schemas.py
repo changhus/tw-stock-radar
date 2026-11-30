@@ -511,6 +511,8 @@ class ScreenerPick(BaseModel):
     volume_lots: int = 0
     is_cyclical: bool = False
     is_inst_liquid: bool = False
+    risk_level: Literal["low", "medium", "high"] = "medium"
+    sig_tags: list[dict[str, str]] = Field(default_factory=list)
     theme_tags: list[str] = Field(default_factory=list)
     reasons: list[str] = Field(default_factory=list)
 

@@ -59,6 +59,159 @@ def classify_screener_themes(code: str, name: str, industry: str) -> list[str]:
     return tags
 
 
+def evaluate_screener_risk_and_tags(
+    r: MarketCandidateRow,
+    *,
+    recommendation: str,
+    score: float,
+    is_cyclical: bool,
+    is_inst_liquid: bool,
+) -> tuple[str, list[dict[str, str]]]:
+    """純離線確定性計算 02 全市場初篩標的之「風險等級」與「體質／防呆標籤」（與 01 看盤室語意對齊）。"""
+    is_low_liq = (r.turnover_m < 100.0) and (r.volume_lots < 1000)
+    smr = r.short_margin_ratio_pct
+
+    # 1. 風險等級判定 (low / medium / high)
+    if (
+        r.is_disposal
+        or r.has_red_flag
+        or r.is_notice
+        or r.pct_change <= -4.5
+        or (is_low_liq and r.total_5d_lots < 0)
+        or (smr is not None and smr >= 25.0)
+    ):
+        risk_level = "high"
+    elif (
+        is_low_liq
+        or is_cyclical
+        or abs(r.pct_change) >= 5.5
+        or r.total_5d_lots < 0
+        or r.foreign_streak_days <= -3
+        or (r.pe_ratio is not None and r.pe_ratio > 26.0)
+        or score < 62.0
+    ):
+        risk_level = "medium"
+    else:
+        risk_level = "low"
+
+    tags: list[dict[str, str]] = []
+    if r.is_notice:
+        tags.append(
+            {
+                "key": "3esc",
+                "short": "注意股",
+                "label": "官方注意股",
+                "reason": "名列證交所／櫃買中心最新注意股名單，短線波動與過熱風險偏高",
+            }
+        )
+
+    # 2. 5加（初篩 5日短線加抱）：須非高風險、非低量、法人強買超且今日不破弱
+    if (
+        risk_level != "high"
+        and not is_low_liq
+        and score >= 66.0
+        and recommendation == "建議加碼"
+        and r.pct_change >= 0.0
+        and r.total_5d_lots > 0
+        and (
+            (r.foreign_5d_lots > 0 and r.trust_5d_lots > 0)
+            or r.trust_streak_days >= 2
+            or r.foreign_streak_days >= 2
+        )
+    ):
+        tags.append(
+            {
+                "key": "5add",
+                "short": "5加",
+                "label": "5日短線加抱(初篩)",
+                "reason": f"初篩強勢＋近5日法人淨買超({r.total_5d_lots:+d}張)且當日維持偏多，可納自選確認風報比",
+            }
+        )
+
+    # 3. 周上（初篩短線動能偏多）
+    if risk_level != "high" and r.pct_change > 0.0 and r.total_5d_lots > 0 and score >= 60.0:
+        tags.append(
+            {
+                "key": "wkup",
+                "short": "周上",
+                "label": "1周往上(初篩)",
+                "reason": f"當日收紅({r.pct_change:+.2f}%)且近5日三大法人合計偏多({r.total_5d_lots:+d}張)",
+            }
+        )
+
+    # 4. 長投（景氣循環股嚴格要求殖利率>=5%且低風險，防低PE營建陷阱）
+    if risk_level != "high" and not is_low_liq:
+        if is_cyclical:
+            if (
+                r.dividend_yield_pct is not None
+                and r.dividend_yield_pct >= 5.0
+                and score >= 64.0
+                and r.total_5d_lots >= 0
+            ):
+                tags.append(
+                    {
+                        "key": "long",
+                        "short": "長投",
+                        "label": "長期投資(循環嚴審)",
+                        "reason": f"景氣循環股嚴審通過：高殖利率 {r.dividend_yield_pct:.1f}% ≥ 5% 且籌碼穩健",
+                    }
+                )
+        elif score >= 60.0 and (r.pe_ratio is not None and 0 < r.pe_ratio <= 25.0):
+            pillars: list[str] = []
+            if r.pe_ratio <= 18.0:
+                pillars.append(f"合理PE({r.pe_ratio:.1f})")
+            elif r.pb_ratio is not None and 0 < r.pb_ratio <= 2.2:
+                pillars.append(f"合理PB({r.pb_ratio:.2f})")
+            if r.dividend_yield_pct is not None and r.dividend_yield_pct >= 3.5:
+                pillars.append(f"殖利率{r.dividend_yield_pct:.1f}%")
+            if (r.rev_yoy_pct is not None and r.rev_yoy_pct >= 8.0) or (
+                r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 8.0
+            ):
+                pillars.append("營收穩健成長")
+            if risk_level == "low":
+                pillars.append("低風險")
+            if len(pillars) >= 2:
+                tags.append(
+                    {
+                        "key": "long",
+                        "short": "長投",
+                        "label": "長期投資(初篩)",
+                        "reason": "長期投資初篩：" + "、".join(pillars[:3]),
+                    }
+                )
+
+    # 5. 防呆警訊標籤（低量 / 循環 / 籌弱）
+    if is_low_liq:
+        tags.append(
+            {
+                "key": "lowliq",
+                "short": "低量",
+                "label": "低流動性警示",
+                "reason": f"日成交額僅 {r.turnover_m:.0f} 百萬 / {r.volume_lots:,} 張（<1億且<1,000張），大單進出慎防滑價",
+            }
+        )
+    if is_cyclical:
+        tags.append(
+            {
+                "key": "cyc",
+                "short": "循環",
+                "label": "景氣循環/入帳型產業",
+                "reason": f"循環/入帳型產業（{r.industry or r.name}）：慎防單月暴衝營收或低PE反指標陷阱",
+            }
+        )
+    if r.total_5d_lots < 0 or r.foreign_streak_days <= -3:
+        tags.append(
+            {
+                "key": "chweak",
+                "short": "籌弱",
+                "label": "5日籌碼偏弱",
+                "reason": f"近5日法人合計賣超({r.total_5d_lots:+d}張)或外資連賣({r.foreign_streak_days}日)，宜觀望勿追高",
+            }
+        )
+
+    return risk_level, tags
+
+
 def screen_quality_trend_stocks(
     rows: list[MarketCandidateRow],
     min_turnover_m: float = 50.0,
@@ -156,6 +309,14 @@ def screen_quality_trend_stocks(
                 score -= 10.0
                 reasons.append("低量警示(<1億)")
 
+            final_score_a = round(max(10.0, min(score, 100.0)), 1)
+            r_lvl_a, s_tags_a = evaluate_screener_risk_and_tags(
+                r,
+                recommendation="建議加碼",
+                score=final_score_a,
+                is_cyclical=is_cyc,
+                is_inst_liquid=is_inst_liq,
+            )
             add_pool.append(
                 ScreenerPick(
                     code=r.code,
@@ -163,13 +324,15 @@ def screen_quality_trend_stocks(
                     market=r.market,
                     industry=norm_ind,
                     recommendation="建議加碼",
-                    score=round(max(10.0, min(score, 100.0)), 1),
+                    score=final_score_a,
                     close=r.close,
                     pct_change=r.pct_change,
                     turnover_m=r.turnover_m,
                     volume_lots=r.volume_lots,
                     is_cyclical=is_cyc,
                     is_inst_liquid=is_inst_liq,
+                    risk_level=r_lvl_a,
+                    sig_tags=s_tags_a,
                     pe_ratio=r.pe_ratio,
                     pb_ratio=r.pb_ratio,
                     dividend_yield_pct=r.dividend_yield_pct,
@@ -226,6 +389,14 @@ def screen_quality_trend_stocks(
                 score -= 10.0
                 reasons.append("低量警示(<1億)")
 
+            final_score_b = round(max(10.0, min(score, 100.0)), 1)
+            r_lvl_b, s_tags_b = evaluate_screener_risk_and_tags(
+                r,
+                recommendation="建議續抱",
+                score=final_score_b,
+                is_cyclical=is_cyc,
+                is_inst_liquid=is_inst_liq,
+            )
             hold_pool.append(
                 ScreenerPick(
                     code=r.code,
@@ -233,13 +404,15 @@ def screen_quality_trend_stocks(
                     market=r.market,
                     industry=norm_ind,
                     recommendation="建議續抱",
-                    score=round(max(10.0, min(score, 100.0)), 1),
+                    score=final_score_b,
                     close=r.close,
                     pct_change=r.pct_change,
                     turnover_m=r.turnover_m,
                     volume_lots=r.volume_lots,
                     is_cyclical=is_cyc,
                     is_inst_liquid=is_inst_liq,
+                    risk_level=r_lvl_b,
+                    sig_tags=s_tags_b,
                     pe_ratio=r.pe_ratio,
                     pb_ratio=r.pb_ratio,
                     dividend_yield_pct=r.dividend_yield_pct,
@@ -271,6 +444,14 @@ def screen_quality_trend_stocks(
                 w_reasons.append(f"殖利率 {r.dividend_yield_pct:.1f}%")
             if not w_reasons:
                 w_reasons.append(f"通過流動性與排雷 (PE {r.pe_ratio:.1f})")
+            final_score_c = round(min(w_score, 85.0), 1)
+            r_lvl_c, s_tags_c = evaluate_screener_risk_and_tags(
+                r,
+                recommendation="趨勢觀察",
+                score=final_score_c,
+                is_cyclical=is_cyc,
+                is_inst_liquid=is_inst_liq,
+            )
             watch_pool.append(
                 ScreenerPick(
                     code=r.code,
@@ -278,13 +459,15 @@ def screen_quality_trend_stocks(
                     market=r.market,
                     industry=norm_ind,
                     recommendation="趨勢觀察",
-                    score=round(min(w_score, 85.0), 1),
+                    score=final_score_c,
                     close=r.close,
                     pct_change=r.pct_change,
                     turnover_m=r.turnover_m,
                     volume_lots=r.volume_lots,
                     is_cyclical=is_cyc,
                     is_inst_liquid=is_inst_liq,
+                    risk_level=r_lvl_c,
+                    sig_tags=s_tags_c,
                     pe_ratio=r.pe_ratio,
                     pb_ratio=r.pb_ratio,
                     dividend_yield_pct=r.dividend_yield_pct,

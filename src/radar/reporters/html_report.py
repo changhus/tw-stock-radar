@@ -248,6 +248,7 @@ def _render_global_markets_section(global_markets: Optional[list[GlobalMarketQuo
 def _render_screener_section(
     screener: Optional[MarketScreenerResult],
     watchlist_codes: Optional[set[str]] = None,
+    wl_risk_tags_map: Optional[dict[str, tuple[str, list[dict[str, str]]]]] = None,
 ) -> str:
     has_any_scr = screener is not None and bool(
         screener.add_picks
@@ -284,8 +285,6 @@ def _render_screener_section(
             theme_counts[t] = theme_counts.get(t, 0) + 1
         themes_attr = "|" + "|".join(tags) + "|"
         theme_badges = " ".join(f'<span class="badge accent">{_esc(t)}</span>' for t in tags[:2])
-        if p.is_cyclical:
-            theme_badges += ' <span class="badge sig-cyc" title="景氣循環／建案入帳型產業，慎看低 PE 與單月高 YoY">循環</span>'
         pe_txt = f"{p.pe_ratio:.1f}" if p.pe_ratio is not None else "–"
         pb_txt = f"{p.pb_ratio:.2f}" if p.pb_ratio is not None else "–"
         dy_txt = f"{p.dividend_yield_pct:.1f}%" if p.dividend_yield_pct is not None else "–"
@@ -294,9 +293,12 @@ def _render_screener_section(
         tm_cls = "up" if p.is_inst_liquid else ("dim" if p.turnover_m < 100.0 else "")
         tm_flag = ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:11px;">低量</span>' if (p.turnover_m < 100.0 and p.volume_lots < 1000) else ""
         reasons_txt = "；".join(p.reasons)
+        wl_override = (wl_risk_tags_map or {}).get(p.code.upper())
+        eff_risk_lvl = wl_override[0] if wl_override else (p.risk_level or "medium")
+        eff_sig_tags = wl_override[1] if wl_override else (p.sig_tags or [])
         rows_html.append(
             f'<tr data-scr-cat="{cat_key}" data-scr-themes="{_esc(themes_attr)}">'
-            f'<td><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span></td>'
+            f'<td class="col-act"><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div>{_constitution_badges_html(eff_sig_tags)}</td>'
             f'<td class="l"><b>{_esc(p.name)}</b> <span class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</span></td>'
             f'<td class="l small">{theme_badges}<div class="dim">{_esc(p.industry)}</div></td>'
             f'<td class="mono">{p.close:.2f}</td>'
@@ -348,7 +350,7 @@ def _render_screener_section(
           <table>
             <thead id="scr-thead">
               <tr>
-                <th class="th-sort" data-scr-sort="rec" title="點擊排序（先遞減，再點切換遞增）">初篩分級<span class="sort-ind">⇅</span></th>
+                <th class="col-act th-sort" data-scr-sort="rec" title="點擊依初篩分級、風險等級與體質訊號（黃金買/5加/周上/長投/低量/循環/籌弱）綜合排序">初篩 / 風險<span class="sort-ind">⇅</span></th>
                 <th class="l th-sort" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></th>
                 <th class="l th-sort" data-scr-sort="industry" title="點擊依官方產業排序">題材 / 官方產業<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="close" title="點擊依收盤價排序">收盤<span class="sort-ind">⇅</span></th>
@@ -1291,7 +1293,15 @@ def render_html_report(
     bottom_ticker_bar = render_bottom_ticker_bar(market_dashboard, global_markets=global_markets)
     wl_view_switcher, wl_split_and_wall = render_watchlist_view_switcher_and_panes()
     global_markets_section = _render_global_markets_section(global_markets)
-    screener_section = _render_screener_section(screener, watchlist_codes=wl_codes_set)
+    wl_risk_tags_map: dict[str, tuple[str, list[dict[str, str]]]] = {}
+    for r in valid_records:
+        if r.risk is not None:
+            wl_risk_tags_map[r.item.code.upper()] = (r.risk.risk_level, sig_tags_map.get(r.item.code, []))
+    screener_section = _render_screener_section(
+        screener,
+        watchlist_codes=wl_codes_set,
+        wl_risk_tags_map=wl_risk_tags_map,
+    )
     portfolio_section = _render_portfolio_section(portfolio)
     backtest_section = _render_backtest_section(backtest)
 
@@ -1433,6 +1443,11 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 #overview table th.col-chips, #overview table td.col-chips {{ min-width: 96px; font-size: 12.5px; }}
 #overview table th.col-act, #overview table td.col-act {{ min-width: 96px; }}
 #overview table th.col-ops, #overview table td.col-ops {{ min-width: 76px; text-align: center; white-space: nowrap; }}
+#screener table th {{ white-space: nowrap; padding: 6px 5px; font-size: 13px; }}
+#screener table td {{ padding: 6px 5px; font-size: 13.5px; line-height: 1.3; }}
+#screener table .badge {{ padding: 1.5px 6px; font-size: 12px; white-space: nowrap; }}
+#screener table td.col-act {{ min-width: 118px; white-space: nowrap; }}
+#screener table .quick-add-btn {{ padding: 2px 7px; font-size: 12.5px; white-space: nowrap; }}
 .wl-row-btn {{ padding: 2px 5px; font-size: 11.5px; border-radius: 5px; }}
 .pf-risk-cell {{ min-width: 108px; white-space: nowrap; }}
 .pf-risk-cell .badge {{ padding: 1px 6px; font-size: 12px; }}
@@ -2046,9 +2061,34 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var scrSortKey = "score";
   var scrSortDir = -1; // -1=遞減, +1=遞增
 
+  function getScrPickRiskAndTagsJs(p) {{
+    if (!p) return {{ risk: "medium", tags: [] }};
+    var codeU = String(p.code || "").toUpperCase();
+    var pack = (typeof STOCK_SERIES === "object" && STOCK_SERIES && STOCK_SERIES[codeU]) ? STOCK_SERIES[codeU] : null;
+    if (pack) {{
+      var m1 = (pack.tf && pack.tf["1m"]) ? pack.tf["1m"] : null;
+      return {{
+        risk: (m1 && m1.risk_level) || pack.risk_level || p.risk_level || "medium",
+        tags: Array.isArray(pack.sig_tags) ? pack.sig_tags : (Array.isArray(p.sig_tags) ? p.sig_tags : [])
+      }};
+    }}
+    return {{
+      risk: p.risk_level || "medium",
+      tags: Array.isArray(p.sig_tags) ? p.sig_tags : []
+    }};
+  }}
+
   function getScrSortVal(p, key) {{
     if (!p) return null;
-    if (key === "rec") return p.recommendation === "建議加碼" ? 3 : (p.recommendation === "建議續抱" ? 2 : 1);
+    if (key === "rec") {{
+      var recW = p.recommendation === "建議加碼" ? 3 : (p.recommendation === "建議續抱" ? 2 : 1);
+      var riskMap = {{ "low": 3, "medium": 2, "high": 1 }};
+      var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "cyc": -1, "3esc": -8, "knife": -10 }};
+      var rt = getScrPickRiskAndTagsJs(p);
+      var boost = 0;
+      (rt.tags || []).forEach(function(t) {{ boost += (sigW[t && t.key] || 0); }});
+      return recW * 100 + (riskMap[rt.risk] || 2) * 10 + boost;
+    }}
     if (key === "code") return String(p.code || "");
     if (key === "industry") return String(p.industry || "");
     if (key === "close") return (p.close !== null && p.close !== undefined) ? Number(p.close) : null;
@@ -2125,10 +2165,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var f5 = fmtSignedHtml(p.foreign_5d_lots, false);
       var t5 = fmtSignedHtml(p.trust_5d_lots, false);
       var tags = (p.theme_tags && p.theme_tags.length) ? p.theme_tags.slice(0, 2).map(function(t) {{ return '<span class="badge accent">' + escHtml(t) + '</span>'; }}).join(" ") : "";
-      if (p.is_cyclical) tags += ' <span class="badge sig-cyc" title="景氣循環／建案入帳型產業，慎看低 PE 與單月高 YoY">循環</span>';
       var reasonsTxt = Array.isArray(p.reasons) ? p.reasons.join("；") : "";
+      var rt = getScrPickRiskAndTagsJs(p);
+      var rBadgeHtml = (typeof riskBadgeJs === "function") ? riskBadgeJs(rt.risk) : ('<span class="badge">' + escHtml(rt.risk) + '</span>');
+      var sTagsHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(rt.tags) : "";
       return '<tr data-scr-cat="' + catKey + '">' +
-        '<td><span class="badge ' + actCls + '" title="量化初篩（' + escHtml(p.recommendation) + '）：買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">' + escHtml(dispRec) + '</span></td>' +
+        '<td class="col-act"><div><span class="badge ' + actCls + '" title="量化初篩（' + escHtml(p.recommendation) + '）：買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">' + escHtml(dispRec) + '</span> ' + rBadgeHtml + '</div>' + sTagsHtml + '</td>' +
         '<td class="l"><b>' + escHtml(p.name) + '</b> <span class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</span></td>' +
         '<td class="l small">' + tags + '<div class="dim">' + escHtml(p.industry || "") + '</div></td>' +
         '<td class="mono">' + Number(p.close || 0).toFixed(2) + '</td>' +
@@ -3229,7 +3271,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var riskLvl = (m1m && m1m.risk_level) ? m1m.risk_level : "medium";
     var hasDisp = !!(cand && cand.disp);
     var isEtf = String(code || "").toUpperCase().indexOf("00") === 0;
-    var ind = (packOpt && packOpt.industry) || (cand && cand.ind) || "";
+    var ind = (packOpt && packOpt.industry) || (cand && (cand.i || cand.ind)) || "";
     var nm = (packOpt && packOpt.name) || (cand && cand.n) || "";
     var isCyc = isCyclicalIndustryJs(ind, nm);
 
@@ -3270,11 +3312,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       tags.push({{ key: "wait", short: "等拉回", label: "高分低風報等拉回", reason: "等拉回：綜合分 " + sc.toFixed(1) + " 體質偏強，但風報比僅 " + rr.toFixed(2) + "x（< 1.5x）代表已接近壓力或追高區，切勿市價追買" }});
     }}
 
-    if (rr !== null && rr >= 1.5 && (sc < 50 || riskLvl === "high" || hasDisp)) {{
+    var isKnifeCond = (rr !== null && rr >= 1.5 && (sc < 50 || riskLvl === "high" || hasDisp));
+    if (isKnifeCond) {{
       tags.push({{ key: "knife", short: "接刀警", label: "跌深接刀警戒", reason: "接刀警戒：風報比 " + rr.toFixed(2) + "x 係因急跌拉開空間，但綜合分僅 " + sc.toFixed(1) + "（< 50）或高風險，嚴禁盲目接刀" }});
     }}
 
-    if (!hasDisp && riskLvl !== "high" && !isLowLiq && (rr === null || rr >= 1.2) && pct5d >= 2.0 && cNow >= ma5 && bias5 <= 7.5) {{
+    if (!hasDisp && riskLvl !== "high" && !isLowLiq && !isKnifeCond && sc >= 50 && (rr === null || rr >= 1.2) && pct5d >= 2.0 && cNow >= ma5 && bias5 <= 7.5) {{
       var cCnt = 0, cDesc = [];
       if (inst5d !== null && (inst5d > 0 || (t5 !== null && t5 > 0))) {{ cCnt++; cDesc.push("5日法人偏多(" + (inst5d >= 0 ? "+" : "") + inst5d + "張)"); }}
       if (hist > 0 || (cNow >= ma5 && ma5 >= ma10 && ma10 >= ma20)) {{ cCnt++; cDesc.push("MACD/均線多頭"); }}

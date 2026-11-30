@@ -654,7 +654,7 @@ def render_screener_pro_mode_tabs_and_panes(
             <table>
               <thead>
                 <tr>
-                  <th class="l">標的 / 官方產業</th><th>收盤</th><th>漲跌</th><th>成交額(百萬)</th>
+                  <th class="l">標的 / 官方產業</th><th>建議 / 風險</th><th>收盤</th><th>漲跌</th><th>成交額(百萬)</th>
                   <th>PE / PB</th><th>殖利率</th><th>月營收YoY</th><th>5日外資 / 投信(張)</th><th class="no-print">操作</th>
                 </tr>
               </thead>
@@ -2043,8 +2043,45 @@ PRO_VIEWS_JS = r"""
       sumEl.textContent = "全市場 " + ALL_MARKET_CANDIDATES.length.toLocaleString() + " 檔中命中 " + matched.length.toLocaleString() + " 檔（顯示前 " + shown.length + " 檔 · 邏輯 " + logicMode + "）";
     }
     if (!shown.length) {
-      tb.innerHTML = '<tr><td colspan="9" class="dim" style="text-align:center;padding:24px;">目前條件組合查無符合股票，請放寬條件或切換為 OR 邏輯。</td></tr>';
+      tb.innerHTML = '<tr><td colspan="10" class="dim" style="text-align:center;padding:24px;">目前條件組合查無符合股票，請放寬條件或切換為 OR 邏輯。</td></tr>';
       return;
+    }
+    function renderCustomCandRiskHtml(r) {
+      var codeU = String(r.c || "").toUpperCase();
+      var pack = (typeof STOCK_SERIES === "object" && STOCK_SERIES && STOCK_SERIES[codeU]) ? STOCK_SERIES[codeU] : null;
+      if (pack) {
+        var m1 = (pack.tf && pack.tf["1m"]) ? pack.tf["1m"] : null;
+        var act = (m1 && m1.action) || pack.action || "觀望";
+        var rLvl = (m1 && m1.risk_level) || pack.risk_level || "medium";
+        var aHtml = (typeof badgeHtmlJs === "function") ? badgeHtmlJs(act) : ('<span class="badge">' + escHtml(act) + '</span>');
+        var rHtml = (typeof riskBadgeJs === "function") ? riskBadgeJs(rLvl) : ('<span class="badge">' + escHtml(rLvl) + '</span>');
+        var sHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(pack.sig_tags) : "";
+        return '<div>' + aHtml + ' ' + rHtml + '</div>' + sHtml;
+      }
+      var tm = Number(r.tm || 0);
+      var f5 = Number(r.f5 || 0), t5 = Number(r.t5 || 0), net5 = f5 + t5;
+      var pct = Number(r.pct || 0);
+      var isLowLiq = (tm < 100);
+      var isCyc = (typeof isCyclicalIndustryJs === "function") ? isCyclicalIndustryJs(r.i || "", r.n || "") : false;
+      var rLvl2 = "low";
+      if (r.disp || r.rf || r.not || pct <= -4.5 || (isLowLiq && net5 < 0) || (r.smr !== null && r.smr >= 25)) rLvl2 = "high";
+      else if (isLowLiq || isCyc || Math.abs(pct) >= 5.5 || net5 < 0 || (r.fs || 0) <= -3 || (r.pe !== null && r.pe > 26)) rLvl2 = "medium";
+      var tags = [];
+      if (r.disp) tags.push({ key: "3esc", short: "處置股", reason: "官方現行處置股" });
+      else if (r.not) tags.push({ key: "3esc", short: "注意股", reason: "官方最新注意股" });
+      if (rLvl2 !== "high" && !isLowLiq && pct >= 0 && net5 > 0 && ((f5 > 0 && t5 > 0) || (r.ts || 0) >= 2 || (r.fs || 0) >= 2)) {
+        tags.push({ key: "5add", short: "5加", reason: "近5日法人偏多且當日維持強勢" });
+      }
+      if (rLvl2 !== "high" && pct > 0 && net5 > 0) tags.push({ key: "wkup", short: "周上", reason: "收紅且5日法人淨買超" });
+      if (rLvl2 !== "high" && !isLowLiq && r.pe !== null && r.pe > 0 && r.pe <= 22 && r.dy !== null && r.dy >= (isCyc ? 5.0 : 3.5)) {
+        tags.push({ key: "long", short: "長投", reason: "估值合理且殖利率達標" });
+      }
+      if (isLowLiq) tags.push({ key: "lowliq", short: "低量", reason: "日成交額 < 1 億，慎防滑價" });
+      if (isCyc) tags.push({ key: "cyc", short: "循環", reason: "景氣循環／入帳型產業" });
+      if (net5 < 0 || (r.fs || 0) <= -3) tags.push({ key: "chweak", short: "籌弱", reason: "近5日法人賣超或外資連賣" });
+      var rHtml2 = (typeof riskBadgeJs === "function") ? riskBadgeJs(rLvl2) : ('<span class="badge">' + escHtml(rLvl2) + '</span>');
+      var sHtml2 = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(tags) : "";
+      return '<div>' + rHtml2 + '</div>' + sHtml2;
     }
     tb.innerHTML = shown.map(function(r) {
       var alTag = r.disp ? ' <span class="badge bad">處置</span>' : (r.not ? ' <span class="badge warn">注意</span>' : '');
@@ -2060,6 +2097,7 @@ PRO_VIEWS_JS = r"""
       return '<tr>' +
         '<td class="l"><b>' + escHtml(r.n) + '</b> <span class="mono dim small">' + escHtml(r.c) + '.' + escHtml(r.m) + '</span>' + alTag +
         '<div class="small dim">' + escHtml(r.i) + w400Sub + smrSub + '</div></td>' +
+        '<td class="col-act">' + renderCustomCandRiskHtml(r) + '</td>' +
         '<td class="mono"><b>' + Number(r.p).toFixed(2) + '</b></td>' +
         '<td class="mono">' + fmtSignedHtml(r.pct, true) + '</td>' +
         '<td class="mono dim">' + Math.round(Number(r.tm || 0)).toLocaleString() + '</td>' +

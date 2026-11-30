@@ -255,7 +255,122 @@ def test_wave1_and_wave2_workbench_html_integration() -> None:
         '"heat_zones":',
         '"radar":',
         "padR = 58",
+        "初篩 / 風險",
+        "getScrPickRiskAndTagsJs",
+        "renderCustomCandRiskHtml",
+        "isKnifeCond",
     ]:
         assert token in html_text, f"Missing Wave 1/2 token: {token}"
     assert "\x08" not in html_text
     assert ":NaN" not in html_text
+
+
+def test_screener_risk_badges_and_knife_5add_mutex() -> None:
+    """Gate 7 Regression: Section 02 displays risk & constitution tags; 接刀警 and 5加 are mutually exclusive."""
+    from radar.engines.scoring import compute_constitution_signals
+    from radar.schemas import ChipsSnapshot, TechSnapshot
+
+    # 1. Section 02 screener risk_level & sig_tags across strong mainstream, cyclical low-liq, and notice stocks
+    cands = [
+        MarketCandidateRow(
+            code="3023", name="信邦", market="TW", industry="電子零組件業",
+            close=267.5, pct_change=1.9, volume_lots=5900, turnover_m=1578.0,
+            pe_ratio=19.0, pb_ratio=3.62, dividend_yield_pct=3.7, rev_yoy_pct=32.0,
+            foreign_5d_lots=707, trust_5d_lots=557, total_5d_lots=1264,
+            foreign_streak_days=2, trust_streak_days=3,
+        ),
+        MarketCandidateRow(
+            code="1326", name="台化", market="TW", industry="塑膠工業",
+            close=62.3, pct_change=-0.95, volume_lots=11000, turnover_m=685.0,
+            pe_ratio=20.9, pb_ratio=0.61, dividend_yield_pct=1.0, rev_yoy_pct=61.79,
+            foreign_5d_lots=897, trust_5d_lots=194, total_5d_lots=1091,
+        ),
+        MarketCandidateRow(
+            code="2501", name="國建", market="TW", industry="建材營造",
+            close=21.4, pct_change=0.8, volume_lots=600, turnover_m=12.8,
+            pe_ratio=5.7, pb_ratio=1.1, dividend_yield_pct=3.0, rev_yoy_pct=350.0,
+            foreign_5d_lots=200, trust_5d_lots=0, total_5d_lots=200,
+        ),
+        MarketCandidateRow(
+            code="9999", name="測試注意股", market="TW", industry="光電業",
+            close=55.0, pct_change=2.1, volume_lots=3000, turnover_m=165.0,
+            pe_ratio=16.0, pb_ratio=2.0, dividend_yield_pct=2.0, rev_yoy_pct=28.0,
+            foreign_5d_lots=500, trust_5d_lots=100, total_5d_lots=600,
+            is_notice=True,
+        ),
+    ]
+    scr = screen_quality_trend_stocks(cands, min_turnover_m=10.0)
+    picks_map = {p.code: p for p in list(scr.add_picks) + list(scr.hold_picks)}
+
+    p_main = picks_map["3023"]
+    assert p_main.risk_level == "low"
+    s_main = [t["short"] for t in p_main.sig_tags]
+    assert "5加" in s_main
+    assert "周上" in s_main
+    assert "長投" in s_main
+    assert "低量" not in s_main
+    assert "循環" not in s_main
+
+    p_petro = picks_map["1326"]
+    assert p_petro.is_cyclical is True
+    assert p_petro.risk_level == "medium"
+    s_petro = [t["short"] for t in p_petro.sig_tags]
+    assert "循環" in s_petro
+    assert "長投" not in s_petro
+
+    p_cyc = picks_map["2501"]
+    assert p_cyc.risk_level == "medium"
+    s_cyc = [t["short"] for t in p_cyc.sig_tags]
+    assert "低量" in s_cyc
+    assert "循環" in s_cyc
+    assert "5加" not in s_cyc
+    assert "長投" not in s_cyc
+
+    p_not = picks_map["9999"]
+    assert p_not.risk_level == "high"
+    s_not = [t["short"] for t in p_not.sig_tags]
+    assert "注意股" in s_not
+    assert "5加" not in s_not
+
+    # 2. Regression: Falling-knife stock (adj_score < 50 & RR >= 1.5) rebounding +3.5% over 5d
+    #    MUST emit 接刀警 and MUST NOT simultaneously emit 5加!
+    dates = pd.bdate_range(end="2026-11-30", periods=65)
+    xs = np.linspace(120.0, 90.0, 65)
+    df = pd.DataFrame({"Open": xs, "High": xs * 1.01, "Low": xs * 0.99, "Close": xs, "Volume": np.full(65, 5_000_000.0)}, index=dates)
+    tech = TechSnapshot(
+        date="2026-11-30", close=92.0, pct_change=1.8, volume_lots=5000, vol_ma5_lots=4800,
+        ma5=89.0, ma10=91.0, ma20=98.0, ma60=108.0, kd_k=48.0, kd_d=40.0, rsi14=46.0,
+        macd_hist=0.15, atr14=3.0, support_20d=84.0, resistance_20d=110.0,
+        bias_ma5_pct=3.3, ma_bull_aligned=False, tech_score=0, tech_reasons=[],
+    )
+    chips = ChipsSnapshot(
+        code="3006", market="TW", latest_date="2026-11-30", days_collected=5,
+        foreign_1d_lots=300, trust_1d_lots=100, dealer_1d_lots=0, total_1d_lots=400,
+        foreign_5d_lots=900, trust_5d_lots=200, dealer_5d_lots=0, total_5d_lots=1100,
+        foreign_streak_days=2, trust_streak_days=2,
+    )
+    factors = compute_factor_scores(df, tech, chips=chips)
+    weak_risk = RiskAssessment(
+        risk_score=28.0, risk_level="low", risk_penalty=0.0,
+        red_flags=[], risk_flags=[], red_flag_capped=False, adjusted_score=46.0,
+    )
+    tags_mutex = compute_constitution_signals(
+        tech=tech, factors=factors, risk=weak_risk, chips=chips,
+        tf_metrics={"3d": {"pct_change": 2.1}, "5d": {"pct_change": 3.5}},
+        code="3006", rr=2.4, turnover_m=460.0,
+    )
+    shorts = [t["short"] for t in tags_mutex]
+    assert "接刀警" in shorts
+    assert "5加" not in shorts
+
+    # 3. Rendered Section 02 HTML renders risk & constitution badges cleanly
+    html_out = render_html_report(records=[], screener=scr, generated_at="2026-11-30 23:55:00", model_id="test", elapsed_sec=0.5)
+    assert 'class="badge ok">低風險</span>' in html_out
+    assert 'class="badge warn">中風險</span>' in html_out
+    assert 'class="badge bad">高風險</span>' in html_out
+    assert 'class="badge sig-5add"' in html_out
+    assert 'class="badge sig-long"' in html_out
+    assert 'class="badge sig-cyc"' in html_out
+    assert 'class="badge sig-lowliq"' in html_out
+    assert "\x08" not in html_out
+
