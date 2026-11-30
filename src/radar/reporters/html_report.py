@@ -5,6 +5,11 @@ import json
 import os
 from pathlib import Path
 from typing import Optional
+from radar.engines.chart_analytics import (
+    compute_chip_heat_zones,
+    compute_six_axis_radar_and_lights,
+    compute_volume_energy_20d,
+)
 from radar.engines.scoring import compute_constitution_signals, compute_sector_concentration
 from radar.engines.screener import SCREENER_THEME_ORDER
 from radar.fetchers.registry import BUILTIN_FALLBACK_REGISTRY, infer_security_type
@@ -26,6 +31,7 @@ from radar.reporters.pro_views import (
     render_tf_buttons_html,
     render_watchlist_view_switcher_and_panes,
 )
+from radar.reporters.pro_workbench import PRO_WORKBENCH_CSS, PRO_WORKBENCH_JS
 from radar.schemas import (
     BacktestReport,
     DividendRecord,
@@ -709,9 +715,21 @@ def render_html_report(
         d.model_dump()
         for d in (dividends if dividends is not None else (list(portfolio.dividends) if portfolio else []))
     ]
+    cand_ind_map: dict[str, str] = {}
+    cand_tm_map: dict[str, float] = {}
+    if screener and screener.all_candidates:
+        for c_row in screener.all_candidates:
+            cu = c_row.code.upper()
+            if c_row.industry:
+                cand_ind_map[cu] = c_row.industry
+            if c_row.turnover_m > 0:
+                cand_tm_map[cu] = c_row.turnover_m
+
     stock_series_payload: dict[str, dict[str, object]] = {}
     sig_tags_map: dict[str, list[dict[str, str]]] = {}
     for r in records:
+        cu_code = r.item.code.upper()
+        official_ind = cand_ind_map.get(cu_code) or (r.valuation.industry if (r.valuation and r.valuation.industry) else "")
         sig_tags = (
             list(r.constitution_tags)
             if r.constitution_tags
@@ -725,12 +743,41 @@ def render_html_report(
                 tf_metrics=r.tf_metrics,
                 code=r.item.code,
                 rr=(r.signal_gate.computed_rr if r.signal_gate else None),
-                industry=(r.valuation.industry if (r.valuation and r.valuation.industry) else ""),
+                industry=official_ind,
                 name=r.item.name,
             )
         )
         sig_tags_map[r.item.code] = sig_tags
         ohlc_src = r.ohlc_1y if r.ohlc_1y else r.kline_20d
+        vols_src = r.volumes_1y or []
+        eff_vol = max(r.tech.volume_lots, r.tech.vol_ma5_lots) if r.tech else 0
+        est_tm = cand_tm_map.get(cu_code) or (round(r.tech.close * eff_vol * 1000.0 / 1e6, 2) if r.tech else 0.0)
+        radar_obj = None
+        if r.tech and r.factors and r.risk:
+            m1_pct = None
+            if r.tf_metrics and "1m" in r.tf_metrics and r.tf_metrics["1m"].get("pct_change") is not None:
+                try:
+                    m1_pct = float(r.tf_metrics["1m"]["pct_change"])
+                except (TypeError, ValueError):
+                    m1_pct = None
+            radar_obj = compute_six_axis_radar_and_lights(
+                momentum=r.factors.momentum,
+                stability=r.factors.stability,
+                chips=r.factors.chips,
+                value=r.factors.value,
+                adjusted_score=r.risk.adjusted_score,
+                close=r.tech.close,
+                ma5=r.tech.ma5,
+                ma20=r.tech.ma20,
+                ma60=r.tech.ma60,
+                turnover_m=est_tm,
+                vol_ma5_lots=r.tech.vol_ma5_lots,
+                risk_level=r.risk.risk_level,
+                inst_5d_lots=((r.chips.foreign_5d_lots + r.chips.trust_5d_lots) if r.chips else None),
+                pct_20d=m1_pct,
+            )
+        energy_obj = compute_volume_energy_20d(ohlc_src, vols_src) if (ohlc_src and vols_src) else None
+        heat_obj = compute_chip_heat_zones(ohlc_src, vols_src) if (ohlc_src and vols_src) else None
         chips_daily_arr = (
             [
                 [d.date, d.foreign_lots, d.trust_lots, d.dealer_lots, d.total_lots]
@@ -792,7 +839,26 @@ def render_html_report(
             "vol_ma5_lots": r.tech.vol_ma5_lots if r.tech else 0,
             "prev_vol_lots": r.prev_volume_lots,
             "pe": r.valuation.pe_ratio if r.valuation else None,
-            "industry": (r.valuation.industry if (r.valuation and r.valuation.industry) else ""),
+            "pb": r.valuation.pb_ratio if r.valuation else None,
+            "dy": r.valuation.dividend_yield_pct if r.valuation else None,
+            "rev_ym": r.revenue.year_month if r.revenue else None,
+            "rev_yoy": r.revenue.yoy_pct if r.revenue else None,
+            "rev_mom": r.revenue.mom_pct if r.revenue else None,
+            "turnover_m": est_tm,
+            "industry": official_ind,
+            "factors": (
+                {
+                    "momentum": r.factors.momentum,
+                    "stability": r.factors.stability,
+                    "chips": r.factors.chips,
+                    "value": r.factors.value,
+                }
+                if r.factors
+                else None
+            ),
+            "radar": radar_obj,
+            "energy_20d": energy_obj,
+            "heat_zones": heat_obj,
             "action": r.signal_gate.final_action if r.signal_gate else "觀望",
             "risk_level": r.risk.risk_level if r.risk else "medium",
             "score": r.risk.adjusted_score if r.risk else 0.0,
@@ -1416,6 +1482,7 @@ input, select {{ background: var(--sub); color: var(--ink); border: 1px solid va
 footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 15.5px; }}
 @media print {{ .no-print, .topbar, .modal-backdrop, .toast, .bottom-ticker {{ display: none !important; }} :root {{ --bg: #fff; --surface: #fff; --sub: #f8fafc; --ink: #111; --ink-2: #222; --muted: #555; --border: #ddd; }} }}
 {PRO_VIEWS_CSS}
+{PRO_WORKBENCH_CSS}
 {PORTFOLIO_M5_CSS}
 </style>
 </head>
@@ -5670,6 +5737,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   if (lqOvBtn) lqOvBtn.addEventListener("click", function() {{ refreshLiveRealtimeQuotes(true); }});
 
 {PRO_VIEWS_JS}
+{PRO_WORKBENCH_JS}
 {PORTFOLIO_M5_JS}
 
   try {{ hydrateLocalWatchlistRows(); }} catch (e) {{ console.error("hydrateLocalWatchlistRows init error:", e); }}

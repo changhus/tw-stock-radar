@@ -1,6 +1,7 @@
 from __future__ import annotations
 import html
 from typing import Optional
+from radar.reporters.pro_workbench import render_workbench_subtabs_and_panes
 from radar.schemas import (
     GlobalMarketQuote,
     MarketDashboardData,
@@ -89,7 +90,8 @@ def render_chart_detail_modal() -> str:
         <div class="sec-head" style="margin-bottom:8px;">
           <div id="cm-header-left"></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <button type="button" class="btn primary" id="cm-open-split-btn">🖥️ 切至左右分欄完整看盤室</button>
+            <button type="button" class="btn primary" id="cm-open-wb-btn" title="開啟 K 線工作台（週月K／布林／型態／畫線）、多維雷達、產業星鏈與基本面四圖">🛠️ 專業工作台（畫線／雷達／星鏈）</button>
+            <button type="button" class="btn" id="cm-open-split-btn">🖥️ 左右分欄看盤室</button>
             <button type="button" class="btn" id="close-cm-btn">關閉</button>
           </div>
         </div>
@@ -426,17 +428,18 @@ def render_bottom_ticker_bar(
 
 
 def render_watchlist_view_switcher_and_panes() -> tuple[str, str]:
-    """M2：回傳 (三視圖切換列 HTML, 左右分欄看盤室＋一鍵多圖走勢牆 HTML)。"""
+    """M2 + Wave 1/2：回傳 (三視圖切換列 HTML, 左右分欄專業工作台＋一鍵多圖走勢牆 HTML)。"""
     tf_split_btns = render_tf_buttons_html("data-sp-key", "data-sp-bars", default_key="1m")
+    wb_subtabs, wb_panes = render_workbench_subtabs_and_panes()
     switcher = """
     <div class="tab-bar no-print" id="wl-view-tabs" style="justify-content:space-between;">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <span class="small dim" style="font-weight:600;">👁️ 看盤模式：</span>
         <button type="button" class="btn primary" data-wl-view="table">📊 16週期量化表</button>
-        <button type="button" class="btn" data-wl-view="split">🖥️ 左右分欄看盤室</button>
+        <button type="button" class="btn" data-wl-view="split">🖥️ 左右分欄看盤室・專業工作台</button>
         <button type="button" class="btn" data-wl-view="wall">🧩 一鍵多圖走勢牆</button>
       </div>
-      <span class="small dim">點擊任一股票的 K 線 / MACD 即可彈出詳細圖表視窗，或切至「左右分欄」看完整籌碼副圖</span>
+      <span class="small dim">點進「左右分欄・專業工作台」即可使用 <b>K線畫線／布林型態／6軸雷達／產業星鏈／基本面河流圖</b></span>
     </div>
     """
 
@@ -452,6 +455,8 @@ def render_watchlist_view_switcher_and_panes() -> tuple[str, str]:
         </aside>
         <div class="split-right" id="split-right-pane">
           <div class="split-hdr" id="split-stock-header"></div>
+          {wb_subtabs}
+          <div id="split-basic-pane">
           <div class="split-ctrl-bar no-print">
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;" id="split-tf-btns">
               {tf_split_btns}
@@ -485,6 +490,8 @@ def render_watchlist_view_switcher_and_panes() -> tuple[str, str]:
               </div>
             </div>
           </div>
+          </div>
+          {wb_panes}
         </div>
       </div>
     </div>
@@ -1424,6 +1431,9 @@ PRO_VIEWS_JS = r"""
         }).join("");
       }
     }
+    if (typeof window.renderActiveWorkbenchTab === "function") {
+      window.renderActiveWorkbenchTab(code);
+    }
   }
 
   function renderWallGrid() {
@@ -1795,6 +1805,16 @@ PRO_VIEWS_JS = r"""
       cmTfKey = b.getAttribute("data-cm-key") || "1m";
       cmBarsCount = parseInt(b.getAttribute("data-cm-bars"), 10) || 22;
       renderChartDetailModal();
+    });
+  }
+
+  var cmOpenWbBtn = document.getElementById("cm-open-wb-btn");
+  if (cmOpenWbBtn) {
+    cmOpenWbBtn.addEventListener("click", function() {
+      if (cmModalEl) cmModalEl.classList.remove("open");
+      if (typeof window.openStockInWorkbench === "function" && cmActiveCode) {
+        window.openStockInWorkbench(cmActiveCode, "lab");
+      }
     });
   }
 
