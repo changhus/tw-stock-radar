@@ -29,6 +29,49 @@ def sanitize_pb(
     return round(pb, 2)
 
 
+def sanitize_dividend_yield(
+    raw_dy: Optional[float],
+    *,
+    trailing_dy: Optional[float] = None,
+    dividend_rate: Optional[float] = None,
+    price: Optional[float] = None,
+    same_ccy: bool = True,
+) -> Optional[float]:
+    """安全標準化 yfinance 殖利率為百分比(%)：
+    新版 yfinance info['dividendYield'] 已直接為百分比（如 0.44 = 0.44%、3.27 = 3.27%），
+    而 trailingAnnualDividendYield 為小數（如 0.00487 = 0.49%）。
+    透過 dividendRate / price 與 trailingAnnualDividendYield 雙重交叉驗證，徹底杜絕 <0.5% 被誤乘 100 倍（如 2408 顯示 44.0%）。
+    """
+    anchor_pct: Optional[float] = None
+    if same_ccy and dividend_rate is not None and dividend_rate > 0 and price is not None and price > 0:
+        calc = (dividend_rate / price) * 100.0
+        if 0.0 < calc <= 25.0:
+            anchor_pct = calc
+    if anchor_pct is None and trailing_dy is not None and trailing_dy > 0:
+        cand_t = trailing_dy * 100.0 if trailing_dy < 0.5 else trailing_dy
+        if 0.0 < cand_t <= 25.0:
+            anchor_pct = cand_t
+
+    if raw_dy is not None and raw_dy >= 0:
+        if raw_dy == 0:
+            return 0.0
+        if anchor_pct is not None:
+            cands = [c for c in (raw_dy, raw_dy * 100.0) if 0.0 < c <= 25.0]
+            if cands:
+                best = min(cands, key=lambda c: abs(c - anchor_pct))
+                if abs(best - anchor_pct) > 2.0 and (best > anchor_pct * 3.0 or anchor_pct > best * 3.0):
+                    return round(anchor_pct, 2)
+                return round(best, 2)
+            return round(anchor_pct, 2)
+        if raw_dy <= 25.0:
+            return round(raw_dy, 2)
+        return None
+
+    if anchor_pct is not None:
+        return round(anchor_pct, 2)
+    return None
+
+
 def fetch_valuation_snapshot(
     code: str,
     market: MarketType = "TW",
@@ -76,10 +119,15 @@ def fetch_valuation_snapshot(
         pb = sanitize_pb(pb, trading_currency=t_ccy, financial_currency=f_ccy)
 
         raw_dy = _finite(info.get("dividendYield"))
-        # yfinance dividendYield 可能是 0.025 (2.5%) 或 2.5
-        dy_pct: Optional[float] = None
-        if raw_dy is not None and raw_dy >= 0:
-            dy_pct = round(raw_dy * 100.0, 2) if raw_dy < 0.5 else round(raw_dy, 2)
+        trailing_dy = _finite(info.get("trailingAnnualDividendYield"))
+        div_rate = _finite(info.get("dividendRate"))
+        dy_pct = sanitize_dividend_yield(
+            raw_dy,
+            trailing_dy=trailing_dy,
+            dividend_rate=div_rate,
+            price=price,
+            same_ccy=same_ccy,
+        )
 
         mcap = _finite(info.get("marketCap"))
         mcap_b = round(mcap / 1e8, 1) if mcap and mcap > 0 else None  # 換算為「億元」

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import csv
 import datetime
+import io
 import re
+import time
 from typing import Optional
 
 import numpy as np
@@ -12,7 +15,145 @@ import yfinance as yf
 from radar.schemas import MarketType, SourceHealth
 
 FINMIND_PRICE_URL = "https://api.finmindtrade.com/api/v4/data"
+TWSE_OFFICIAL_DAILY_CSV_URL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data"
+TPEX_OFFICIAL_DAILY_JSON_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
 _TW_CODE_RE = re.compile(r"^[0-9A-Z]{4,6}$")
+_OFFICIAL_BARS_CACHE: dict[str, tuple[float, dict[str, dict[str, object]]]] = {}
+_OFFICIAL_CACHE_TTL_SEC = 600.0
+
+
+def clear_official_daily_cache() -> None:
+    """清除同進程官方收盤快取（供單元測試隔離用）。"""
+    _OFFICIAL_BARS_CACHE.clear()
+
+
+def _parse_roc_or_iso_date(raw: object) -> Optional[str]:
+    digits = "".join(ch for ch in str(raw or "").strip() if ch.isdigit())
+    if len(digits) == 8:
+        return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
+    if len(digits) == 7:
+        y = int(digits[:3]) + 1911
+        return f"{y:04d}-{digits[3:5]}-{digits[5:7]}"
+    return None
+
+
+def _parse_pos_float(raw: object) -> Optional[float]:
+    txt = str(raw or "").strip().replace(",", "").replace("+", "")
+    if txt in ("", "-", "--", "N/A", "nan", "None", "X0.00"):
+        return None
+    try:
+        v = float(txt)
+        return v if (np.isfinite(v) and v > 0) else None
+    except ValueError:
+        return None
+
+
+def _parse_nonneg_float(raw: object) -> float:
+    txt = str(raw or "").strip().replace(",", "").replace("+", "")
+    if txt in ("", "-", "--", "N/A", "nan", "None"):
+        return 0.0
+    try:
+        v = float(txt)
+        return max(0.0, v) if np.isfinite(v) else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _load_official_market_bars(market: MarketType, timeout_sec: int = 12) -> dict[str, dict[str, object]]:
+    """單次請求抓回全市場最新一日官方收盤 OHLCV（TWSE open_data CSV / TPEx OpenAPI），免 FinMind 402 配額限制。"""
+    now_t = time.monotonic()
+    cached = _OFFICIAL_BARS_CACHE.get(market)
+    if cached is not None and (now_t - cached[0]) < _OFFICIAL_CACHE_TTL_SEC:
+        return cached[1]
+
+    out: dict[str, dict[str, object]] = {}
+    headers = {"User-Agent": "Mozilla/5.0 TWStockRadar/2.0"}
+    try:
+        if market == "TW":
+            resp = requests.get(TWSE_OFFICIAL_DAILY_CSV_URL, timeout=timeout_sec, headers=headers)
+            if resp.status_code == 200 and resp.content:
+                text = resp.content.decode("utf-8-sig", errors="replace")
+                for row in csv.DictReader(io.StringIO(text)):
+                    code = str(row.get("證券代號") or row.get("Code") or "").strip().upper()
+                    if not code:
+                        continue
+                    iso_d = _parse_roc_or_iso_date(row.get("日期") or row.get("Date"))
+                    cl = _parse_pos_float(row.get("收盤價") or row.get("ClosingPrice"))
+                    if not iso_d or cl is None:
+                        continue
+                    op = _parse_pos_float(row.get("開盤價") or row.get("OpeningPrice")) or cl
+                    hi = _parse_pos_float(row.get("最高價") or row.get("HighestPrice")) or cl
+                    lo = _parse_pos_float(row.get("最低價") or row.get("LowestPrice")) or cl
+                    vol = _parse_nonneg_float(row.get("成交股數") or row.get("TradeVolume"))
+                    out[code] = {
+                        "date": iso_d,
+                        "Open": op,
+                        "High": max(hi, op, cl),
+                        "Low": min(lo, op, cl),
+                        "Close": cl,
+                        "Volume": vol,
+                    }
+        elif market == "TWO":
+            resp = requests.get(TPEX_OFFICIAL_DAILY_JSON_URL, timeout=timeout_sec, headers=headers)
+            if resp.status_code == 200:
+                rows = resp.json()
+                if isinstance(rows, list):
+                    for row in rows:
+                        if not isinstance(row, dict):
+                            continue
+                        code = str(row.get("SecuritiesCompanyCode") or "").strip().upper()
+                        if not code:
+                            continue
+                        iso_d = _parse_roc_or_iso_date(row.get("Date"))
+                        cl = _parse_pos_float(row.get("Close"))
+                        if not iso_d or cl is None:
+                            continue
+                        op = _parse_pos_float(row.get("Open")) or cl
+                        hi = _parse_pos_float(row.get("High")) or cl
+                        lo = _parse_pos_float(row.get("Low")) or cl
+                        vol = _parse_nonneg_float(row.get("TradingShares"))
+                        out[code] = {
+                            "date": iso_d,
+                            "Open": op,
+                            "High": max(hi, op, cl),
+                            "Low": min(lo, op, cl),
+                            "Close": cl,
+                            "Volume": vol,
+                        }
+    except Exception:
+        pass
+
+    if out:
+        _OFFICIAL_BARS_CACHE[market] = (now_t, out)
+    return out
+
+
+def fetch_official_daily_bar(
+    code: str,
+    market: MarketType = "TW",
+    timeout_sec: int = 12,
+) -> pd.DataFrame:
+    """從證交所 / 櫃買中心官方當日全市場檔案取得單檔最新日線 OHLCV（1 列 DataFrame）。"""
+    c = (code or "").strip().upper()
+    if not _TW_CODE_RE.match(c) or market not in ("TW", "TWO"):
+        return pd.DataFrame()
+    bars_map = _load_official_market_bars(market, timeout_sec=timeout_sec)
+    rec = bars_map.get(c)
+    if not rec:
+        return pd.DataFrame()
+    idx = pd.DatetimeIndex([pd.Timestamp(str(rec["date"]))], name="Date")
+    return pd.DataFrame(
+        [
+            {
+                "Open": float(rec["Open"]),
+                "High": float(rec["High"]),
+                "Low": float(rec["Low"]),
+                "Close": float(rec["Close"]),
+                "Volume": float(rec["Volume"]),
+            }
+        ],
+        index=idx,
+    )
 
 
 def _period_to_lookback_days(period: str) -> int:
@@ -202,33 +343,55 @@ def fetch_price_history(
         )
     )
 
-    used_finmind = False
+    patch_suffix = ""
     if market in ("TW", "TWO"):
         if needs_full_fallback:
             start_iso = (today - datetime.timedelta(days=_period_to_lookback_days(period))).isoformat()
             fm_df = fetch_finmind_price_df(code, start_date=start_iso)
             if not fm_df.empty:
                 clean_df = fm_df
-                used_finmind = True
+                patch_suffix = "+finmind"
+            off_bar = fetch_official_daily_bar(code, market=market)
+            if not off_bar.empty:
+                off_d = off_bar.index[-1].date()
+                cur_d = clean_df.index[-1].date() if not clean_df.empty else None
+                if cur_d is None or off_d >= cur_d:
+                    clean_df = _merge_finmind_patch(clean_df, off_bar)
+                    if not patch_suffix:
+                        patch_suffix = "+official"
         elif needs_recent_patch:
-            start_iso = (today - datetime.timedelta(days=14)).isoformat()
-            fm_recent = fetch_finmind_price_df(code, start_date=start_iso)
-            if not fm_recent.empty:
-                # 若 dropped_dates 有日期或 FinMind 有更新的交易日，立即併入修補
-                fm_last = fm_recent.index[-1].date()
-                if dropped_dates or (last_clean_date is None) or (fm_last > last_clean_date):
-                    clean_df = _merge_finmind_patch(clean_df, fm_recent)
-                    used_finmind = True
+            # 第一優先：證交所 / 櫃買中心免費官方當日收盤（0 配額上限，不受 FinMind 402 影響）
+            healed_by_official = False
+            off_bar = fetch_official_daily_bar(code, market=market)
+            if not off_bar.empty:
+                off_d = off_bar.index[-1].date()
+                off_iso = off_d.isoformat()
+                if (off_iso in dropped_dates) or (last_clean_date is None) or (off_d > last_clean_date):
+                    clean_df = _merge_finmind_patch(clean_df, off_bar)
+                    last_clean_date = clean_df.index[-1].date()
+                    patch_suffix = "+official"
+                    remaining_dropped = [d for d in dropped_dates if d != off_iso]
+                    healed_by_official = len(remaining_dropped) == 0
+
+            # 第二優先：若官方當日仍缺多日或尚未涵蓋異常日，再向 FinMind 補抓近 14 日
+            if not healed_by_official:
+                start_iso = (today - datetime.timedelta(days=14)).isoformat()
+                fm_recent = fetch_finmind_price_df(code, start_date=start_iso)
+                if not fm_recent.empty:
+                    fm_last = fm_recent.index[-1].date()
+                    if dropped_dates or (last_clean_date is None) or (fm_last > last_clean_date):
+                        clean_df = _merge_finmind_patch(clean_df, fm_recent)
+                        patch_suffix = "+finmind"
 
     if clean_df.empty:
         return pd.DataFrame(), SourceHealth(
             source_name=f"price:{symbol}",
             ok=False,
             record_count=0,
-            error=yf_err or "yfinance 與 FinMind 皆無有效行情資料",
+            error=yf_err or "yfinance、官方日盤與 FinMind 皆無有效行情資料",
         )
 
-    src_lbl = f"price:{symbol}" + ("+finmind" if used_finmind else "")
+    src_lbl = f"price:{symbol}{patch_suffix}"
     return clean_df, SourceHealth(
         source_name=src_lbl,
         ok=True,

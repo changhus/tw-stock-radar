@@ -403,6 +403,7 @@ def test_price_fetcher_heals_yfinance_trailing_nan_with_finmind_and_passes_data_
     )
 
     monkeypatch.setattr(price_mod.yf, "download", lambda *a, **kw: corrupted_yf)
+    monkeypatch.setattr(price_mod, "fetch_official_daily_bar", lambda code, market="TW", timeout_sec=12: pd.DataFrame())
     monkeypatch.setattr(price_mod, "fetch_finmind_price_df", lambda code, start_date, timeout_sec=12: finmind_patch)
 
     df, health = price_mod.fetch_price_history("2330", "TW", period="1mo")
@@ -433,5 +434,150 @@ def test_price_fetcher_heals_yfinance_trailing_nan_with_finmind_and_passes_data_
         reference_date=datetime.date(2026, 12, 1),
     )
     assert gate_fb.passed is True, f"DataGate should pass with NaN-stripped fallback: {gate_fb.blocking_errors}"
+
+
+def test_price_fetcher_heals_trailing_nan_via_official_twse_without_finmind(monkeypatch) -> None:
+    """Gate 7 P1 Regression: when FinMind hits HTTP 402, official TWSE/TPEx daily bar heals trailing NaN."""
+    import datetime
+    from radar.fetchers import price as price_mod
+    from radar.verifiers.data_gate import verify_input_data
+
+    dates = pd.bdate_range(end="2026-11-30", periods=25)
+    corrupted_yf = pd.DataFrame(
+        {
+            "Open": [2145.0] * 24 + [float("nan")],
+            "High": [2180.0] * 24 + [float("nan")],
+            "Low": [2130.0] * 24 + [float("nan")],
+            "Close": [2180.0] * 24 + [float("nan")],
+            "Volume": [40_000_000.0] * 24 + [60_053_671.0],
+        },
+        index=dates,
+    )
+    official_bar = pd.DataFrame(
+        [{"Open": 2225.0, "High": 2295.0, "Low": 2205.0, "Close": 2280.0, "Volume": 67_300_182.0}],
+        index=pd.DatetimeIndex([pd.Timestamp("2026-11-30")], name="Date"),
+    )
+    monkeypatch.setattr(price_mod.yf, "download", lambda *a, **kw: corrupted_yf)
+    monkeypatch.setattr(price_mod, "fetch_official_daily_bar", lambda code, market="TW", timeout_sec=12: official_bar)
+    monkeypatch.setattr(
+        price_mod,
+        "fetch_finmind_price_df",
+        lambda *a, **kw: (_ for _ in ()).throw(AssertionError("Should not call FinMind when official bar already healed")),
+    )
+
+    df, health = price_mod.fetch_price_history("2330", "TW", period="1mo")
+    assert health.ok is True
+    assert "+official" in health.source_name
+    assert str(df.index[-1].date()) == "2026-11-30"
+    assert float(df["Close"].iloc[-1]) == 2280.0
+    gate = verify_input_data(
+        WatchlistItem(code="2330", name="台積電", market="TW"),
+        df,
+        [health],
+        reference_date=datetime.date(2026, 12, 1),
+    )
+    assert gate.passed is True
+
+
+def test_risk_assessment_calibration_no_low_risk_paradoxes() -> None:
+    """Gate 7 P0 Regression: crashing/knife/low-liq/cyclical stocks MUST NOT be labeled low risk."""
+    from radar.engines.scoring import assess_deterministic_risk
+    from radar.schemas import FactorScores, TechSnapshot
+
+    # 1. Severe crash stock (8261-like: -34% 20d DD, 91% overhead, 62% vol, bouncing +7.46%) -> MUST be HIGH risk
+    tech_crash = TechSnapshot(
+        date="2026-11-30", close=108.0, pct_change=7.46, volume_lots=1054, vol_ma5_lots=1200,
+        ma5=102.0, ma10=106.0, ma20=125.0, ma60=132.0, kd_k=40.0, kd_d=35.0, rsi14=42.0,
+        macd_hist=0.1, atr14=6.5, support_20d=98.0, resistance_20d=145.0,
+        bias_ma5_pct=5.8, ma_bull_aligned=False, tech_score=-1, tech_reasons=[],
+    )
+    fac_crash = FactorScores(
+        momentum=45.0, stability=5.0, chips=55.0, value=60.0, composite_score=44.0,
+        volatility_20d_pct=62.0, max_drawdown_20d_pct=-34.0, pullback_to_ma20_pct=-13.6,
+        overhead_supply_pct=91.0, ref_buy_low=102.0, ref_buy_high=108.0,
+        ref_stop_loss=96.0, ref_target_price=149.0,
+    )
+    r_crash = assess_deterministic_risk(tech_crash, fac_crash, [], name="富鼎", code="8261")
+    assert r_crash.risk_level == "high", f"Expected high risk for -34% DD crash stock, got {r_crash}"
+    assert any("重挫回撤" in f for f in r_crash.risk_flags)
+
+    # 2. Low-liquidity stock (6263-like: 53 lots/day, -17.5% DD) -> MUST NOT be low risk
+    tech_lowliq = TechSnapshot(
+        date="2026-11-30", close=145.5, pct_change=1.75, volume_lots=53, vol_ma5_lots=60,
+        ma5=143.0, ma10=146.0, ma20=155.0, ma60=162.0, kd_k=38.0, kd_d=34.0, rsi14=41.0,
+        macd_hist=0.05, atr14=4.0, support_20d=138.0, resistance_20d=170.0,
+        bias_ma5_pct=1.7, ma_bull_aligned=False, tech_score=0, tech_reasons=[],
+    )
+    fac_lowliq = FactorScores(
+        momentum=50.0, stability=40.0, chips=45.0, value=60.0, composite_score=49.0,
+        volatility_20d_pct=30.0, max_drawdown_20d_pct=-17.5, pullback_to_ma20_pct=-6.1,
+        overhead_supply_pct=90.0, ref_buy_low=140.0, ref_buy_high=145.5,
+        ref_stop_loss=135.0, ref_target_price=175.0,
+    )
+    r_lowliq = assess_deterministic_risk(tech_lowliq, fac_lowliq, [], name="普萊德", code="6263")
+    assert r_lowliq.risk_level in ("medium", "high")
+    assert any("低流動性" in f for f in r_lowliq.risk_flags)
+
+    # 3. Cyclical stock (2002 中鋼) -> aligned with Section 02, MUST be >= medium risk
+    tech_cyc = TechSnapshot(
+        date="2026-11-30", close=18.45, pct_change=3.0, volume_lots=45000, vol_ma5_lots=38000,
+        ma5=17.8, ma10=17.9, ma20=18.1, ma60=18.2, kd_k=58.0, kd_d=52.0, rsi14=56.0,
+        macd_hist=0.1, atr14=0.4, support_20d=17.2, resistance_20d=19.5,
+        bias_ma5_pct=3.6, ma_bull_aligned=True, tech_score=2, tech_reasons=[],
+    )
+    fac_cyc = FactorScores(
+        momentum=62.0, stability=65.0, chips=58.0, value=60.0, composite_score=61.0,
+        volatility_20d_pct=20.0, max_drawdown_20d_pct=-5.0, pullback_to_ma20_pct=1.9,
+        overhead_supply_pct=35.0, ref_buy_low=17.9, ref_buy_high=18.45,
+        ref_stop_loss=16.9, ref_target_price=20.1,
+    )
+    r_cyc = assess_deterministic_risk(tech_cyc, fac_cyc, [], industry="鋼鐵工業", name="中鋼", code="2002")
+    assert r_cyc.risk_level == "medium"
+    assert any("景氣循環" in f for f in r_cyc.risk_flags)
+
+    # 4. Healthy mega-cap with PB 8.45 & reasonable PE 23.4 (2330-like) -> NOT falsely pushed to medium by PB alone
+    tech_tsmc = TechSnapshot(
+        date="2026-11-30", close=2280.0, pct_change=2.5, volume_lots=67000, vol_ma5_lots=50000,
+        ma5=2210.0, ma10=2190.0, ma20=2200.0, ma60=2100.0, kd_k=62.0, kd_d=55.0, rsi14=58.0,
+        macd_hist=12.0, atr14=55.0, support_20d=2110.0, resistance_20d=2380.0,
+        bias_ma5_pct=3.1, ma_bull_aligned=True, tech_score=3, tech_reasons=[],
+    )
+    fac_tsmc = FactorScores(
+        momentum=70.0, stability=68.0, chips=55.0, value=65.0, composite_score=65.0,
+        volatility_20d_pct=26.0, max_drawdown_20d_pct=-6.0, pullback_to_ma20_pct=3.6,
+        overhead_supply_pct=30.0, ref_buy_low=2180.0, ref_buy_high=2280.0,
+        ref_stop_loss=2078.0, ref_target_price=2450.0,
+    )
+    val_tsmc = ValuationSnapshot(code="2330", industry="半導體業", pe_ratio=23.4, pb_ratio=8.45, dividend_yield_pct=1.1)
+    r_tsmc = assess_deterministic_risk(tech_tsmc, fac_tsmc, [], valuation=val_tsmc, industry="半導體業", name="台積電", code="2330")
+    assert r_tsmc.risk_level == "low"
+    assert not any("高股價淨值比" in f for f in r_tsmc.risk_flags)
+
+
+def test_sanitize_dividend_yield_prevents_100x_inflation() -> None:
+    """Gate 7 P0 Regression: reproduce 2408 yfinance dividendYield=0.44 (%) turning into 44.0%."""
+    from radar.fetchers.valuation import sanitize_dividend_yield
+
+    # 2408 南亞科 exact yfinance 1.8.0 payload: dy=0.44 (%), trailingDY=0.00487, dividendRate=1.35, price=338.5
+    assert sanitize_dividend_yield(0.44, trailing_dy=0.00487, dividend_rate=1.35, price=338.5) == 0.44
+    # 2330 台積電
+    assert sanitize_dividend_yield(1.1, trailing_dy=0.0128, dividend_rate=24.0, price=2280.0) == 1.1
+    # 0050 / 00981A ETFs (no dividendRate)
+    assert sanitize_dividend_yield(1.53, trailing_dy=None, dividend_rate=None, price=96.9) == 1.53
+    assert sanitize_dividend_yield(6.29, trailing_dy=0.0, dividend_rate=None, price=23.04) == 6.29
+    # Legacy decimal format with matching trailing anchor
+    assert sanitize_dividend_yield(0.032, trailing_dy=0.032, dividend_rate=3.2, price=100.0) == 3.2
+    # Corrupted 44.0% payload corrected by dividendRate/price anchor
+    assert sanitize_dividend_yield(44.0, trailing_dy=0.00487, dividend_rate=1.35, price=338.5) == 0.4
+
+
+def test_market_snapshot_prefers_newer_twse_csv_over_stale_openapi() -> None:
+    """Gate 7 P1 Regression: Section 02 prefers TWSE open_data CSV (1151130) over stale OpenAPI (1151127)."""
+    from radar.fetchers.market_snapshot import FullMarketSnapshotFetcher
+
+    assert FullMarketSnapshotFetcher._max_roc_date([{"Date": "1151130"}]) == "1151130"
+    assert FullMarketSnapshotFetcher._max_roc_date([{"Date": "1151127"}]) == "1151127"
+    assert FullMarketSnapshotFetcher._max_roc_date([{"Date": "1151130"}]) > FullMarketSnapshotFetcher._max_roc_date([{"Date": "1151127"}])
+
 
 

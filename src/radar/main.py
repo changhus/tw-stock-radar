@@ -355,6 +355,9 @@ def run_daily_radar(
             regulatory_alerts=reg_alerts,
             margin=margin_snap,
             tdcc=tdcc_snap,
+            industry=(val_snap.industry if val_snap and val_snap.industry else ""),
+            name=item.name,
+            code=item.code,
         )
 
         ref_rr = round((factors.ref_target_price - tech.close) / max(tech.close - factors.ref_stop_loss, 0.01), 2)

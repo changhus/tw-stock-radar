@@ -294,8 +294,16 @@ def _render_screener_section(
         tm_flag = ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:11px;">低量</span>' if (p.turnover_m < 100.0 and p.volume_lots < 1000) else ""
         reasons_txt = "；".join(p.reasons)
         wl_override = (wl_risk_tags_map or {}).get(p.code.upper())
-        eff_risk_lvl = wl_override[0] if wl_override else (p.risk_level or "medium")
-        eff_sig_tags = wl_override[1] if wl_override else (p.sig_tags or [])
+        _r_rank = {"low": 1, "medium": 2, "high": 3}
+        if wl_override:
+            _best_r = max(_r_rank.get(wl_override[0], 0), _r_rank.get(p.risk_level or "low", 0))
+            eff_risk_lvl = "high" if _best_r >= 3 else ("medium" if _best_r == 2 else "low")
+            eff_sig_tags = wl_override[1]
+            if any(t.get("key") in ("knife", "3esc") for t in eff_sig_tags) and eff_risk_lvl == "low":
+                eff_risk_lvl = "medium"
+        else:
+            eff_risk_lvl = p.risk_level or "medium"
+            eff_sig_tags = p.sig_tags or []
         rows_html.append(
             f'<tr data-scr-cat="{cat_key}" data-scr-themes="{_esc(themes_attr)}">'
             f'<td class="col-act"><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div>{_constitution_badges_html(eff_sig_tags)}</td>'
@@ -2061,15 +2069,28 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var scrSortKey = "score";
   var scrSortDir = -1; // -1=遞減, +1=遞增
 
+  function mergeConservativeRiskJs(r1, r2) {{
+    var rank = {{ "low": 1, "medium": 2, "high": 3 }};
+    var a = rank[r1] || 0, b = rank[r2] || 0;
+    var best = Math.max(a, b);
+    return best >= 3 ? "high" : (best === 2 ? "medium" : "low");
+  }}
+
   function getScrPickRiskAndTagsJs(p) {{
     if (!p) return {{ risk: "medium", tags: [] }};
     var codeU = String(p.code || "").toUpperCase();
     var pack = (typeof STOCK_SERIES === "object" && STOCK_SERIES && STOCK_SERIES[codeU]) ? STOCK_SERIES[codeU] : null;
     if (pack) {{
       var m1 = (pack.tf && pack.tf["1m"]) ? pack.tf["1m"] : null;
+      var sec1Risk = (m1 && m1.risk_level) || pack.risk_level || "medium";
+      var mergedRisk = mergeConservativeRiskJs(sec1Risk, p.risk_level || "low");
+      var tags = Array.isArray(pack.sig_tags) ? pack.sig_tags : (Array.isArray(p.sig_tags) ? p.sig_tags : []);
+      if (tags.some(function(t) {{ return t && (t.key === "knife" || t.key === "3esc"); }})) {{
+        mergedRisk = mergeConservativeRiskJs(mergedRisk, "medium");
+      }}
       return {{
-        risk: (m1 && m1.risk_level) || pack.risk_level || p.risk_level || "medium",
-        tags: Array.isArray(pack.sig_tags) ? pack.sig_tags : (Array.isArray(p.sig_tags) ? p.sig_tags : [])
+        risk: mergedRisk,
+        tags: tags
       }};
     }}
     return {{

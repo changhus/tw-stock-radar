@@ -1,4 +1,6 @@
 from __future__ import annotations
+import csv
+import io
 import re
 from typing import Any, Optional
 from radar.engines.market_board import detect_tw_limit_status
@@ -14,6 +16,7 @@ from radar.fetchers.regulatory import RegulatoryAlertFetcher
 from radar.schemas import MarketCandidateRow, MarketType
 
 TWSE_DAILY_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
+TWSE_DAILY_CSV_URL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data"
 TWSE_VAL_URL = "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL"
 TPEX_DAILY_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
 TPEX_VAL_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis"
@@ -83,9 +86,63 @@ class FullMarketSnapshotFetcher:
             return []
         return []
 
+    def _fetch_twse_daily_csv(self) -> list[dict[str, Any]]:
+        """抓取證交所官網當日 STOCK_DAY_ALL open_data CSV（常比 openapi.twse.com.tw 早更新 1 個交易日）。"""
+        cache_key = "mkt_twse_daily_csv"
+        if self.cache is not None:
+            cached = self.cache.get(cache_key, ttl_minutes=self.ttl_minutes)
+            if isinstance(cached, list) and cached:
+                return cached
+        session = create_tw_session()
+        try:
+            resp = session.get(TWSE_DAILY_CSV_URL, timeout=self.timeout_sec)
+            resp.raise_for_status()
+            text = resp.content.decode("utf-8-sig", errors="replace")
+            rows: list[dict[str, Any]] = []
+            for raw in csv.DictReader(io.StringIO(text)):
+                code = str(raw.get("證券代號") or raw.get("Code") or "").strip().upper()
+                if not code:
+                    continue
+                rows.append(
+                    {
+                        "Date": str(raw.get("日期") or raw.get("Date") or "").strip(),
+                        "Code": code,
+                        "Name": str(raw.get("證券名稱") or raw.get("Name") or code).strip(),
+                        "TradeVolume": raw.get("成交股數") or raw.get("TradeVolume") or "0",
+                        "TradeValue": raw.get("成交金額") or raw.get("TradeValue") or "0",
+                        "OpeningPrice": raw.get("開盤價") or raw.get("OpeningPrice") or "",
+                        "HighestPrice": raw.get("最高價") or raw.get("HighestPrice") or "",
+                        "LowestPrice": raw.get("最低價") or raw.get("LowestPrice") or "",
+                        "ClosingPrice": raw.get("收盤價") or raw.get("ClosingPrice") or "",
+                        "Change": raw.get("漲跌價差") or raw.get("Change") or "0",
+                    }
+                )
+            if rows:
+                if self.cache is not None:
+                    self.cache.set(cache_key, rows)
+                return rows
+        except Exception:
+            return []
+        return []
+
+    @staticmethod
+    def _max_roc_date(rows: list[dict[str, Any]]) -> str:
+        best = ""
+        for r in rows[:20]:
+            if isinstance(r, dict):
+                d = "".join(ch for ch in str(r.get("Date") or "") if ch.isdigit())
+                if len(d) in (7, 8) and d > best:
+                    best = d
+        return best
+
     def fetch_all_common_stocks(self) -> list[MarketCandidateRow]:
         reg_map = self.registry.ensure_loaded()
-        twse_daily = self._fetch_cached_list("mkt_twse_daily", TWSE_DAILY_URL)
+        twse_csv = self._fetch_twse_daily_csv()
+        twse_api = self._fetch_cached_list("mkt_twse_daily", TWSE_DAILY_URL)
+        if twse_csv and (not twse_api or self._max_roc_date(twse_csv) >= self._max_roc_date(twse_api)):
+            twse_daily = twse_csv
+        else:
+            twse_daily = twse_api
         twse_val = self._fetch_cached_list("mkt_twse_val", TWSE_VAL_URL)
         tpex_daily = self._fetch_cached_list("mkt_tpex_daily", TPEX_DAILY_URL)
         tpex_val = self._fetch_cached_list("mkt_tpex_val", TPEX_VAL_URL)

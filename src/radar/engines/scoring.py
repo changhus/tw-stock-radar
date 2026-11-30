@@ -312,9 +312,13 @@ def assess_deterministic_risk(
     margin: Optional[MarginSnapshot] = None,
     tdcc: Optional[TdccSnapshot] = None,
     max_penalty: float = 18.0,
+    industry: str = "",
+    name: str = "",
+    code: str = "",
 ) -> RiskAssessment:
     points = 0.0
     flags: list[str] = []
+    floor_medium = False
 
     if tech.pct_change >= 7.5:
         points += 4.5
@@ -331,13 +335,47 @@ def assess_deterministic_risk(
         points += 2.5
         flags.append("月線下且MACD偏空")
 
-    if factors.overhead_supply_pct is not None and factors.overhead_supply_pct >= 45.0:
-        points += 3.0
-        flags.append(f"上方套牢籌碼偏重({factors.overhead_supply_pct:.0f}%)")
-
-    if valuation is not None and valuation.pb_ratio is not None and valuation.pb_ratio >= 8.0:
+    if tech.ma60 is not None and tech.ma60 > 0 and tech.close < tech.ma20 and tech.close < tech.ma60:
         points += 2.5
-        flags.append(f"高股價淨值比(PB {valuation.pb_ratio})")
+        flags.append("跌破月線與季線偏空")
+
+    if factors.overhead_supply_pct is not None:
+        if factors.overhead_supply_pct >= 75.0:
+            points += 3.5
+            flags.append(f"上方重度套牢籌碼({factors.overhead_supply_pct:.0f}%)")
+        elif factors.overhead_supply_pct >= 45.0:
+            points += 2.5
+            flags.append(f"上方套牢籌碼偏重({factors.overhead_supply_pct:.0f}%)")
+
+    # 近 20 日最大回撤與年化波動率（堵住「暴跌 20%~35% 卻標低風險」的重大盲點）
+    dd20 = factors.max_drawdown_20d_pct
+    if dd20 is not None:
+        if dd20 <= -25.0:
+            points += 5.5
+            flags.append(f"近20日重挫回撤({dd20:.1f}%)")
+            floor_medium = True
+        elif dd20 <= -15.0:
+            points += 3.5
+            flags.append(f"近20日顯著回撤({dd20:.1f}%)")
+            floor_medium = True
+
+    vol20 = factors.volatility_20d_pct
+    if vol20 is not None:
+        if vol20 >= 55.0:
+            points += 3.0
+            flags.append(f"高波動劇烈震盪(波動{vol20:.0f}%)")
+        elif vol20 >= 40.0:
+            points += 1.5
+            flags.append(f"波動偏高(波動{vol20:.0f}%)")
+
+    # 高淨值比校準：PB >= 10 必扣；PB 8~10 僅於高本益比 (>=30) 或無 PE 時扣分，避免誤殺低 PE 高 ROE 科技龍頭
+    if valuation is not None and valuation.pb_ratio is not None:
+        if valuation.pb_ratio >= 10.0:
+            points += 2.5
+            flags.append(f"高股價淨值比(PB {valuation.pb_ratio})")
+        elif valuation.pb_ratio >= 8.0 and (valuation.pe_ratio is None or valuation.pe_ratio >= 30.0):
+            points += 2.0
+            flags.append(f"高股價淨值比(PB {valuation.pb_ratio})")
 
     if chips is not None and chips.foreign_streak_days <= -4:
         points += 3.0
@@ -353,6 +391,21 @@ def assess_deterministic_risk(
     if tdcc is not None and tdcc.whale_400_wow_diff is not None and tdcc.whale_400_wow_diff <= -1.0:
         points += 2.0
         flags.append(f"集保400張大戶週減({tdcc.whale_400_wow_diff:+.2f}%)")
+
+    # 與 02 全市場初篩對齊：低流動性 (<1億且<1000張) 與景氣循環產業至少標記中風險
+    eff_vol = max(int(tech.volume_lots or 0), int(tech.vol_ma5_lots or 0))
+    if tech.close > 0 and eff_vol > 0:
+        _, is_low_liq, _ = check_institutional_liquidity(tech.close, eff_vol)
+        if is_low_liq:
+            points += 2.0
+            flags.append("低流動性滑價風險")
+            floor_medium = True
+
+    ind_str = industry or (valuation.industry if valuation and valuation.industry else "")
+    if (ind_str or name) and is_cyclical_industry(ind_str, name):
+        points += 1.5
+        flags.append("景氣循環波動產業")
+        floor_medium = True
 
     red_flags = scan_adverse_red_flags(news_items)
     if regulatory_alerts:
@@ -371,6 +424,10 @@ def assess_deterministic_risk(
 
     penalty = round(min(points, max_penalty), 1)
     risk_score = round(min(points / max_penalty * 100.0, 100.0), 1) if max_penalty > 0 else 0.0
+    adjusted = round(max(0.0, factors.composite_score - penalty), 1)
+    if red_flag_capped:
+        adjusted = min(adjusted, RED_FLAG_SCORE_CAP)
+
     if red_flag_capped or risk_score >= 60.0:
         level = "high"
     elif risk_score >= 30.0:
@@ -378,9 +435,19 @@ def assess_deterministic_risk(
     else:
         level = "low"
 
-    adjusted = round(max(0.0, factors.composite_score - penalty), 1)
-    if red_flag_capped:
-        adjusted = min(adjusted, RED_FLAG_SCORE_CAP)
+    # 硬性安全護欄：
+    # 1) 近20日重挫 >= 25% 且體質綜合分 < 45 -> 強制升級高風險
+    if dd20 is not None and dd20 <= -25.0 and adjusted < 45.0:
+        level = "high"
+        risk_score = max(risk_score, 62.0)
+    # 2) 綜合分 < 50（涵蓋所有接刀警與減碼標的）或觸發回撤／低量／循環地板 -> 嚴禁標示低風險
+    elif level == "low" and (floor_medium or adjusted < 50.0):
+        level = "medium"
+        risk_score = max(risk_score, 32.0)
+        if adjusted < 50.0 and not any(
+            k in f for f in flags for k in ("回撤", "偏空", "套牢", "波動", "低流動性", "循環")
+        ):
+            flags.append(f"體質評分偏弱({adjusted:.1f}分)")
 
     return RiskAssessment(
         risk_score=risk_score,
@@ -616,19 +683,19 @@ def compute_timeframe_metrics(
                 risk_lvl = "high"
             elif adj_score >= 68.0 and rr >= 1.5 and bias_val <= 5.0:
                 act = "分批低接"
-                risk_lvl = "low"
+                risk_lvl = "high" if risk.risk_level == "high" else ("medium" if risk.risk_level == "medium" else "low")
             elif adj_score >= 55.0:
                 act = "續抱"
-                risk_lvl = "low" if overhead_pct < 50 else "medium"
+                risk_lvl = "high" if risk.risk_level == "high" else ("medium" if (risk.risk_level == "medium" or overhead_pct >= 50) else "low")
             elif adj_score <= 35.0:
                 act = "避開"
                 risk_lvl = "high"
             elif adj_score <= 42.0 or bias_val > 8.0:
                 act = "減碼"
-                risk_lvl = "medium"
+                risk_lvl = "high" if risk.risk_level == "high" else "medium"
             else:
                 act = "觀望"
-                risk_lvl = risk.risk_level
+                risk_lvl = "high" if risk.risk_level == "high" else ("medium" if adj_score < 50.0 else risk.risk_level)
             rr_use = rr
 
         out[key] = {
@@ -822,7 +889,7 @@ def compute_constitution_signals(
     # 4. 長投（長期投資）：景氣循環／營建入帳股須高殖利率>=5%且低風險高穩定，防止低PE陷阱誤標長投
     if not risk.red_flag_capped and risk.risk_level != "high":
         if is_etf:
-            if risk.risk_level == "low" and (adj_score >= 52.0 or (tech.ma60 > 0 and tech.close >= tech.ma60)):
+            if risk.risk_level == "low" and (adj_score >= 52.0 or (tech.ma60 is not None and tech.ma60 > 0 and tech.close >= tech.ma60)):
                 tags.append(
                     {
                         "key": "long",
@@ -857,7 +924,7 @@ def compute_constitution_signals(
             ):
                 yoy_show = revenue.yoy_pct if revenue.yoy_pct is not None else revenue.cum_yoy_pct
                 pillars.append(f"營收成長({yoy_show:+.1f}%)")
-            if (tech.ma60 > 0 and tech.close >= tech.ma60 and factors.value >= 58.0) or factors.value >= 66.0:
+            if (tech.ma60 is not None and tech.ma60 > 0 and tech.close >= tech.ma60 and factors.value >= 58.0) or factors.value >= 66.0:
                 pillars.append(f"基本面/季線穩健(價值分{factors.value:.0f})")
             if risk.risk_level == "low" and (factors.volatility_20d_pct is None or factors.volatility_20d_pct <= 34.0):
                 pillars.append("低風險低波動")

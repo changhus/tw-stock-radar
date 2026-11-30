@@ -2048,16 +2048,6 @@ PRO_VIEWS_JS = r"""
     }
     function renderCustomCandRiskHtml(r) {
       var codeU = String(r.c || "").toUpperCase();
-      var pack = (typeof STOCK_SERIES === "object" && STOCK_SERIES && STOCK_SERIES[codeU]) ? STOCK_SERIES[codeU] : null;
-      if (pack) {
-        var m1 = (pack.tf && pack.tf["1m"]) ? pack.tf["1m"] : null;
-        var act = (m1 && m1.action) || pack.action || "觀望";
-        var rLvl = (m1 && m1.risk_level) || pack.risk_level || "medium";
-        var aHtml = (typeof badgeHtmlJs === "function") ? badgeHtmlJs(act) : ('<span class="badge">' + escHtml(act) + '</span>');
-        var rHtml = (typeof riskBadgeJs === "function") ? riskBadgeJs(rLvl) : ('<span class="badge">' + escHtml(rLvl) + '</span>');
-        var sHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(pack.sig_tags) : "";
-        return '<div>' + aHtml + ' ' + rHtml + '</div>' + sHtml;
-      }
       var tm = Number(r.tm || 0);
       var f5 = Number(r.f5 || 0), t5 = Number(r.t5 || 0), net5 = f5 + t5;
       var pct = Number(r.pct || 0);
@@ -2066,6 +2056,20 @@ PRO_VIEWS_JS = r"""
       var rLvl2 = "low";
       if (r.disp || r.rf || r.not || pct <= -4.5 || (isLowLiq && net5 < 0) || (r.smr !== null && r.smr >= 25)) rLvl2 = "high";
       else if (isLowLiq || isCyc || Math.abs(pct) >= 5.5 || net5 < 0 || (r.fs || 0) <= -3 || (r.pe !== null && r.pe > 26)) rLvl2 = "medium";
+      var pack = (typeof STOCK_SERIES === "object" && STOCK_SERIES && STOCK_SERIES[codeU]) ? STOCK_SERIES[codeU] : null;
+      if (pack) {
+        var m1 = (pack.tf && pack.tf["1m"]) ? pack.tf["1m"] : null;
+        var act = (m1 && m1.action) || pack.action || "觀望";
+        var rLvl1 = (m1 && m1.risk_level) || pack.risk_level || "medium";
+        var rLvl = (typeof mergeConservativeRiskJs === "function") ? mergeConservativeRiskJs(rLvl1, rLvl2) : rLvl1;
+        if (act === "減碼" || act === "避開") {
+          rLvl = (typeof mergeConservativeRiskJs === "function") ? mergeConservativeRiskJs(rLvl, act === "避開" ? "high" : "medium") : rLvl;
+        }
+        var aHtml = (typeof badgeHtmlJs === "function") ? badgeHtmlJs(act) : ('<span class="badge">' + escHtml(act) + '</span>');
+        var rHtml = (typeof riskBadgeJs === "function") ? riskBadgeJs(rLvl) : ('<span class="badge">' + escHtml(rLvl) + '</span>');
+        var sHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(pack.sig_tags) : "";
+        return '<div>' + aHtml + ' ' + rHtml + '</div>' + sHtml;
+      }
       var tags = [];
       if (r.disp) tags.push({ key: "3esc", short: "處置股", reason: "官方現行處置股" });
       else if (r.not) tags.push({ key: "3esc", short: "注意股", reason: "官方最新注意股" });
