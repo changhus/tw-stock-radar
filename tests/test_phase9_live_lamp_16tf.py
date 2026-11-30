@@ -742,6 +742,49 @@ def test_spacex_accuracy_red_flag_intraday_volume_and_live_quote_engine() -> Non
     assert "三逃" not in [t["short"] for t in tags_rally]
 
 
+def test_light_theme_persistence_portfolio_risk_back_btn_and_pro_wl_sorter() -> None:
+    df = _make_df(260)
+    rec = _make_record(df)
+    html_text = render_html_report(
+        records=[rec],
+        generated_at="2026-11-30 12:45:00",
+        model_id="test",
+        elapsed_sec=1.0,
+    )
+    # 1. Default light theme + early localStorage persistence
+    assert '<html lang="zh-Hant" data-theme="light">' in html_text
+    assert 'localStorage.getItem("tw_stock_radar_theme_v1")' in html_text
+    assert 'localStorage.setItem(LS_THEME_KEY, cur)' in html_text
+    assert 'id="theme-btn">切換暗色</button>' in html_text
+
+    # 2. Section 03 holdings table has 風險值 column + risk/signal renderer
+    assert "<th>淨報酬%</th><th>風險值</th>" in html_text
+    assert "function renderHoldingRiskCellHtml(" in html_text
+
+    # 3. Stock detail card close/return button + floating back button + scroll-Y restoration
+    assert 'class="btn back-to-wl-btn no-print"' in html_text
+    assert 'id="floating-back-wl-btn"' in html_text
+    assert "function returnToWatchlistView()" in html_text
+    assert "lastWlScrollY" in html_text
+
+    # 4. Broker-grade watchlist editor & custom order persistence
+    assert 'id="wl-modal-group-tabs"' in html_text
+    assert 'id="wl-quick-sort-bar"' in html_text
+    assert 'id="wl-check-all"' in html_text
+    assert 'id="wl-batch-copy-btn"' in html_text
+    assert 'id="wl-batch-move-btn"' in html_text
+    assert 'id="wl-batch-del-btn"' in html_text
+    assert 'id="wl-apply-order-btn"' in html_text
+    assert 'data-wl-move="top"' in html_text
+    assert 'data-wl-move="bottom"' in html_text
+    assert 'draggable="true"' in html_text
+    assert "tw_stock_radar_wl_order_v1" in html_text
+    assert "function saveCustomWatchlistOrder()" in html_text
+    assert "function applySavedWatchlistOrder()" in html_text
+    assert "\x08" not in html_text
+
+
+
 
 
 

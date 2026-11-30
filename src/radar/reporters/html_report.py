@@ -395,6 +395,7 @@ def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
                 f'<td class="mono dim">{sf_txt} / {st_txt}</td>'
                 f'<td class="mono"><b>{_fmt_ntd_pnl(row.unrealized_net_pnl)}</b></td>'
                 f'<td class="mono"><b>{_fmt_pct(row.net_roi_pct)}</b></td>'
+                f'<td class="pf-risk-cell"><span class="dim">–</span></td>'
                 f'</tr>'
             )
 
@@ -456,10 +457,10 @@ def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
               <tr>
                 <th class="l">購買者 / 購入日</th><th class="l">標的 / 稅別</th><th>股數</th><th>買價 / 兩平價</th>
                 <th>購入手續費</th><th>投入總成本</th><th>現價 / 市值</th><th>賣出費 / 證交稅</th>
-                <th>未實現淨損益</th><th>淨報酬%</th>
+                <th>未實現淨損益</th><th>淨報酬%</th><th>風險值</th>
               </tr>
             </thead>
-            <tbody id="pf-holdings-tbody">{"".join(rows_html) or '<tr><td colspan="10" class="l dim">目前尚無持股紀錄</td></tr>'}</tbody>
+            <tbody id="pf-holdings-tbody">{"".join(rows_html) or '<tr><td colspan="11" class="l dim">目前尚無持股紀錄</td></tr>'}</tbody>
           </table>
         </div>
       </div>
@@ -1085,6 +1086,7 @@ def render_html_report(
               <span class="badge">信心度：{_esc(conf)}</span>
               {_risk_badge(r.risk.risk_level)}{_constitution_badges_html(sig_tags_map.get(r.item.code, []), inline=True)}
               {mode_badge}
+              <button type="button" class="btn back-to-wl-btn no-print" style="padding:3px 10px;font-size:13px;" title="關閉分析並回到剛才的自選股畫面 (Esc)">✕ 返回自選股</button>
             </div>
           </div>
           {override_html}
@@ -1176,11 +1178,12 @@ def render_html_report(
     backtest_section = _render_backtest_section(backtest)
 
     return f"""<!doctype html>
-<html lang="zh-Hant" data-theme="dark">
+<html lang="zh-Hant" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>台股本地 AI 雷達 · 量化投研日報 ({_esc(trade_date)})</title>
+<script>(function(){{try{{var t=localStorage.getItem("tw_stock_radar_theme_v1");document.documentElement.setAttribute("data-theme",(t==="dark"||t==="light")?t:"light");}}catch(e){{}}}})();</script>
 <style>
 :root {{
   --bg: #09090b; --surface: #111115; --sub: #17171d; --ink: #f4f4f5; --ink-2: #d4d4d8;
@@ -1297,6 +1300,16 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 #overview table th.col-act, #overview table td.col-act {{ min-width: 96px; }}
 #overview table th.col-ops, #overview table td.col-ops {{ min-width: 76px; text-align: center; white-space: nowrap; }}
 .wl-row-btn {{ padding: 2px 5px; font-size: 11.5px; border-radius: 5px; }}
+.pf-risk-cell {{ min-width: 108px; white-space: nowrap; }}
+.pf-risk-cell .badge {{ padding: 1px 6px; font-size: 12px; }}
+.wl-modal-wide {{ max-width: 980px; width: 96vw; }}
+.wl-drag-handle {{ cursor: grab; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px; color: var(--muted); font-size: 15px; user-select: none; }}
+.wl-drag-handle:hover {{ background: var(--accent-soft); color: var(--accent-hi); }}
+.wl-sort-btn {{ padding: 2px 6px; font-size: 12px; border-radius: 5px; min-width: 26px; }}
+#wl-tbody tr.wl-dragging {{ opacity: 0.45; background: var(--accent-soft); }}
+#wl-tbody tr.wl-drag-over {{ outline: 2px solid var(--accent-hi); background: var(--accent-soft); }}
+.wl-batch-bar {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-top: 8px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
+#floating-back-wl-btn {{ position: fixed; right: 20px; bottom: 52px; z-index: 260; box-shadow: 0 8px 24px rgba(0,0,0,0.32); padding: 8px 16px; font-size: 14.5px; border-radius: 999px; display: none; }}
 .grp-modal-box {{ max-width: 540px; }}
 .grp-quick-pills {{ display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 14px; }}
 .grp-check-grid {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }}
@@ -1348,7 +1361,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <button type="button" class="btn" id="rescan-fast-btn" style="display:none;">⚡ 快速重掃(無AI)</button>
       <button type="button" class="btn" id="rescan-ai-btn" style="display:none;">🤖 Strata 重掃</button>
       <button type="button" class="btn" onclick="window.print()">列印 / PDF</button>
-      <button type="button" class="btn" id="theme-btn">切換亮色</button>
+      <button type="button" class="btn" id="theme-btn">切換暗色</button>
     </div>
   </div>
 </nav>
@@ -1468,14 +1481,16 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
 <div class="toast" id="toast"></div>
 
-<!-- 1. 自選股管理 Modal -->
+<!-- 1. 自選股管理 Modal（專業券商級自選商品組合與自訂排序） -->
 <div class="modal-backdrop no-print" id="wl-modal" role="dialog" aria-modal="true">
-  <div class="modal">
+  <div class="modal wl-modal-wide">
     <div class="sec-head" style="margin-bottom:6px;">
-      <h2 style="margin:0;">⚙️ 自選股清單管理（內建全台股官方簡稱字典）</h2>
+      <h2 style="margin:0;">⚙️ 自選股清單與自訂排序管理（支援拖曳・置頂・置底・批次移組）</h2>
       <button type="button" class="btn" id="close-wl-btn">關閉</button>
     </div>
     <div class="small dim" id="wl-mode-hint"></div>
+
+    <div class="tab-bar" id="wl-modal-group-tabs" style="margin:8px 0 8px;padding:6px 8px;"></div>
 
     <div class="form-row">
       <input type="text" id="wl-code" placeholder="代號 如 2412">
@@ -1496,11 +1511,45 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     </div>
     <input type="hidden" id="wl-kw" value="">
 
-    <div class="scroll" style="max-height:280px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 6px;">
+      <div class="small dim">↕️ 拖曳 <b>☰</b> 或點右側 <b>⤒ 置頂 / ▲ 上移 / ▼ 下移 / ⤓ 置底</b>，即刻同步 01 自選股順序並永久記憶</div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;" id="wl-quick-sort-bar">
+        <span class="small dim" style="align-self:center;">快速重排：</span>
+        <button type="button" class="btn wl-sort-btn" data-wl-qsort="code-asc" title="依股號由小到大排序">股號 ↑</button>
+        <button type="button" class="btn wl-sort-btn" data-wl-qsort="code-desc" title="依股號由大到小排序">股號 ↓</button>
+        <button type="button" class="btn wl-sort-btn" data-wl-qsort="industry" title="依官方產業別分組排序">產業別</button>
+        <button type="button" class="btn wl-sort-btn" data-wl-qsort="name" title="依股票名稱筆畫排序">名稱</button>
+      </div>
+    </div>
+
+    <div class="scroll" style="max-height:330px;">
       <table>
-        <thead><tr><th class="l">代號</th><th class="l">名稱</th><th>市場</th><th class="l">所屬分組</th><th>操作</th></tr></thead>
+        <thead>
+          <tr>
+            <th style="width:32px;text-align:center;"><input type="checkbox" id="wl-check-all" title="全選 / 取消全選" style="width:auto;margin:0;"></th>
+            <th style="width:42px;text-align:center;">順序</th>
+            <th class="l">商品 / 股號</th>
+            <th class="l">產業別</th>
+            <th class="l">所屬分組</th>
+            <th style="text-align:center;min-width:152px;">排序 / 置頂 / 置底</th>
+            <th style="text-align:center;">操作</th>
+          </tr>
+        </thead>
         <tbody id="wl-tbody"></tbody>
       </table>
+    </div>
+
+    <div class="wl-batch-bar">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn wl-sort-btn" id="wl-select-all-btn">☑ 全選</button>
+        <select id="wl-batch-target-grp" style="width:auto;padding:4px 8px;font-size:13px;"></select>
+        <button type="button" class="btn wl-sort-btn" id="wl-batch-copy-btn">＋ 複製到群組</button>
+        <button type="button" class="btn wl-sort-btn" id="wl-batch-move-btn">⇄ 移至群組</button>
+        <button type="button" class="btn danger wl-sort-btn" id="wl-batch-del-btn">🗑 刪除所選</button>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button type="button" class="btn primary" id="wl-apply-order-btn" style="padding:5px 12px;font-size:13.5px;">✓ 套用並記憶排序</button>
+      </div>
     </div>
 
     <div class="wl-toolbar">
@@ -1520,6 +1569,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="status-msg" id="wl-status"></div>
   </div>
 </div>
+
+<!-- 浮動返回自選股按鈕（點擊個股跳至下方分析時出現，支援 Esc 鍵秒回原捲動位置） -->
+<button type="button" class="btn primary no-print" id="floating-back-wl-btn" title="關閉分析並回到剛才的自選股畫面與捲動位置 (Esc)">✕ 關閉分析 · 返回自選股</button>
 
 <!-- 1.5 自選股分組快速編輯 / 移動 Modal -->
 <div class="modal-backdrop no-print" id="wl-group-modal" role="dialog" aria-modal="true">
@@ -1678,6 +1730,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var LS_WL_ADDED_KEY = "tw_stock_radar_wl_added_v1";
   var LS_WL_REMOVED_KEY = "tw_stock_radar_wl_removed_v1";
   var LS_LIVE_SERIES_KEY = "tw_stock_radar_live_series_v1";
+  var LS_THEME_KEY = "tw_stock_radar_theme_v1";
+  var LS_WL_ORDER_KEY = "tw_stock_radar_wl_order_v1";
 
   var watchlist = JSON.parse(JSON.stringify(INITIAL_WATCHLIST));
   var holdings = JSON.parse(JSON.stringify(INITIAL_HOLDINGS));
@@ -1767,11 +1821,20 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   var themeBtn = document.getElementById("theme-btn");
   var rootEl = document.documentElement;
-  themeBtn.addEventListener("click", function() {{
-    var cur = rootEl.getAttribute("data-theme") === "light" ? "dark" : "light";
-    rootEl.setAttribute("data-theme", cur);
-    themeBtn.textContent = cur === "light" ? "切換暗色" : "切換亮色";
-  }});
+  function syncThemeBtnText() {{
+    if (!themeBtn) return;
+    var isLight = rootEl.getAttribute("data-theme") === "light";
+    themeBtn.textContent = isLight ? "切換暗色" : "切換亮色";
+  }}
+  syncThemeBtnText();
+  if (themeBtn) {{
+    themeBtn.addEventListener("click", function() {{
+      var cur = rootEl.getAttribute("data-theme") === "light" ? "dark" : "light";
+      rootEl.setAttribute("data-theme", cur);
+      try {{ localStorage.setItem(LS_THEME_KEY, cur); }} catch (e) {{}}
+      syncThemeBtnText();
+    }});
+  }}
 
   // 離線內嵌字典 + 線上控制台雙層查詢
   function lookupLocalDir(rawCode) {{
@@ -2161,25 +2224,311 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return lines.join("\\n") + "\\n";
   }}
 
+  var activeWlModalGrp = "all";
+  var wlModalChecked = {{}};
+  var wlDragSrcIdx = -1;
+
+  function getItemIndustryLabel(it) {{
+    var c = String((it && it.code) || "").trim().toUpperCase();
+    var mktTxt = (it && it.market === "TWO") ? "上櫃" : "上市";
+    if (c.indexOf("00") === 0) return mktTxt + "-ETF";
+    var cand = (typeof findMarketRowByCode === "function") ? findMarketRowByCode(c) : null;
+    if (cand && cand.i) return mktTxt + "-" + cand.i;
+    var dir = (typeof lookupLocalDir === "function") ? lookupLocalDir(c) : null;
+    if (dir && dir.security_type === "etf") return mktTxt + "-ETF";
+    return mktTxt + "-個股";
+  }}
+
+  function getEffectiveGroupsForWlItem(it) {{
+    var c = String((it && it.code) || "").trim().toUpperCase();
+    if (typeof wlGroupOverrides === "object" && wlGroupOverrides[c] && wlGroupOverrides[c].length) {{
+      return wlGroupOverrides[c].slice();
+    }}
+    return (Array.isArray(it && it.groups) && it.groups.length) ? it.groups.slice() : [(it && it.group) || "自選股1"];
+  }}
+
+  function saveCustomWatchlistOrder() {{
+    var codes = watchlist.map(function(it) {{ return String((it && it.code) || "").trim().toUpperCase(); }}).filter(Boolean);
+    try {{ localStorage.setItem(LS_WL_ORDER_KEY, JSON.stringify(codes)); }} catch (e) {{}}
+    syncOverviewOrderFromWatchlist();
+  }}
+
+  function syncOverviewOrderFromWatchlist() {{
+    var tbody = document.getElementById("overview-tbody");
+    if (!tbody) return;
+    var rankMap = {{}};
+    watchlist.forEach(function(it, i) {{
+      var c = String((it && it.code) || "").trim().toUpperCase();
+      if (c && rankMap[c] === undefined) rankMap[c] = i;
+    }});
+    var rows = Array.prototype.slice.call(tbody.querySelectorAll("tr[data-wl-code]"));
+    rows.sort(function(a, b) {{
+      var ca = String(a.getAttribute("data-wl-code") || "").toUpperCase();
+      var cb = String(b.getAttribute("data-wl-code") || "").toUpperCase();
+      var ra = (rankMap[ca] !== undefined) ? rankMap[ca] : 99999;
+      var rb = (rankMap[cb] !== undefined) ? rankMap[cb] : 99999;
+      if (ra !== rb) return ra - rb;
+      return (Number(a.getAttribute("data-orig-idx")) || 0) - (Number(b.getAttribute("data-orig-idx")) || 0);
+    }});
+    rows.forEach(function(tr, idx) {{
+      tr.setAttribute("data-orig-idx", String(idx));
+      tbody.appendChild(tr);
+    }});
+    if (typeof ovSortKey !== "undefined") ovSortKey = null;
+    if (typeof tfAutoSort !== "undefined") tfAutoSort = false;
+    var tfBtn = document.getElementById("tf-sort-toggle-btn");
+    if (tfBtn) {{ tfBtn.classList.remove("primary"); tfBtn.textContent = "📌 鎖定順序"; }}
+    if (typeof applyOverviewRowOrder === "function") applyOverviewRowOrder();
+    else if (typeof applyWatchlistGroupOverrides === "function") applyWatchlistGroupOverrides();
+  }}
+
+  function applySavedWatchlistOrder() {{
+    try {{
+      var savedOrder = JSON.parse(localStorage.getItem(LS_WL_ORDER_KEY) || "[]");
+      if (!Array.isArray(savedOrder) || !savedOrder.length) return;
+      var posMap = {{}};
+      savedOrder.forEach(function(c, idx) {{ posMap[String(c || "").toUpperCase()] = idx; }});
+      watchlist.sort(function(a, b) {{
+        var ca = String((a && a.code) || "").toUpperCase();
+        var cb = String((b && b.code) || "").toUpperCase();
+        var pa = (posMap[ca] !== undefined) ? posMap[ca] : 99999;
+        var pb = (posMap[cb] !== undefined) ? posMap[cb] : 99999;
+        return pa - pb;
+      }});
+      syncOverviewOrderFromWatchlist();
+    }} catch (e) {{}}
+  }}
+
+  function getFilteredWlIndices() {{
+    var indices = [];
+    watchlist.forEach(function(it, idx) {{
+      if (activeWlModalGrp === "all") {{ indices.push(idx); return; }}
+      var grps = getEffectiveGroupsForWlItem(it);
+      if (grps.indexOf(activeWlModalGrp) >= 0) indices.push(idx);
+    }});
+    return indices;
+  }}
+
+  function renderWlModalGroupTabs() {{
+    var host = document.getElementById("wl-modal-group-tabs");
+    var sel = document.getElementById("wl-batch-target-grp");
+    var owners = (typeof getAllOwners === "function") ? getAllOwners() : DEFAULT_OWNERS;
+    if (host) {{
+      var html = '<button type="button" class="btn ' + (activeWlModalGrp === "all" ? "primary" : "") + '" data-wlm-grp="all">📋 全部 (' + watchlist.length + ')</button>';
+      owners.forEach(function(o) {{
+        var cnt = 0;
+        watchlist.forEach(function(it) {{ if (getEffectiveGroupsForWlItem(it).indexOf(o) >= 0) cnt++; }});
+        html += '<button type="button" class="btn ' + (activeWlModalGrp === o ? "primary" : "") + '" data-wlm-grp="' + escHtml(o) + '">🏷️ ' + escHtml(o) + ' (' + cnt + ')</button>';
+      }});
+      host.innerHTML = html;
+    }}
+    if (sel) {{
+      var prev = sel.value;
+      sel.innerHTML = owners.map(function(o) {{ return '<option value="' + escHtml(o) + '">' + escHtml(o) + '</option>'; }}).join("");
+      if (prev && owners.indexOf(prev) >= 0) sel.value = prev;
+    }}
+  }}
+
   function renderWlTable() {{
+    renderWlModalGroupTabs();
     var tbody = document.getElementById("wl-tbody");
-    tbody.innerHTML = watchlist.map(function(it, idx) {{
-      var grps = Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"];
-      var grpHtml = grps.map(function(g) {{ return '<span class="badge accent">' + escHtml(g) + '</span>'; }}).join(" ");
-      return '<tr>' +
-        '<td class="l mono"><b>' + esc(it.code) + '</b></td>' +
-        '<td class="l">' + esc(it.name) + '</td>' +
-        '<td><span class="badge">' + esc(it.market) + '</span></td>' +
+    if (!tbody) return;
+    var visIndices = getFilteredWlIndices();
+    var allChecked = visIndices.length > 0 && visIndices.every(function(i) {{ return !!wlModalChecked[watchlist[i].code]; }});
+    var chkAll = document.getElementById("wl-check-all");
+    if (chkAll) chkAll.checked = allChecked;
+    if (!visIndices.length) {{
+      tbody.innerHTML = '<tr><td colspan="7" class="l dim">此群組目前無自選標的，可從上方輸入代號新增或切換「全部」。</td></tr>';
+      return;
+    }}
+    tbody.innerHTML = visIndices.map(function(realIdx, visPos) {{
+      var it = watchlist[realIdx];
+      var code = String(it.code || "").toUpperCase();
+      var grps = getEffectiveGroupsForWlItem(it);
+      var grpHtml = grps.map(function(g) {{ return '<span class="badge accent" style="padding:1px 6px;font-size:12px;">' + escHtml(g) + '</span>'; }}).join(" ");
+      var indLbl = getItemIndustryLabel(it);
+      var isChk = !!wlModalChecked[code];
+      return '<tr draggable="true" data-wl-idx="' + realIdx + '" data-wl-vis="' + visPos + '" data-wl-code="' + escHtml(code) + '">' +
+        '<td style="text-align:center;"><input type="checkbox" class="wl-row-chk" data-chk-code="' + escHtml(code) + '"' + (isChk ? " checked" : "") + ' style="width:auto;margin:0;"></td>' +
+        '<td class="mono" style="text-align:center;"><b>' + (visPos + 1) + '</b></td>' +
+        '<td class="l"><b>' + esc(it.name) + '</b> <span class="mono dim small">' + esc(code) + '.' + esc(it.market) + '</span></td>' +
+        '<td class="l small dim">' + escHtml(indLbl) + '</td>' +
         '<td class="l">' + grpHtml + '</td>' +
-        '<td><button type="button" class="btn danger" data-remove-idx="' + idx + '">移除</button></td>' +
+        '<td style="text-align:center;white-space:nowrap;">' +
+          '<span class="wl-drag-handle" title="按住拖曳調整順序">☰</span> ' +
+          '<button type="button" class="btn wl-sort-btn" data-wl-move="top" data-vis="' + visPos + '" title="置頂"' + (visPos === 0 ? " disabled" : "") + '>⤒</button> ' +
+          '<button type="button" class="btn wl-sort-btn" data-wl-move="up" data-vis="' + visPos + '" title="上移一格"' + (visPos === 0 ? " disabled" : "") + '>▲</button> ' +
+          '<button type="button" class="btn wl-sort-btn" data-wl-move="down" data-vis="' + visPos + '" title="下移一格"' + (visPos === visIndices.length - 1 ? " disabled" : "") + '>▼</button> ' +
+          '<button type="button" class="btn wl-sort-btn" data-wl-move="bottom" data-vis="' + visPos + '" title="置底"' + (visPos === visIndices.length - 1 ? " disabled" : "") + '>⤓</button>' +
+        '</td>' +
+        '<td style="text-align:center;"><button type="button" class="btn danger wl-sort-btn" data-remove-idx="' + realIdx + '">移除</button></td>' +
         '</tr>';
     }}).join("");
   }}
 
+  function reorderVisibleWatchlist(fromVis, toVis) {{
+    var vis = getFilteredWlIndices();
+    if (fromVis < 0 || fromVis >= vis.length || toVis < 0 || toVis >= vis.length || fromVis === toVis) return;
+    var items = vis.map(function(i) {{ return watchlist[i]; }});
+    var moved = items.splice(fromVis, 1)[0];
+    items.splice(toVis, 0, moved);
+    vis.forEach(function(realIdx, k) {{ watchlist[realIdx] = items[k]; }});
+    saveCustomWatchlistOrder();
+    renderWlTable();
+  }}
+
   var wlModal = document.getElementById("wl-modal");
-  document.getElementById("open-wl-btn").addEventListener("click", function() {{ renderWlTable(); wlModal.classList.add("open"); }});
+  document.getElementById("open-wl-btn").addEventListener("click", function() {{
+    activeWlModalGrp = (activeWlOwner && activeWlOwner !== "all") ? activeWlOwner : "all";
+    wlModalChecked = {{}};
+    renderWlTable();
+    wlModal.classList.add("open");
+  }});
   document.getElementById("close-wl-btn").addEventListener("click", function() {{ wlModal.classList.remove("open"); }});
   wlModal.addEventListener("click", function(e) {{ if (e.target === wlModal) wlModal.classList.remove("open"); }});
+
+  var wlModalGrpTabs = document.getElementById("wl-modal-group-tabs");
+  if (wlModalGrpTabs) {{
+    wlModalGrpTabs.addEventListener("click", function(e) {{
+      var b = e.target.closest("button[data-wlm-grp]");
+      if (!b) return;
+      activeWlModalGrp = b.getAttribute("data-wlm-grp") || "all";
+      wlModalChecked = {{}};
+      var gInp = document.getElementById("wl-group");
+      if (gInp && activeWlModalGrp !== "all") gInp.value = activeWlModalGrp;
+      renderWlTable();
+    }});
+  }}
+
+  var wlQuickSortBar = document.getElementById("wl-quick-sort-bar");
+  if (wlQuickSortBar) {{
+    wlQuickSortBar.addEventListener("click", function(e) {{
+      var b = e.target.closest("button[data-wl-qsort]");
+      if (!b) return;
+      var mode = b.getAttribute("data-wl-qsort");
+      var vis = getFilteredWlIndices();
+      var items = vis.map(function(i) {{ return watchlist[i]; }});
+      items.sort(function(a, b2) {{
+        if (mode === "code-asc") return String(a.code || "").localeCompare(String(b2.code || ""), "en", {{ numeric: true }});
+        if (mode === "code-desc") return String(b2.code || "").localeCompare(String(a.code || ""), "en", {{ numeric: true }});
+        if (mode === "industry") {{
+          var d = getItemIndustryLabel(a).localeCompare(getItemIndustryLabel(b2), "zh-Hant");
+          return d !== 0 ? d : String(a.code || "").localeCompare(String(b2.code || ""), "en", {{ numeric: true }});
+        }}
+        if (mode === "name") return String(a.name || "").localeCompare(String(b2.name || ""), "zh-Hant");
+        return 0;
+      }});
+      vis.forEach(function(realIdx, k) {{ watchlist[realIdx] = items[k]; }});
+      saveCustomWatchlistOrder();
+      renderWlTable();
+      showWlStatus("✓ 已依「" + b.textContent.trim() + "」重新排序並同步至 01 自選股清單！", "ok");
+    }});
+  }}
+
+  var wlCheckAll = document.getElementById("wl-check-all");
+  if (wlCheckAll) {{
+    wlCheckAll.addEventListener("change", function() {{
+      var checked = wlCheckAll.checked;
+      getFilteredWlIndices().forEach(function(i) {{ wlModalChecked[watchlist[i].code] = checked; }});
+      renderWlTable();
+    }});
+  }}
+  var wlSelAllBtn = document.getElementById("wl-select-all-btn");
+  if (wlSelAllBtn) {{
+    wlSelAllBtn.addEventListener("click", function() {{
+      var vis = getFilteredWlIndices();
+      var allOn = vis.length > 0 && vis.every(function(i) {{ return !!wlModalChecked[watchlist[i].code]; }});
+      vis.forEach(function(i) {{ wlModalChecked[watchlist[i].code] = !allOn; }});
+      renderWlTable();
+    }});
+  }}
+  function getSelectedWlCodes() {{
+    return getFilteredWlIndices().map(function(i) {{ return String(watchlist[i].code || "").toUpperCase(); }}).filter(function(c) {{ return !!wlModalChecked[c]; }});
+  }}
+  function batchAssignGroups(mode) {{
+    var codes = getSelectedWlCodes();
+    var targetGrp = (document.getElementById("wl-batch-target-grp") || {{}}).value || "自選股1";
+    if (!codes.length) {{ showWlStatus("請先勾選至少 1 檔股票。", "warn"); return; }}
+    codes.forEach(function(code) {{
+      var item = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === code; }});
+      if (!item) return;
+      var grps = (mode === "move") ? [targetGrp] : getEffectiveGroupsForWlItem(item);
+      if (grps.indexOf(targetGrp) < 0) grps.push(targetGrp);
+      item.groups = grps;
+      item.group = grps[0];
+      wlGroupOverrides[code] = grps.slice();
+    }});
+    try {{ localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides)); }} catch (e) {{}}
+    wlModalChecked = {{}};
+    renderWlTable();
+    renderWlOwnerTabs();
+    syncAllQuickAddButtons();
+    showWlStatus("✓ 已將所選 " + codes.length + " 檔" + (mode === "move" ? "移動" : "複製") + "至「" + targetGrp + "」！", "ok");
+  }}
+  var wlBatchCopyBtn = document.getElementById("wl-batch-copy-btn");
+  if (wlBatchCopyBtn) wlBatchCopyBtn.addEventListener("click", function() {{ batchAssignGroups("copy"); }});
+  var wlBatchMoveBtn = document.getElementById("wl-batch-move-btn");
+  if (wlBatchMoveBtn) wlBatchMoveBtn.addEventListener("click", function() {{ batchAssignGroups("move"); }});
+  var wlBatchDelBtn = document.getElementById("wl-batch-del-btn");
+  if (wlBatchDelBtn) {{
+    wlBatchDelBtn.addEventListener("click", function() {{
+      var codes = getSelectedWlCodes();
+      if (!codes.length) {{ showWlStatus("請先勾選要移除的股票。", "warn"); return; }}
+      codes.forEach(function(c) {{ removeStockFromWatchlist(c); }});
+      wlModalChecked = {{}};
+      saveCustomWatchlistOrder();
+      renderWlTable();
+      showWlStatus("已批次移除 " + codes.length + " 檔標的。", "warn");
+    }});
+  }}
+  var wlApplyOrderBtn = document.getElementById("wl-apply-order-btn");
+  if (wlApplyOrderBtn) {{
+    wlApplyOrderBtn.addEventListener("click", function() {{
+      saveCustomWatchlistOrder();
+      showWlStatus("✓ 已套用並永久記憶目前自選股順序（重新整理 F5 也會保留）！", "ok");
+      showToast("✓ 已儲存自選股自訂順序並同步至 01 看盤室");
+    }});
+  }}
+
+  var wlTbodyEl = document.getElementById("wl-tbody");
+  if (wlTbodyEl) {{
+    wlTbodyEl.addEventListener("dragstart", function(e) {{
+      var tr = e.target.closest("tr[data-wl-vis]");
+      if (!tr) return;
+      wlDragSrcIdx = parseInt(tr.getAttribute("data-wl-vis"), 10);
+      tr.classList.add("wl-dragging");
+      if (e.dataTransfer) {{ e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(wlDragSrcIdx)); }}
+    }});
+    wlTbodyEl.addEventListener("dragover", function(e) {{
+      var tr = e.target.closest("tr[data-wl-vis]");
+      if (!tr) return;
+      e.preventDefault();
+      wlTbodyEl.querySelectorAll("tr.wl-drag-over").forEach(function(r) {{ r.classList.remove("wl-drag-over"); }});
+      tr.classList.add("wl-drag-over");
+    }});
+    wlTbodyEl.addEventListener("dragleave", function(e) {{
+      var tr = e.target.closest("tr[data-wl-vis]");
+      if (tr) tr.classList.remove("wl-drag-over");
+    }});
+    wlTbodyEl.addEventListener("drop", function(e) {{
+      var tr = e.target.closest("tr[data-wl-vis]");
+      if (!tr) return;
+      e.preventDefault();
+      var toVis = parseInt(tr.getAttribute("data-wl-vis"), 10);
+      if (!isNaN(wlDragSrcIdx) && !isNaN(toVis) && wlDragSrcIdx >= 0 && wlDragSrcIdx !== toVis) {{
+        reorderVisibleWatchlist(wlDragSrcIdx, toVis);
+        showWlStatus("✓ 已拖曳調整順序並同步至 01 看盤室", "ok");
+      }}
+      wlDragSrcIdx = -1;
+    }});
+    wlTbodyEl.addEventListener("dragend", function() {{
+      wlDragSrcIdx = -1;
+      wlTbodyEl.querySelectorAll("tr.wl-dragging, tr.wl-drag-over").forEach(function(r) {{
+        r.classList.remove("wl-dragging");
+        r.classList.remove("wl-drag-over");
+      }});
+    }});
+  }}
 
   document.getElementById("wl-code").addEventListener("blur", function() {{
     var code = this.value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
@@ -2239,12 +2588,38 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }});
 
   document.getElementById("wl-tbody").addEventListener("click", function(e) {{
+    var chk = e.target.closest("input.wl-row-chk[data-chk-code]");
+    if (chk) {{
+      wlModalChecked[chk.getAttribute("data-chk-code")] = chk.checked;
+      var vis0 = getFilteredWlIndices();
+      var chkAll0 = document.getElementById("wl-check-all");
+      if (chkAll0) chkAll0.checked = vis0.length > 0 && vis0.every(function(i) {{ return !!wlModalChecked[watchlist[i].code]; }});
+      return;
+    }}
+    var mvBtn = e.target.closest("button[data-wl-move]");
+    if (mvBtn) {{
+      var act = mvBtn.getAttribute("data-wl-move");
+      var vPos = parseInt(mvBtn.getAttribute("data-vis"), 10);
+      var visLen = getFilteredWlIndices().length;
+      if (isNaN(vPos) || visLen < 2) return;
+      var targetPos = vPos;
+      if (act === "top") targetPos = 0;
+      else if (act === "up") targetPos = Math.max(0, vPos - 1);
+      else if (act === "down") targetPos = Math.min(visLen - 1, vPos + 1);
+      else if (act === "bottom") targetPos = visLen - 1;
+      if (targetPos !== vPos) {{
+        reorderVisibleWatchlist(vPos, targetPos);
+        showWlStatus("✓ 已更新排序並即時同步至 01 自選股看盤室", "ok");
+      }}
+      return;
+    }}
     var btn = e.target.closest("button[data-remove-idx]");
     if (!btn) return;
     var idx = parseInt(btn.getAttribute("data-remove-idx"), 10);
     if (!isNaN(idx) && watchlist[idx]) {{
       var rem = watchlist[idx];
       removeStockFromWatchlist(rem.code);
+      saveCustomWatchlistOrder();
       renderWlTable();
       showWlStatus("已移除 " + rem.code + " " + rem.name + "。", "warn");
     }}
@@ -2783,6 +3158,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       KNOWN_PRICES[c] = pack.close;
       saveLiveSeriesCacheItem(c, pack);
       applySeriesToOverviewRow(c);
+      if (typeof renderPortfolioBook === "function") try {{ renderPortfolioBook(); }} catch (e) {{}}
       if (typeof wlViewMode !== "undefined" && wlViewMode === "split" && typeof renderSplitLeftList === "function") renderSplitLeftList();
       if (typeof wlViewMode !== "undefined" && wlViewMode === "wall" && typeof renderWallGrid === "function") renderWallGrid();
     }});
@@ -4011,6 +4387,23 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
 
     var holdHtml = "";
+    var missingHoldCodes = [];
+    function renderHoldingRiskCellHtml(rawCode) {{
+      var hc = String(rawCode || "").trim().toUpperCase();
+      var pack = (STOCK_SERIES && STOCK_SERIES[hc]) ? STOCK_SERIES[hc] : null;
+      if (!pack) {{
+        if (hc && missingHoldCodes.indexOf(hc) < 0) missingHoldCodes.push(hc);
+        return '<span class="small dim">⏳分析中</span>';
+      }}
+      var m1 = (pack.tf && pack.tf["1m"]) ? pack.tf["1m"] : null;
+      var act = (m1 && m1.action) || pack.action || "觀望";
+      var rLvl = (m1 && m1.risk_level) || pack.risk_level || "medium";
+      var tags = Array.isArray(pack.sig_tags) ? pack.sig_tags : [];
+      var rHtml = (typeof riskBadgeJs === "function") ? riskBadgeJs(rLvl) : '<span class="badge">' + escHtml(rLvl) + '</span>';
+      var aHtml = (typeof badgeHtmlJs === "function") ? badgeHtmlJs(act) : '<span class="badge">' + escHtml(act) + '</span>';
+      var sHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(tags) : "";
+      return '<div>' + aHtml + ' ' + rHtml + '</div>' + sHtml;
+    }}
     holdings.forEach(function(l) {{
       var o = l.owner || "自選股1";
       var ev = evalLotJs(l);
@@ -4023,7 +4416,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var typeLbl = ev.secType === "etf" ? "ETF(0.1%稅)" : (ev.secType === "bond_etf" ? "債券ETF(0%稅)" : "個股(0.3%稅)");
       holdHtml += '<tr>' +
         '<td class="l"><span class="badge accent">' + escHtml(o) + '</span><div class="mono small dim">' + escHtml(l.buy_date || "") + (ev.holdDays !== null ? " (" + ev.holdDays + "天)" : "") + '</div></td>' +
-        '<td class="l"><b>' + escHtml(ev.name) + '</b> <span class="mono dim small">' + escHtml(ev.code) + '.' + escHtml(ev.market) + '</span><div class="small dim">' + typeLbl + (l.note ? " · " + escHtml(l.note) : "") + '</div></td>' +
+        '<td class="l"><a href="#stock-' + escHtml(ev.code) + '" class="wl-stock-link" data-stock-code="' + escHtml(ev.code) + '" title="點擊檢視個股報告或互動 K 線視窗"><b>' + escHtml(ev.name) + '</b></a> <span class="mono dim small">' + escHtml(ev.code) + '.' + escHtml(ev.market) + '</span><div class="small dim">' + typeLbl + (l.note ? " · " + escHtml(l.note) : "") + '</div></td>' +
         '<td class="mono">' + ev.shares.toLocaleString() + '<div class="small dim">' + (ev.shares / 1000).toFixed(2) + '張</div></td>' +
         '<td class="mono">' + ev.buyPrice.toFixed(2) + '<div class="small dim">兩平 ' + ev.breakeven.toFixed(2) + '</div></td>' +
         '<td class="mono">' + ev.buyFee.toLocaleString() + '<div class="small dim">' + (ev.isAutoFee ? "自動" : "實付") + '(' + ev.disc + '折)</div></td>' +
@@ -4031,9 +4424,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '<td class="mono"><b>' + (ev.curPrice ? ev.curPrice.toFixed(2) : "–") + '</b><div class="small dim">市值 ' + (ev.mv !== null ? ev.mv.toLocaleString() : "–") + '</div></td>' +
         '<td class="mono dim">' + (ev.sellFee !== null ? ev.sellFee.toLocaleString() : "–") + ' / ' + (ev.sellTax !== null ? ev.sellTax.toLocaleString() : "–") + '</td>' +
         '<td class="mono"><b>' + fmtSignedHtml(ev.pnl, false) + '</b></td>' +
-        '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b></td></tr>';
+        '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b></td>' +
+        '<td class="pf-risk-cell">' + renderHoldingRiskCellHtml(ev.code) + '</td></tr>';
     }});
-    if (holdTb) holdTb.innerHTML = holdHtml || '<tr><td colspan="10" class="l dim">此購買者目前尚無持股紀錄</td></tr>';
+    if (holdTb) holdTb.innerHTML = holdHtml || '<tr><td colspan="11" class="l dim">此購買者目前尚無持股紀錄</td></tr>';
+    if (missingHoldCodes.length && typeof queueFetchLocalStocks === "function") {{
+      queueFetchLocalStocks(missingHoldCodes, false);
+    }}
 
     var rzHtml = "";
     realizedTrades.forEach(function(t, idx) {{
@@ -4764,6 +5161,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (c) codeMap[c] = true;
       }});
     }}
+    if (Array.isArray(holdings)) {{
+      holdings.forEach(function(l) {{
+        var c = String((l && l.code) || "").trim().toUpperCase();
+        if (c) codeMap[c] = true;
+      }});
+    }}
     var syms = ["TWS:TSE01:INDEX", "TWS:OTC01:INDEX"];
     Object.keys(codeMap).forEach(function(c) {{ syms.push("TWS:" + c + ":STOCK"); }});
 
@@ -4850,6 +5253,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 {PORTFOLIO_M5_JS}
 
   try {{ hydrateLocalWatchlistRows(); }} catch (e) {{ console.error("hydrateLocalWatchlistRows init error:", e); }}
+  try {{ applySavedWatchlistOrder(); }} catch (e) {{ console.error("applySavedWatchlistOrder init error:", e); }}
   try {{ renderWlOwnerTabs(); }} catch (e) {{ console.error("renderWlOwnerTabs init error:", e); }}
   try {{ syncAllQuickAddButtons(); }} catch (e) {{ console.error("syncAllQuickAddButtons init error:", e); }}
   try {{ renderPortfolioBook(); }} catch (e) {{ console.error("renderPortfolioBook init error:", e); }}
