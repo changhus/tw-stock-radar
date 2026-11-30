@@ -291,12 +291,17 @@ def test_html_contains_live_lamp_timestamps_16tf_and_modal() -> None:
     assert idx_owners < idx_main_pf < idx_book_pf < idx_wl_init
     assert "if (!IS_SERVER_MODE && holdings.length && !INITIAL_HOLDINGS.length)" not in html_text
 
-    # 5. Live quick-add watchlist row injection, localStorage persistence & GitHub YAML sync
+    # 5. Live quick-add watchlist row injection, localStorage persistence, FinMind live fetch & group editor
     assert 'id="wl-copy-yaml-btn"' in html_text
     assert "https://github.com/changhus/tw-stock-radar/edit/main/config/watchlist.yaml" in html_text
     assert "function ensureOverviewRowForWatchlistItem(" in html_text
     assert "function syncAllQuickAddButtons()" in html_text
     assert "tw_stock_radar_wl_added_v1" in html_text
+    assert 'id="wl-group-modal"' in html_text
+    assert 'class="btn wl-row-btn wl-edit-grp-btn"' in html_text
+    assert 'class="btn danger wl-row-btn wl-row-remove-btn"' in html_text
+    assert "api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice" in html_text
+    assert "function formatWlGroupBtnLabel(" in html_text
 
 
 def test_strata_cloud_max_tokens_capped_for_groq_throughput() -> None:
