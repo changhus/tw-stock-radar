@@ -784,6 +784,311 @@ def test_light_theme_persistence_portfolio_risk_back_btn_and_pro_wl_sorter() -> 
     assert "\x08" not in html_text
 
 
+def test_spacex_tw_tick_breakeven_and_gift_lots() -> None:
+    import datetime
+    from radar.engines.portfolio import ceil_tw_tick, compute_lot_pnl, compute_tw_breakeven_tick, tw_tick_size
+    from radar.schemas import HoldingLot
+
+    # Official TWSE tick ladder checks
+    assert tw_tick_size(8.08, "etf") == 0.01
+    assert tw_tick_size(55.0, "etf") == 0.05
+    assert tw_tick_size(21.25, "stock") == 0.05
+    assert tw_tick_size(740.0, "stock") == 1.0
+    assert tw_tick_size(1090.0, "stock") == 5.0
+    assert ceil_tw_tick(1095.15, "stock") == 1100.0
+    assert ceil_tw_tick(743.50, "stock") == 744.0
+    assert ceil_tw_tick(21.352, "stock") == 21.40
+
+    # Exact postmortem real-holding verification (0.6 discount): selling at breakeven_tick_price MUST yield net_pnl >= 0
+    cases = [
+        ("2308", "台達電", "stock", 1090.0, 1000, 1100.0),
+        ("2379", "瑞昱", "stock", 740.0, 1000, 744.0),
+        ("2501", "國建", "stock", 21.25, 5000, 21.40),
+        ("00407A", "主動凱基台灣", "etf", 8.08, 12000, 8.11),
+    ]
+    for code, name, sec_type, bp, sh, expected_tick in cases:
+        lot = HoldingLot(
+            lot_id=f"L_{code}",
+            code=code,
+            name=name,
+            market="TW",
+            security_type=sec_type,
+            buy_date="2026-11-30",
+            buy_price=bp,
+            shares=sh,
+            fee_discount=0.6,
+        )
+        row = compute_lot_pnl(lot, current_price=expected_tick, as_of_date=datetime.date(2026, 11, 30))
+        assert row.breakeven_tick_price == expected_tick, f"{code}: got {row.breakeven_tick_price}"
+        assert row.breakeven_tick_net_pnl >= 0
+        assert row.unrealized_net_pnl == row.breakeven_tick_net_pnl
+        assert row.cash_cost == row.total_cost
+
+        # Also verify standalone helper matches row
+        p_tick, pnl_tick = compute_tw_breakeven_tick(row.total_cost, sh, 0.6, sec_type)
+        assert p_tick == expected_tick
+        assert pnl_tick >= 0
+
+    # Gift lot: broker book cost stays intact, but out-of-pocket cash_cost == 0
+    gift_lot = HoldingLot(
+        lot_id="L_GIFT",
+        code="00407A",
+        name="主動凱基台灣",
+        market="TW",
+        security_type="etf",
+        buy_date="2026-10-23",
+        buy_price=10.0,
+        shares=2000,
+        fee_discount=0.6,
+        is_gift=True,
+        note="朋友贈與",
+    )
+    gift_row = compute_lot_pnl(gift_lot, current_price=7.68, as_of_date=datetime.date(2026, 11, 30))
+    assert gift_row.total_cost == 20020
+    assert gift_row.cash_cost == 0
+    assert gift_row.breakeven_tick_price >= 10.02
+
+
+def test_spacex_six_safety_valves_cyclical_screener_and_html() -> None:
+    from radar.engines.scoring import (
+        compute_constitution_signals,
+        compute_factor_scores,
+        is_cyclical_industry,
+    )
+    from radar.engines.screener import screen_quality_trend_stocks
+    from radar.schemas import (
+        ChipsSnapshot,
+        MarketCandidateRow,
+        MonthlyRevenueSnapshot,
+        PortfolioSummary,
+        ValuationSnapshot,
+    )
+
+    assert is_cyclical_industry("建材營造業", "國建")
+    assert is_cyclical_industry("航運業", "長榮")
+    assert not is_cyclical_industry("半導體業", "台積電")
+
+    base_tech = dict(
+        date="2026-11-30",
+        close=100.0,
+        pct_change=1.8,
+        volume_lots=8000,
+        vol_ma5_lots=7500,
+        ma5=97.0,
+        ma10=95.0,
+        ma20=93.0,
+        ma60=88.0,
+        kd_k=62.0,
+        kd_d=54.0,
+        rsi14=58.0,
+        macd_hist=0.45,
+        atr14=2.2,
+        support_20d=91.0,
+        resistance_20d=112.0,
+        bias_ma5_pct=3.1,
+        ma_bull_aligned=True,
+        tech_score=4,
+        tech_reasons=[],
+    )
+    good_val = ValuationSnapshot(code="2501", pe_ratio=5.7, pb_ratio=1.1, dividend_yield_pct=3.0)
+    wild_rev = MonthlyRevenueSnapshot(
+        code="2501", company_name="國建", market="TW", year_month="2026-10",
+        revenue_k=5_000_000.0, yoy_pct=350.0, mom_pct=120.0,
+    )
+    bull_chips = ChipsSnapshot(
+        code="2501",
+        market="TW",
+        latest_date="2026-11-30",
+        days_collected=5,
+        foreign_1d_lots=500,
+        trust_1d_lots=200,
+        dealer_1d_lots=50,
+        total_1d_lots=750,
+        foreign_5d_lots=2000,
+        trust_5d_lots=600,
+        dealer_5d_lots=100,
+        total_5d_lots=2700,
+        foreign_streak_days=3,
+        trust_streak_days=2,
+    )
+    df_sample = _make_df(65)
+
+    # 1. Cyclical anti-trap in compute_factor_scores: low PE + 350% YoY gets damped vs non-cyclical
+    f_non_cyc = compute_factor_scores(
+        df_sample, TechSnapshot(**base_tech), chips=bull_chips, valuation=good_val, revenue=wild_rev,
+        industry="半導體業", name="測試科技",
+    )
+    f_cyc = compute_factor_scores(
+        df_sample, TechSnapshot(**base_tech), chips=bull_chips, valuation=good_val, revenue=wild_rev,
+        industry="建材營造業", name="國建",
+    )
+    assert f_cyc.value < f_non_cyc.value
+
+    low_risk = RiskAssessment(
+        risk_score=18.0, risk_level="low", risk_penalty=0.0,
+        red_flags=[], risk_flags=[], red_flag_capped=False, adjusted_score=74.0,
+    )
+    low_score_risk = RiskAssessment(
+        risk_score=45.0, risk_level="medium", risk_penalty=5.0,
+        red_flags=[], risk_flags=[], red_flag_capped=False, adjusted_score=42.0,
+    )
+
+    # 2. Three hard safety valves -> 黃金買 (score>=60, rr>=1.5, institutional liquidity)
+    tags_gold = compute_constitution_signals(
+        tech=TechSnapshot(**base_tech),
+        factors=f_non_cyc,
+        risk=low_risk,
+        chips=bull_chips,
+        valuation=good_val,
+        revenue=wild_rev,
+        tf_metrics={"3d": {"pct_change": 2.5}, "5d": {"pct_change": 4.2}, "1m": {"foreign_lots": 5000, "trust_lots": 1000}},
+        code="2330",
+        rr=2.1,
+        industry="半導體業",
+        name="台積電",
+        turnover_m=1500.0,
+    )
+    assert "黃金買" in [t["short"] for t in tags_gold]
+    assert "5加" in [t["short"] for t in tags_gold]
+    assert "等拉回" not in [t["short"] for t in tags_gold]
+
+    # 3. High score + Low RR (0.90x like 2379 or 0.42x like 2501) -> 等拉回 & NO 5加, NO 黃金買
+    tags_wait = compute_constitution_signals(
+        tech=TechSnapshot(**{**base_tech, "close": 21.4, "volume_lots": 600, "vol_ma5_lots": 550}),
+        factors=f_cyc,
+        risk=low_risk,
+        chips=bull_chips,
+        valuation=good_val,
+        revenue=wild_rev,
+        tf_metrics={"3d": {"pct_change": 1.0}, "5d": {"pct_change": 3.0}},
+        code="2501",
+        rr=0.42,
+        industry="建材營造業",
+        name="國建",
+        turnover_m=12.8,
+    )
+    shorts_wait = [t["short"] for t in tags_wait]
+    assert "等拉回" in shorts_wait
+    assert "低量" in shorts_wait
+    assert "循環" in shorts_wait
+    assert "5加" not in shorts_wait
+    assert "黃金買" not in shorts_wait
+    assert "長投" not in shorts_wait  # cyclical dy=3.0% < 5.0% must NOT get 長投
+
+    # 4. Low score + High RR (4.16x like crashing 3006) -> 接刀警
+    tags_knife = compute_constitution_signals(
+        tech=TechSnapshot(**{**base_tech, "pct_change": -1.5, "close": 85.0, "ma5": 92.0, "ma20": 98.0, "macd_hist": -1.2}),
+        factors=f_non_cyc,
+        risk=low_score_risk,
+        chips=None,
+        valuation=None,
+        revenue=None,
+        tf_metrics={"3d": {"pct_change": -2.0}, "5d": {"pct_change": -8.0}},
+        code="3006",
+        rr=4.16,
+        industry="半導體業",
+        name="晶豪科",
+        turnover_m=800.0,
+    )
+    assert "接刀警" in [t["short"] for t in tags_knife]
+    assert "黃金買" not in [t["short"] for t in tags_knife]
+
+    # 5. Chips stalling divergence (1m net > 0 while 5d net < 0) -> 籌弱 & blocks 黃金買
+    stall_chips = ChipsSnapshot(
+        code="2379",
+        market="TW",
+        latest_date="2026-11-30",
+        days_collected=5,
+        foreign_1d_lots=-800,
+        trust_1d_lots=0,
+        dealer_1d_lots=-50,
+        total_1d_lots=-850,
+        foreign_5d_lots=-2500,
+        trust_5d_lots=200,
+        dealer_5d_lots=-100,
+        total_5d_lots=-2400,
+        foreign_streak_days=-3,
+        trust_streak_days=1,
+    )
+    tags_chweak = compute_constitution_signals(
+        tech=TechSnapshot(**base_tech),
+        factors=f_non_cyc,
+        risk=low_risk,
+        chips=stall_chips,
+        valuation=good_val,
+        revenue=wild_rev,
+        tf_metrics={"3d": {"pct_change": 1.0}, "5d": {"pct_change": 2.0}, "1m": {"foreign_lots": 4000, "trust_lots": 500}},
+        code="2379",
+        rr=1.8,
+        industry="半導體業",
+        name="瑞昱",
+        turnover_m=900.0,
+    )
+    assert "籌弱" in [t["short"] for t in tags_chweak]
+    assert "黃金買" not in [t["short"] for t in tags_chweak]
+
+    # 6. Screener marks cyclical / institutional liquidity and prefers liquid mainstream over sparse construction
+    s_rows = [
+        MarketCandidateRow(
+            code="2501", name="國建", market="TW", industry="建材營造業",
+            close=21.4, pct_change=1.2, volume_lots=600, turnover_m=12.8,
+            pe_ratio=5.7, pb_ratio=1.1, dividend_yield_pct=3.0, rev_yoy_pct=350.0,
+            foreign_5d_lots=100, trust_5d_lots=0, total_5d_lots=100,
+        ),
+        MarketCandidateRow(
+            code="2330", name="台積電", market="TW", industry="半導體業",
+            close=1050.0, pct_change=2.1, volume_lots=28000, turnover_m=29400.0,
+            pe_ratio=18.0, pb_ratio=4.5, dividend_yield_pct=2.2, rev_yoy_pct=32.0,
+            foreign_5d_lots=15000, trust_5d_lots=3200, total_5d_lots=18200,
+        ),
+    ]
+    scr = screen_quality_trend_stocks(s_rows, min_turnover_m=10.0)
+    all_scr_picks = list(scr.add_picks) + list(scr.hold_picks)
+    for plist in scr.industry_top_picks.values():
+        all_scr_picks.extend(plist)
+    by_code = {p.code: p for p in all_scr_picks}
+    assert by_code["2330"].is_inst_liquid is True
+    assert by_code["2330"].is_cyclical is False
+    assert by_code["2501"].is_inst_liquid is False
+    assert by_code["2501"].is_cyclical is True
+    assert by_code["2330"].score > by_code["2501"].score
+
+    # 7. Rendered HTML embeds all 6 SpaceX safety UI controls, labels & JS engines
+    df = _make_df(260)
+    rec = _make_record(df).model_copy(update={"constitution_tags": tags_gold + tags_wait + tags_knife + tags_chweak})
+    pf = PortfolioSummary(as_of_date="2026-11-30", lot_count=0, priced_lot_count=0, total_cost=0, total_market_value=0, total_unrealized_pnl=0, total_roi_pct=None, rows=[])
+    html_text = render_html_report(
+        records=[rec],
+        screener=scr,
+        portfolio=pf,
+        generated_at="2026-11-30 15:00:00",
+        model_id="test",
+        elapsed_sec=1.0,
+    )
+    for token in [
+        'id="ov-safety-filter-btn"',
+        'id="scr-liq-only-btn"',
+        'data-scr-sort="tm"',
+        "初篩強勢",
+        'id="pf-budget-guard-bar"',
+        'id="pf-budget-wan"',
+        'id="pf-core-codes"',
+        'id="pf-is-gift"',
+        "保本掛單",
+        "computeTwBreakevenTickJs",
+        "formatRrCellHtmlJs",
+        "renderBudgetGuardrailBar",
+        "rowPassesSafetyValves",
+        'class="badge sig-gold"',
+        'class="badge sig-wait"',
+        'class="badge sig-knife"',
+        'class="badge sig-chweak"',
+    ]:
+        assert token in html_text, f"Missing expected SpaceX safety token: {token}"
+    assert "\x08" not in html_text
+
+
+
 
 
 

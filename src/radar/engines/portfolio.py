@@ -44,6 +44,76 @@ def compute_tw_sell_tax(amount: float, security_type: SecurityCategoryType = "st
     return math.floor(amount * rate)
 
 
+def tw_tick_size(price: float, security_type: SecurityCategoryType = "stock") -> float:
+    """台股官方升降單位（Tick Size）：ETF <50 為 0.01、≥50 為 0.05；一般個股分 6 級距。"""
+    p = max(float(price), 0.0)
+    if security_type in ("etf", "bond_etf"):
+        return 0.01 if p < 50.0 else 0.05
+    if p < 10.0:
+        return 0.01
+    if p < 50.0:
+        return 0.05
+    if p < 100.0:
+        return 0.1
+    if p < 500.0:
+        return 0.5
+    if p < 1000.0:
+        return 1.0
+    return 5.0
+
+
+def ceil_tw_tick(price: float, security_type: SecurityCategoryType = "stock") -> float:
+    """無條件進位至最近一個合法台股委託價位（Tick）。"""
+    p = max(float(price), 0.0)
+    if p <= 0.0:
+        return 0.0
+    step = tw_tick_size(p, security_type)
+    # 避免浮點數 1095.14 / 5 出現微誤差
+    ticks = math.ceil((p / step) - 1e-9)
+    cand = round(ticks * step, 2)
+    # 若剛好跨進下一級距（例如 999.9 -> 1000.0），確保符合新級距步長
+    step2 = tw_tick_size(cand, security_type)
+    if step2 > step:
+        cand = round(math.ceil((cand / step2) - 1e-9) * step2, 2)
+    return cand
+
+
+def compute_tw_breakeven_tick(
+    total_cost: int,
+    shares: int,
+    fee_discount: float = 0.6,
+    security_type: SecurityCategoryType = "stock",
+    min_fee_regular: int = 20,
+    min_fee_odd_lot: int = 1,
+) -> tuple[float, int]:
+    """精算台股實際可成交保本掛單價（保證扣除 6 折手續費與證交稅後淨損益 >= 0）及該價賣出淨損益。"""
+    if shares <= 0 or total_cost <= 0:
+        return 0.0, 0
+    tax_rate = TW_TAX_RATE_MAP.get(security_type, 0.003)
+    sell_drag = TW_BROKER_FEE_RATE * max(fee_discount, 0.0) + tax_rate
+    raw_be = total_cost / max(shares * (1.0 - sell_drag), 1e-6)
+    p = ceil_tw_tick(raw_be, security_type)
+    for _ in range(20):
+        gross = int(round(p * shares))
+        s_fee = compute_tw_broker_fee(
+            gross,
+            fee_discount=fee_discount,
+            shares=shares,
+            min_fee_regular=min_fee_regular,
+            min_fee_odd_lot=min_fee_odd_lot,
+        )
+        s_tax = compute_tw_sell_tax(gross, security_type)
+        net_pnl = gross - s_fee - s_tax - total_cost
+        if net_pnl >= 0:
+            return round(p, 2), int(net_pnl)
+        step = tw_tick_size(p, security_type)
+        p = round(p + step, 2)
+    gross = int(round(p * shares))
+    s_fee = compute_tw_broker_fee(gross, fee_discount=fee_discount, shares=shares, min_fee_regular=min_fee_regular, min_fee_odd_lot=min_fee_odd_lot)
+    s_tax = compute_tw_sell_tax(gross, security_type)
+    return round(p, 2), int(gross - s_fee - s_tax - total_cost)
+
+
 def compute_lot_pnl(
     lot: HoldingLot,
     current_price: Optional[float],
@@ -72,6 +142,15 @@ def compute_lot_pnl(
     tax_rate = TW_TAX_RATE_MAP.get(lot.security_type, 0.003)
     sell_drag = TW_BROKER_FEE_RATE * max(lot.fee_discount, 0.0) + tax_rate
     breakeven = round(total_cost / max(lot.shares * (1.0 - sell_drag), 1e-6), 2)
+    be_tick_price, be_tick_pnl = compute_tw_breakeven_tick(
+        total_cost=total_cost,
+        shares=lot.shares,
+        fee_discount=lot.fee_discount,
+        security_type=lot.security_type,
+        min_fee_regular=min_fee_regular,
+        min_fee_odd_lot=min_fee_odd_lot,
+    )
+    cash_cost = 0 if lot.is_gift else total_cost
 
     holding_days: Optional[int] = None
     try:
@@ -118,6 +197,9 @@ def compute_lot_pnl(
         unrealized_net_pnl=unrealized_pnl,
         net_roi_pct=net_roi_pct,
         breakeven_price=breakeven,
+        breakeven_tick_price=be_tick_price,
+        breakeven_tick_net_pnl=be_tick_pnl,
+        cash_cost=cash_cost,
     )
 
 

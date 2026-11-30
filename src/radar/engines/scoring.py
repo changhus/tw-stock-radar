@@ -158,12 +158,37 @@ def scan_adverse_red_flags(news_items: list[NewsItem]) -> list[str]:
     return hits
 
 
+# 景氣循環／建案完工入帳型產業：不應以一般成長股「低本益比／極端高YoY」滿分加權
+CYCLICAL_INDUSTRY_KEYWORDS: tuple[str, ...] = (
+    "建材", "營造", "建設", "航運", "鋼鐵", "水泥", "面板",
+)
+
+
+def is_cyclical_industry(industry: str = "", name: str = "") -> bool:
+    hay = f"{industry or ''} {name or ''}"
+    return any(k in hay for k in CYCLICAL_INDUSTRY_KEYWORDS)
+
+
+def check_institutional_liquidity(
+    close: float,
+    volume_lots: int,
+    turnover_m: Optional[float] = None,
+) -> tuple[bool, bool, float]:
+    """回傳 (是否通過機構主流流動性門檻 >=5億或>=5000張, 是否低量警示 <1億且<1000張, 估計成交金額百萬)。"""
+    est_tm = float(turnover_m) if (turnover_m is not None and turnover_m >= 0) else round(max(float(close), 0.0) * max(int(volume_lots), 0) * 1000.0 / 1e6, 1)
+    passes_inst = (est_tm >= 500.0) or (int(volume_lots) >= 5000)
+    is_low = (est_tm < 100.0) and (int(volume_lots) < 1000)
+    return passes_inst, is_low, est_tm
+
+
 def compute_factor_scores(
     df: pd.DataFrame,
     tech: TechSnapshot,
     valuation: Optional[ValuationSnapshot] = None,
     revenue: Optional[MonthlyRevenueSnapshot] = None,
     chips: Optional[ChipsSnapshot] = None,
+    industry: str = "",
+    name: str = "",
 ) -> FactorScores:
     work = df.copy()
     if isinstance(work.columns, pd.MultiIndex):
@@ -214,14 +239,17 @@ def compute_factor_scores(
     chips_score = float(np.clip(chips_score, 5.0, 100.0))
 
     val_score = 52.0
+    ind_str = industry or (valuation.industry if valuation and valuation.industry else "")
+    is_cyc = is_cyclical_industry(ind_str, name)
+    pe_scale = 0.5 if is_cyc else 1.0  # 營建／景氣循環股低 PE 往往反映一次性認列或景氣高點，加權折半防陷阱
     if valuation is not None:
         if valuation.pe_ratio is not None:
             if valuation.pe_ratio <= 12.0:
-                val_score += 16.0
+                val_score += 16.0 * pe_scale
             elif valuation.pe_ratio <= 20.0:
-                val_score += 9.0
+                val_score += 9.0 * pe_scale
             elif valuation.pe_ratio <= 30.0:
-                val_score += 2.0
+                val_score += 2.0 * pe_scale
             elif valuation.pe_ratio >= 45.0:
                 val_score -= 12.0
         if valuation.pb_ratio is not None:
@@ -232,7 +260,9 @@ def compute_factor_scores(
         if valuation.dividend_yield_pct is not None and valuation.dividend_yield_pct >= 4.0:
             val_score += 6.0
     if revenue is not None and revenue.yoy_pct is not None:
-        if revenue.yoy_pct >= 20.0:
+        if is_cyc and revenue.yoy_pct > 200.0:
+            val_score += 6.0  # 營建交屋等極端基期跳升 YoY 封頂防失真
+        elif revenue.yoy_pct >= 20.0:
             val_score += 12.0
         elif revenue.yoy_pct >= 5.0:
             val_score += 6.0
@@ -629,13 +659,15 @@ def compute_constitution_signals(
     revenue: Optional[MonthlyRevenueSnapshot] = None,
     tf_metrics: Optional[dict[str, dict[str, object]]] = None,
     code: str = "",
+    rr: Optional[float] = None,
+    industry: str = "",
+    name: str = "",
+    turnover_m: Optional[float] = None,
 ) -> list[dict[str, str]]:
-    """純 Python 確定性依個股體質判讀短中長期信號標籤：
-    - 5加（5日短線加抱）
-    - 周上（1周往上）
-    - 三逃（三日快逃）
-    - 長投（長期投資）
-    嚴格互斥原則：觸發「三逃」時絕不同時輸出「5加 / 周上 / 長投」。
+    """純 Python 確定性依個股體質與三道安全閥判讀短中長期信號標籤：
+    - 核心體質：5加（5日短線加抱）、周上（1周往上）、三逃（三日快逃）、長投（長期投資）
+    - 安全閥護欄：黃金買（三道安全閥全過）、等拉回（高分但風報比<1.5x）、接刀警（高風報比但低分/高風險）、低量、循環、籌弱
+    嚴格互斥原則：觸發「三逃」時絕不同時輸出「5加 / 周上 / 長投 / 黃金買」。
     """
     if tech is None or factors is None or risk is None:
         return []
@@ -659,6 +691,23 @@ def compute_constitution_signals(
     ov = float(factors.overhead_supply_pct) if factors.overhead_supply_pct is not None else 50.0
     adj_score = float(risk.adjusted_score)
     is_etf = str(code or "").strip().upper().startswith("00")
+    ind_str = industry or (valuation.industry if valuation and valuation.industry else "")
+    is_cyc = is_cyclical_industry(ind_str, name)
+    eff_vol = max(int(tech.volume_lots or 0), int(tech.vol_ma5_lots or 0))
+    passes_inst_liq, is_low_liq, est_tm = check_institutional_liquidity(tech.close, eff_vol, turnover_m=turnover_m)
+
+    # 籌碼鈍化檢查：近 1 個月累計法人偏多，但近 5 日已轉賣或外資連賣 >= 3 日
+    chips_stalling = False
+    if tf_metrics and "1m" in tf_metrics and chips is not None:
+        m1_f = tf_metrics["1m"].get("foreign_lots")
+        m1_t = tf_metrics["1m"].get("trust_lots")
+        if m1_f is not None and m1_t is not None:
+            try:
+                inst_1m = int(m1_f) + int(m1_t)
+                if inst_1m > 0 and ((inst_5d is not None and inst_5d < 0) or chips.foreign_streak_days <= -3):
+                    chips_stalling = True
+            except (TypeError, ValueError):
+                pass
 
     tags: list[dict[str, str]] = []
 
@@ -687,10 +736,39 @@ def compute_constitution_signals(
                 "reason": "三日快逃：" + "；".join(esc_reasons[:2]),
             }
         )
+        if rr is not None and rr >= 1.5:
+            tags.append(
+                {
+                    "key": "knife",
+                    "short": "接刀警",
+                    "label": "跌深接刀警訊",
+                    "reason": f"跌深接刀警訊：風報比 {rr:.2f}x 看似誘人但趨勢轉空/三逃，嚴禁接刀",
+                }
+            )
         return tags
 
-    # 2. 5加（5日短線加抱）：近5日強勢站穩5日線、不過熱、且具備至少2項籌碼/動能/體質確認
-    if not risk.red_flag_capped and risk.risk_level != "high":
+    # 1.5 黃金買點（三道硬性安全閥全數過關：綜合分>=60 + 風報比>=1.5x + 日成交額>=5億或量>=5000張 + 非籌碼鈍化）
+    if (
+        not risk.red_flag_capped
+        and risk.risk_level != "high"
+        and adj_score >= 60.0
+        and rr is not None
+        and rr >= 1.5
+        and passes_inst_liq
+        and not chips_stalling
+    ):
+        tags.append(
+            {
+                "key": "gold",
+                "short": "黃金買",
+                "label": "三道安全閥黃金買點",
+                "reason": f"三道安全閥全過：綜合分 {adj_score:.1f} ≥ 60、風報比 {rr:.2f}x ≥ 1.5x、主流流動性({est_tm:.0f}M/{eff_vol:,}張)",
+            }
+        )
+
+    # 2. 5加（5日短線加抱）：受流動性與風報比安全閥約束（低量或風報比 < 1.2x 不誘多發放）
+    rr_allows_5add = (rr is None) or (rr >= 1.2)
+    if not risk.red_flag_capped and risk.risk_level != "high" and not is_low_liq and rr_allows_5add:
         if pct_5d >= 2.0 and tech.close >= tech.ma5 and tech.bias_ma5_pct <= 7.5:
             confirms: list[str] = []
             if inst_5d is not None and (inst_5d > 0 or (t5 is not None and t5 > 0)):
@@ -728,7 +806,7 @@ def compute_constitution_signals(
                 }
             )
 
-    # 4. 長投（長期投資）：低/中風險、體質穩健、估值/殖利率/營收/低波動或ETF分散優勢
+    # 4. 長投（長期投資）：景氣循環／營建入帳股須高殖利率>=5%且低風險高穩定，防止低PE陷阱誤標長投
     if not risk.red_flag_capped and risk.risk_level != "high":
         if is_etf:
             if risk.risk_level == "low" and (adj_score >= 52.0 or (tech.ma60 > 0 and tech.close >= tech.ma60)):
@@ -738,6 +816,17 @@ def compute_constitution_signals(
                         "short": "長投",
                         "label": "長期投資",
                         "reason": f"長期投資：ETF 分散穩健且低風險（綜合分 {adj_score:.1f}）",
+                    }
+                )
+        elif is_cyc:
+            dy_ok = valuation is not None and valuation.dividend_yield_pct is not None and valuation.dividend_yield_pct >= 5.0
+            if dy_ok and risk.risk_level == "low" and adj_score >= 62.0 and factors.stability >= 60.0 and not is_low_liq:
+                tags.append(
+                    {
+                        "key": "long",
+                        "short": "長投",
+                        "label": "長期投資",
+                        "reason": f"長期投資(循環股嚴審)：殖利率 {valuation.dividend_yield_pct:.1f}% ≥ 5% 且低風險高穩定",
                     }
                 )
         elif adj_score >= 56.0 and factors.stability >= 52.0:
@@ -768,6 +857,53 @@ def compute_constitution_signals(
                         "reason": "長期投資：" + "、".join(pillars[:3]),
                     }
                 )
+
+    # 5. 安全閥與盲點防呆警示標籤（高分低風報 / 高風報低分 / 低量 / 循環 / 籌弱）
+    if adj_score >= 60.0 and rr is not None and rr < 1.5:
+        tags.append(
+            {
+                "key": "wait",
+                "short": "等拉回",
+                "label": "體質佳但偏貴",
+                "reason": f"體質佳但偏貴：綜合分 {adj_score:.1f}，但風報比僅 {rr:.2f}x (< 1.5x)，離壓力太近勿追高，等拉回支撐再買",
+            }
+        )
+    if rr is not None and rr >= 1.5 and (adj_score < 50.0 or risk.risk_level == "high" or risk.red_flag_capped):
+        tags.append(
+            {
+                "key": "knife",
+                "short": "接刀警",
+                "label": "跌深接刀警訊",
+                "reason": f"跌深接刀警訊：風報比 {rr:.2f}x 係因跌深接近前低所致，綜合分僅 {adj_score:.1f} 且趨勢弱，切勿單看風報比接刀",
+            }
+        )
+    if is_low_liq:
+        tags.append(
+            {
+                "key": "lowliq",
+                "short": "低量",
+                "label": "低流動性警示",
+                "reason": f"低流動性警示：估計日成交僅 {est_tm:.0f} 百萬 / {eff_vol:,} 張（< 1億且< 1,000張），買賣盤稀疏慎防滑價",
+            }
+        )
+    if is_cyc:
+        tags.append(
+            {
+                "key": "cyc",
+                "short": "循環",
+                "label": "循環/入帳型產業",
+                "reason": f"循環/入帳型產業（{ind_str or name}）：低本益比或單月高 YoY 恐為交屋／景氣高峰基期扭曲，請改看產業週期與政策風向",
+            }
+        )
+    if chips_stalling:
+        tags.append(
+            {
+                "key": "chweak",
+                "short": "籌弱",
+                "label": "籌碼鈍化",
+                "reason": "籌碼鈍化警示：近 1 個月法人雖累計買超，但近 5 日已轉賣或外資連賣，慎防買在拉抬尾聲",
+            }
+        )
 
     return tags
 

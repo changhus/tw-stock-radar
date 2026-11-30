@@ -1,6 +1,7 @@
 from __future__ import annotations
 import datetime
 from typing import Optional
+from radar.engines.scoring import is_cyclical_industry
 from radar.schemas import (
     MarketCandidateRow,
     MarketScreenerResult,
@@ -100,9 +101,12 @@ def screen_quality_trend_stocks(
             continue
 
         norm_ind = _norm_industry(r.industry)
+        is_cyc = is_cyclical_industry(norm_ind, r.name)
+        is_inst_liq = (r.turnover_m >= 500.0) or (r.volume_lots >= 5000)
+        is_low_liq = (r.turnover_m < 100.0) and (r.volume_lots < 1000)
         matched_add_or_hold = False
 
-        # --- 軌道 A：趨勢加碼候選（績優營收成長 + 三大法人近 5 日買超 + 合理本益比）---
+        # --- 軌道 A：趨勢強勢初篩候選（績優營收成長 + 三大法人近 5 日買超 + 合理本益比；循環股低PE與極端YoY防呆）---
         rev_growth_ok = (r.rev_yoy_pct is not None and r.rev_yoy_pct >= 10.0) or (
             r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 10.0
         )
@@ -111,14 +115,17 @@ def screen_quality_trend_stocks(
             matched_add_or_hold = True
             score = 52.0
             reasons: list[str] = []
-            if r.rev_yoy_pct is not None and r.rev_yoy_pct >= 25.0:
+            if is_cyc and r.rev_yoy_pct is not None and r.rev_yoy_pct > 200.0:
+                score += 6.0
+                reasons.append(f"循環/入帳跳升YoY +{r.rev_yoy_pct:.0f}%(慎防基期)")
+            elif r.rev_yoy_pct is not None and r.rev_yoy_pct >= 25.0:
                 score += 14.0
                 reasons.append(f"月營收YoY +{r.rev_yoy_pct:.1f}%")
             elif r.rev_yoy_pct is not None and r.rev_yoy_pct >= 10.0:
                 score += 8.0
                 reasons.append(f"月營收YoY +{r.rev_yoy_pct:.1f}%")
             if r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 15.0:
-                score += 7.0
+                score += (3.5 if (is_cyc and r.rev_cum_yoy_pct > 200.0) else 7.0)
                 reasons.append(f"累計營收+{r.rev_cum_yoy_pct:.1f}%")
 
             if r.foreign_5d_lots > 0 and r.trust_5d_lots > 0:
@@ -131,16 +138,23 @@ def screen_quality_trend_stocks(
                 score += 7.0
                 reasons.append(f"外資5日買超{r.foreign_5d_lots:+d}張")
 
+            pe_mult = 0.5 if is_cyc else 1.0
             if r.pe_ratio <= 16.0:
-                score += 9.0
-                reasons.append(f"低PE {r.pe_ratio:.1f}")
+                score += 9.0 * pe_mult
+                reasons.append(f"{'循環低PE ' if is_cyc else '低PE '}{r.pe_ratio:.1f}")
             elif r.pe_ratio <= 22.0:
-                score += 5.0
+                score += 5.0 * pe_mult
                 reasons.append(f"合理PE {r.pe_ratio:.1f}")
 
             if r.dividend_yield_pct is not None and r.dividend_yield_pct >= 3.5:
                 score += 4.0
                 reasons.append(f"殖利率 {r.dividend_yield_pct:.1f}%")
+
+            if is_inst_liq:
+                score += 6.0
+            elif is_low_liq:
+                score -= 10.0
+                reasons.append("低量警示(<1億)")
 
             add_pool.append(
                 ScreenerPick(
@@ -149,10 +163,13 @@ def screen_quality_trend_stocks(
                     market=r.market,
                     industry=norm_ind,
                     recommendation="建議加碼",
-                    score=round(min(score, 100.0), 1),
+                    score=round(max(10.0, min(score, 100.0)), 1),
                     close=r.close,
                     pct_change=r.pct_change,
                     turnover_m=r.turnover_m,
+                    volume_lots=r.volume_lots,
+                    is_cyclical=is_cyc,
+                    is_inst_liquid=is_inst_liq,
                     pe_ratio=r.pe_ratio,
                     pb_ratio=r.pb_ratio,
                     dividend_yield_pct=r.dividend_yield_pct,
@@ -184,11 +201,12 @@ def screen_quality_trend_stocks(
                 score += 10.0
                 reasons.append(f"穩健殖利率 {r.dividend_yield_pct:.1f}%")
 
+            pe_mult_b = 0.5 if is_cyc else 1.0
             if r.pe_ratio <= 12.0:
-                score += 12.0
-                reasons.append(f"低PE {r.pe_ratio:.1f}")
+                score += 12.0 * pe_mult_b
+                reasons.append(f"{'循環低PE ' if is_cyc else '低PE '}{r.pe_ratio:.1f}")
             else:
-                score += 7.0
+                score += 7.0 * pe_mult_b
                 reasons.append(f"PE {r.pe_ratio:.1f}")
 
             if r.pb_ratio is not None and r.pb_ratio <= 1.5:
@@ -199,8 +217,14 @@ def screen_quality_trend_stocks(
                 score += 8.0
                 reasons.append(f"法人5日淨買{r.total_5d_lots:+d}張")
             if r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 5.0:
-                score += 5.0
+                score += (2.5 if (is_cyc and r.rev_cum_yoy_pct > 200.0) else 5.0)
                 reasons.append(f"累計營收+{r.rev_cum_yoy_pct:.1f}%")
+
+            if is_inst_liq:
+                score += 6.0
+            elif is_low_liq:
+                score -= 10.0
+                reasons.append("低量警示(<1億)")
 
             hold_pool.append(
                 ScreenerPick(
@@ -209,10 +233,13 @@ def screen_quality_trend_stocks(
                     market=r.market,
                     industry=norm_ind,
                     recommendation="建議續抱",
-                    score=round(min(score, 100.0), 1),
+                    score=round(max(10.0, min(score, 100.0)), 1),
                     close=r.close,
                     pct_change=r.pct_change,
                     turnover_m=r.turnover_m,
+                    volume_lots=r.volume_lots,
+                    is_cyclical=is_cyc,
+                    is_inst_liquid=is_inst_liq,
                     pe_ratio=r.pe_ratio,
                     pb_ratio=r.pb_ratio,
                     dividend_yield_pct=r.dividend_yield_pct,
@@ -255,6 +282,9 @@ def screen_quality_trend_stocks(
                     close=r.close,
                     pct_change=r.pct_change,
                     turnover_m=r.turnover_m,
+                    volume_lots=r.volume_lots,
+                    is_cyclical=is_cyc,
+                    is_inst_liquid=is_inst_liq,
                     pe_ratio=r.pe_ratio,
                     pb_ratio=r.pb_ratio,
                     dividend_yield_pct=r.dividend_yield_pct,

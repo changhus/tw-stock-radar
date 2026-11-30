@@ -337,7 +337,15 @@ def run_daily_radar(
         reg_alerts = regulatory_fetcher.get_for_code(item.code)
         margin_snap = margin_fetcher.get_for_stock(item.code, item.market, include_1y_history=True, ref_date=tech.date)
         tdcc_snap = tdcc_fetcher.get_for_stock(item.code)
-        factors = compute_factor_scores(price_df, tech, valuation=val_snap, revenue=rev_snap, chips=chips_snap)
+        factors = compute_factor_scores(
+            price_df,
+            tech,
+            valuation=val_snap,
+            revenue=rev_snap,
+            chips=chips_snap,
+            industry=(val_snap.industry if val_snap and val_snap.industry else ""),
+            name=item.name,
+        )
         risk = assess_deterministic_risk(
             tech,
             factors,
@@ -420,6 +428,9 @@ def run_daily_radar(
             revenue=rev_snap,
             tf_metrics=tf_metrics,
             code=item.code,
+            rr=(sig_gate.computed_rr if (sig_gate and sig_gate.computed_rr is not None) else ref_rr),
+            industry=(val_snap.industry if val_snap and val_snap.industry else ""),
+            name=item.name,
         )
         records.append(
             StockReportRecord(

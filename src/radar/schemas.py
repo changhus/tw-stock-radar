@@ -508,6 +508,9 @@ class ScreenerPick(BaseModel):
     foreign_5d_lots: int = 0
     trust_5d_lots: int = 0
     total_5d_lots: int = 0
+    volume_lots: int = 0
+    is_cyclical: bool = False
+    is_inst_liquid: bool = False
     theme_tags: list[str] = Field(default_factory=list)
     reasons: list[str] = Field(default_factory=list)
 
@@ -539,6 +542,7 @@ class HoldingLot(BaseModel):
     shares: int
     buy_fee: Optional[int] = None
     fee_discount: float = 0.6
+    is_gift: bool = False
     note: str = ""
 
 
@@ -620,6 +624,9 @@ class HoldingPnLRow(BaseModel):
     unrealized_net_pnl: Optional[int] = None
     net_roi_pct: Optional[float] = None
     breakeven_price: float
+    breakeven_tick_price: float = 0.0
+    breakeven_tick_net_pnl: int = 0
+    cash_cost: int = 0
 
 
 class PortfolioSummary(BaseModel):

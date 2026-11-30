@@ -155,7 +155,18 @@ def _risk_badge(level: str) -> str:
 def _constitution_badges_html(tags: list[dict[str, str]], inline: bool = False) -> str:
     if not tags:
         return ""
-    cls_map = {"5add": "sig-5add", "wkup": "sig-wkup", "3esc": "sig-3esc", "long": "sig-long"}
+    cls_map = {
+        "gold": "sig-gold",
+        "5add": "sig-5add",
+        "wkup": "sig-wkup",
+        "3esc": "sig-3esc",
+        "long": "sig-long",
+        "wait": "sig-wait",
+        "knife": "sig-knife",
+        "lowliq": "sig-lowliq",
+        "cyc": "sig-cyc",
+        "chweak": "sig-chweak",
+    }
     pills: list[str] = []
     for t in tags:
         key = str(t.get("key") or "")
@@ -260,23 +271,31 @@ def _render_screener_section(
     rows_html: list[str] = []
     for p in all_picks:
         cat_key = "add" if p.recommendation == "建議加碼" else "hold"
+        disp_rec = "初篩強勢" if p.recommendation == "建議加碼" else ("穩健續抱" if p.recommendation == "建議續抱" else p.recommendation)
+        rec_cls = "ok" if cat_key == "add" else "accent"
         tags = p.theme_tags if p.theme_tags else ["其他"]
         for t in tags:
             theme_counts[t] = theme_counts.get(t, 0) + 1
         themes_attr = "|" + "|".join(tags) + "|"
         theme_badges = " ".join(f'<span class="badge accent">{_esc(t)}</span>' for t in tags[:2])
+        if p.is_cyclical:
+            theme_badges += ' <span class="badge sig-cyc" title="景氣循環／建案入帳型產業，慎看低 PE 與單月高 YoY">循環</span>'
         pe_txt = f"{p.pe_ratio:.1f}" if p.pe_ratio is not None else "–"
         pb_txt = f"{p.pb_ratio:.2f}" if p.pb_ratio is not None else "–"
         dy_txt = f"{p.dividend_yield_pct:.1f}%" if p.dividend_yield_pct is not None else "–"
         yoy_html = _fmt_pct(p.rev_yoy_pct, 1) if p.rev_yoy_pct is not None else '<span class="dim">–</span>'
+        tm_b = p.turnover_m / 100.0
+        tm_cls = "up" if p.is_inst_liquid else ("dim" if p.turnover_m < 100.0 else "")
+        tm_flag = ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:11px;">低量</span>' if (p.turnover_m < 100.0 and p.volume_lots < 1000) else ""
         reasons_txt = "；".join(p.reasons)
         rows_html.append(
             f'<tr data-scr-cat="{cat_key}" data-scr-themes="{_esc(themes_attr)}">'
-            f'<td>{_action_badge(p.recommendation)}</td>'
+            f'<td><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span></td>'
             f'<td class="l"><b>{_esc(p.name)}</b> <span class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</span></td>'
             f'<td class="l small">{theme_badges}<div class="dim">{_esc(p.industry)}</div></td>'
             f'<td class="mono">{p.close:.2f}</td>'
             f'<td class="mono">{_fmt_pct(p.pct_change)}</td>'
+            f'<td class="mono {tm_cls}">{tm_b:.2f}億{tm_flag}</td>'
             f'<td class="mono">{pe_txt} / {pb_txt}</td>'
             f'<td class="mono">{dy_txt}</td>'
             f'<td class="mono">{yoy_html}</td>'
@@ -304,12 +323,16 @@ def _render_screener_section(
       </div>
       {scr_mode_tabs}
       <div id="scr-pane-curated">
+        <div class="warn-box" style="padding:7px 11px;font-size:13.5px;margin-bottom:8px;">
+          🛡️ <b>防誤判提醒</b>：本表僅為「財報＋法人初篩候選」，並非直接下單明牌！買進前請務必先加入 01 自選股，確認同時符合三道安全閥（<b>綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 成交額 ≥ 5 億或 ≥ 5,000 張</b>）再分批低接。
+        </div>
         <div class="sec-head" style="margin-bottom:8px;">
-          <span class="small dim">點擊下方官方產業標籤展開 Top 35 推薦（建議加碼／建議續抱各最多 35 檔）</span>
+          <span class="small dim">點擊下方官方產業標籤展開 Top 35 初篩名單（初篩強勢／穩健續抱各最多 35 檔）</span>
           <div class="filter-group no-print" id="scr-filter-group">
             <button type="button" class="btn primary" data-scr-filter="all">全部</button>
-            <button type="button" class="btn" data-scr-filter="add">🔥 建議加碼</button>
-            <button type="button" class="btn" data-scr-filter="hold">🛡️ 建議續抱</button>
+            <button type="button" class="btn" data-scr-filter="add">🔥 初篩強勢</button>
+            <button type="button" class="btn" data-scr-filter="hold">🛡️ 穩健續抱</button>
+            <button type="button" class="btn" id="scr-liq-only-btn" title="只顯示日成交金額 ≥ 5 億元 或 成交量 ≥ 5,000 張的機構主流流動性標的">💧 只看機構主流 (≥5億/5千張)</button>
           </div>
         </div>
         <div class="tab-bar no-print" id="scr-industry-tabs">
@@ -319,11 +342,12 @@ def _render_screener_section(
           <table>
             <thead id="scr-thead">
               <tr>
-                <th class="th-sort" data-scr-sort="rec" title="點擊排序（先遞減，再點切換遞增）">建議<span class="sort-ind">⇅</span></th>
+                <th class="th-sort" data-scr-sort="rec" title="點擊排序（先遞減，再點切換遞增）">初篩分級<span class="sort-ind">⇅</span></th>
                 <th class="l th-sort" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></th>
                 <th class="l th-sort" data-scr-sort="industry" title="點擊依官方產業排序">題材 / 官方產業<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="close" title="點擊依收盤價排序">收盤<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="pct" title="點擊依漲跌幅排序">漲跌<span class="sort-ind">⇅</span></th>
+                <th class="th-sort" data-scr-sort="tm" title="點擊依日成交金額(億元)排序；建議優先挑選 ≥ 5 億之主流股">日成交額<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序">PE / PB<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="yoy" title="點擊依月營收 YoY 排序">月營收YoY<span class="sort-ind">⇅</span></th>
@@ -388,7 +412,7 @@ def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
                 f'<td class="l"><b>{_esc(lot.name)}</b> <span class="mono dim small">{_esc(lot.code)}.{_esc(lot.market)}</span>'
                 f'<div class="small dim">{type_lbl}{(" · " + _esc(lot.note)) if lot.note else ""}</div></td>'
                 f'<td class="mono">{lot.shares:,}<div class="small dim">{lot.shares / 1000:.2f}張</div></td>'
-                f'<td class="mono">{lot.buy_price:.2f}<div class="small dim">兩平 {row.breakeven_price:.2f}</div></td>'
+                f'<td class="mono">{lot.buy_price:.2f}<div class="small dim" title="理論零損益 {row.breakeven_price:.2f}；掛保本價賣出淨損益 {row.breakeven_tick_net_pnl:+,} 元">保本掛單 <b>{(row.breakeven_tick_price or row.breakeven_price):.2f}</b></div></td>'
                 f'<td class="mono">{row.buy_fee_used:,}<div class="small dim">{fee_tag}({lot.fee_discount}折)</div></td>'
                 f'<td class="mono">{row.total_cost:,}</td>'
                 f'<td class="mono"><b>{cur_p_txt}</b><div class="small dim">市值 {mv_txt}</div></td>'
@@ -421,6 +445,18 @@ def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
       {render_m5_portfolio_pro_controls()}
       {render_m5_pnl_calendar_box()}
       <div class="filter-group no-print" id="pf-owner-tabs" style="margin-bottom:12px;"></div>
+      <div class="budget-guard-bar no-print" id="pf-budget-guard-bar">
+        <div class="bgb-top">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <b>💰 總資金預算與現金水位護欄</b>
+            <label class="small" style="display:inline-flex;align-items:center;gap:4px;">總預算(萬)<input type="number" id="pf-budget-wan" min="10" step="10" value="300" style="width:76px;padding:3px 6px;font-size:13.5px;"></label>
+            <label class="small" style="display:inline-flex;align-items:center;gap:4px;">核心標的<input type="text" id="pf-core-codes" value="2330,0050" placeholder="2330,0050" style="width:128px;padding:3px 6px;font-size:13px;"></label>
+          </div>
+          <div class="small mono" id="pf-budget-summary">計算中...</div>
+        </div>
+        <div class="budget-track"><div class="budget-fill" id="pf-budget-fill" style="width:0%;"></div></div>
+        <div class="small" id="pf-budget-alert" style="margin-top:4px;"></div>
+      </div>
       <div class="price-strip pf-amt" id="pf-kpi-strip" style="margin-bottom:12px;">
         <div class="p-cell"><div class="lbl">持股成本 / 現值</div><div class="val mono">NT$ {tot_cost:,} / {tot_mv:,}</div></div>
         <div class="p-cell"><div class="lbl">未實現淨損益 (扣稅費 {tot_exit_cost:,})</div><div class="val mono">NT$ {_fmt_ntd_pnl(tot_unr)}</div></div>
@@ -455,7 +491,7 @@ def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
           <table>
             <thead>
               <tr>
-                <th class="l">購買者 / 購入日</th><th class="l">標的 / 稅別</th><th>股數</th><th>買價 / 兩平價</th>
+                <th class="l">購買者 / 購入日</th><th class="l">標的 / 稅別</th><th>股數</th><th title="下方保本掛單已依台股官方升降單位(Tick Size)進位，確保扣除手續費與證交稅後不倒賠">買價 / 保本掛單</th>
                 <th>購入手續費</th><th>投入總成本</th><th>現價 / 市值</th><th>賣出費 / 證交稅</th>
                 <th>未實現淨損益</th><th>淨報酬%</th><th>風險值</th>
               </tr>
@@ -688,6 +724,9 @@ def render_html_report(
                 revenue=r.revenue,
                 tf_metrics=r.tf_metrics,
                 code=r.item.code,
+                rr=(r.signal_gate.computed_rr if r.signal_gate else None),
+                industry=(r.valuation.industry if (r.valuation and r.valuation.industry) else ""),
+                name=r.item.name,
             )
         )
         sig_tags_map[r.item.code] = sig_tags
@@ -750,8 +789,10 @@ def render_html_report(
             "day_high": r.day_high,
             "day_low": r.day_low,
             "vol_lots": r.tech.volume_lots if r.tech else 0,
+            "vol_ma5_lots": r.tech.vol_ma5_lots if r.tech else 0,
             "prev_vol_lots": r.prev_volume_lots,
             "pe": r.valuation.pe_ratio if r.valuation else None,
+            "industry": (r.valuation.industry if (r.valuation and r.valuation.industry) else ""),
             "action": r.signal_gate.final_action if r.signal_gate else "觀望",
             "risk_level": r.risk.risk_level if r.risk else "medium",
             "score": r.risk.adjusted_score if r.risk else 0.0,
@@ -906,7 +947,18 @@ def render_html_report(
             )
             continue
         act = r.signal_gate.final_action if r.signal_gate else "觀望"
-        rr_txt = f'{r.signal_gate.computed_rr:.2f}x' if (r.signal_gate and r.signal_gate.computed_rr is not None) else "–"
+        rr_val = r.signal_gate.computed_rr if (r.signal_gate and r.signal_gate.computed_rr is not None) else None
+        rr_txt = f'{rr_val:.2f}x' if rr_val is not None else "–"
+        rr_hint = ""
+        if rr_val is not None:
+            eff_vol_py = max(r.tech.volume_lots, r.tech.vol_ma5_lots)
+            est_tm_py = r.tech.close * eff_vol_py * 1000.0 / 1e6
+            if r.risk.adjusted_score >= 60.0 and rr_val >= 1.5 and r.risk.risk_level != "high" and not r.risk.red_flag_capped and (est_tm_py >= 500.0 or eff_vol_py >= 5000):
+                rr_hint = '<div class="small" style="color:var(--down);font-size:10.5px;font-weight:700;">🎯黃金</div>'
+            elif r.risk.adjusted_score >= 60.0 and rr_val < 1.5:
+                rr_hint = '<div class="small" style="color:var(--warn);font-size:10.5px;">⏳等拉回</div>'
+            elif rr_val >= 1.5 and (r.risk.adjusted_score < 50.0 or r.risk.risk_level == "high" or r.risk.red_flag_capped):
+                rr_hint = '<div class="small up" style="font-size:10.5px;font-weight:700;">🔪接刀</div>'
         m1 = r.tf_metrics.get("1m") if r.tf_metrics else None
         pct_init = float(m1["pct_change"]) if (m1 and m1.get("pct_change") is not None) else r.tech.pct_change
         bias_init = float(m1["bias_pct"]) if (m1 and m1.get("bias_pct") is not None) else r.tech.bias_ma5_pct
@@ -942,7 +994,7 @@ def render_html_report(
             f'<td class="mono tf-chips col-chips">{f5_html} / {t5_html}{ch_note}</td>'
             f'<td class="mono dim tf-ov">{ov_txt}</td>'
             f'<td class="tf-act col-act">{_action_badge(act)} {_risk_badge(r.risk.risk_level)}{_constitution_badges_html(sig_tags_map.get(r.item.code, []))}</td>'
-            f'<td class="mono tf-rr">{rr_txt}</td>'
+            f'<td class="mono tf-rr">{rr_txt}{rr_hint}</td>'
             f'<td class="col-ops no-print"><button type="button" class="btn wl-row-btn wl-edit-grp-btn" data-code="{_esc(r.item.code)}" title="編輯或移動所屬自選分組">✏️編輯</button> <button type="button" class="btn danger wl-row-btn wl-row-remove-btn" data-code="{_esc(r.item.code)}" title="從自選股移除">移除</button></td>'
             f'</tr>'
         )
@@ -1265,10 +1317,26 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .badge.sig-wkup {{ color: #fb923c; background: rgba(249,115,22,0.16); border-color: rgba(249,115,22,0.45); font-weight: 700; }}
 .badge.sig-3esc {{ color: #ffffff; background: #dc2626; border-color: #ef4444; font-weight: 700; }}
 .badge.sig-long {{ color: #38bdf8; background: rgba(14,165,233,0.16); border-color: rgba(56,189,248,0.45); font-weight: 700; }}
+.badge.sig-gold {{ color: #10b981; background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.55); font-weight: 700; }}
+.badge.sig-wait {{ color: #fbbf24; background: rgba(251,191,36,0.16); border-color: rgba(251,191,36,0.45); font-weight: 700; }}
+.badge.sig-knife {{ color: #ffffff; background: #b91c1c; border-color: #ef4444; font-weight: 700; }}
+.badge.sig-lowliq {{ color: #94a3b8; background: rgba(148,163,184,0.16); border-color: rgba(148,163,184,0.4); }}
+.badge.sig-cyc {{ color: #d97706; background: rgba(217,119,6,0.15); border-color: rgba(217,119,6,0.4); }}
+.badge.sig-chweak {{ color: #f59e0b; background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.4); }}
 [data-theme="light"] .badge.sig-5add {{ color: #be123c; background: rgba(225,29,72,0.10); border-color: rgba(225,29,72,0.35); }}
 [data-theme="light"] .badge.sig-wkup {{ color: #c2410c; background: rgba(234,88,12,0.10); border-color: rgba(234,88,12,0.35); }}
 [data-theme="light"] .badge.sig-3esc {{ color: #ffffff; background: #dc2626; border-color: #b91c1c; }}
 [data-theme="light"] .badge.sig-long {{ color: #0369a1; background: rgba(2,132,199,0.10); border-color: rgba(2,132,199,0.35); }}
+[data-theme="light"] .badge.sig-gold {{ color: #047857; background: rgba(5,150,105,0.12); border-color: rgba(5,150,105,0.45); }}
+[data-theme="light"] .badge.sig-wait {{ color: #a16207; background: rgba(202,138,4,0.12); border-color: rgba(202,138,4,0.4); }}
+[data-theme="light"] .badge.sig-knife {{ color: #ffffff; background: #b91c1c; border-color: #991b1b; }}
+[data-theme="light"] .badge.sig-lowliq {{ color: #475569; background: rgba(100,116,139,0.12); border-color: rgba(100,116,139,0.35); }}
+[data-theme="light"] .badge.sig-cyc {{ color: #92400e; background: rgba(180,83,9,0.10); border-color: rgba(180,83,9,0.35); }}
+[data-theme="light"] .badge.sig-chweak {{ color: #b45309; background: rgba(217,119,6,0.10); border-color: rgba(217,119,6,0.35); }}
+.budget-guard-bar {{ padding: 10px 14px; border-radius: 10px; background: var(--sub); border: 1px solid var(--border); margin-bottom: 12px; }}
+.bgb-top {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }}
+.budget-track {{ height: 9px; border-radius: 999px; background: var(--chip); overflow: hidden; }}
+.budget-fill {{ height: 100%; border-radius: 999px; transition: width 0.25s ease; background: var(--down); }}
 .ok-box {{ padding: 11px 14px; border-radius: 8px; background: var(--down-soft); border: 1px solid rgba(52,211,153,0.28); color: var(--down); font-size: 16.5px; }}
 .warn-box {{ padding: 10px 13px; border-radius: 8px; background: var(--warn-soft); border: 1px solid rgba(251,191,36,0.35); color: var(--warn); font-size: 16.5px; margin-bottom: 10px; }}
 .alert-card {{ padding: 11px 13px; border-radius: 8px; background: var(--up-soft); border: 1px solid rgba(248,113,113,0.35); margin-bottom: 8px; }}
@@ -1429,15 +1497,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <span class="small dim" style="font-weight:600;margin-right:4px;">⏱️ 全表連動週期：</span>
       {master_tf_buttons}
       <button type="button" class="btn" id="tf-sort-toggle-btn" title="預設鎖定標的順序不跳動；開啟後會依所選週期綜合分重排">📌 鎖定順序</button>
+      <button type="button" class="btn" id="ov-safety-filter-btn" title="一鍵只顯示同時通過三道硬性安全閥的標的：綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 日成交額 ≥ 5 億或量 ≥ 5,000 張（且非高風險/三逃）">🛡️ 嚴選安全閥</button>
       <button type="button" class="btn" id="ov-live-quote-btn" title="立即向市場同步全部自選股與大盤即時成交價及今日漲跌幅（盤中亦自動每 30 秒刷新）">⚡ 即時盤價</button>
       <button type="button" class="btn" id="wl-refresh-live-btn" style="display:none;" title="從官方 FinMind 即時重新抓取本機新增自選股之 1 年 K 線、MACD 與法人籌碼">↻ 重抓新增行情</button>
     </div>
-    <div class="small dim no-print" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:-4px 0 8px;">
-      <span>💡 點擊表頭即刷新遞減／遞增排序 · 「現價」下方固定顯示<b>今日即時漲跌</b> · 體質信號：</span>
-      <span class="badge sig-5add" style="padding:1px 6px;font-size:12px;">5加</span><span>5日短線加抱</span>
-      <span class="badge sig-wkup" style="padding:1px 6px;font-size:12px;">周上</span><span>1周往上</span>
-      <span class="badge sig-3esc" style="padding:1px 6px;font-size:12px;">三逃</span><span>三日快逃</span>
-      <span class="badge sig-long" style="padding:1px 6px;font-size:12px;">長投</span><span>長期投資</span>
+    <div class="small dim no-print" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:-4px 0 8px;">
+      <span>💡 點擊表頭即遞減排序 · 現價下方固定顯示<b>今日即時漲跌</b> · 信號：</span>
+      <span class="badge sig-gold" style="padding:1px 5px;font-size:11.5px;">黃金買</span><span>三道安全閥全過</span>
+      <span class="badge sig-5add" style="padding:1px 5px;font-size:11.5px;">5加</span><span>5日短線加抱</span>
+      <span class="badge sig-wkup" style="padding:1px 5px;font-size:11.5px;">周上</span><span>1周往上</span>
+      <span class="badge sig-3esc" style="padding:1px 5px;font-size:11.5px;">三逃</span><span>三日快逃</span>
+      <span class="badge sig-long" style="padding:1px 5px;font-size:11.5px;">長投</span><span>長期投資</span>
+      <span class="badge sig-wait" style="padding:1px 5px;font-size:11.5px;">等拉回</span><span>高分但風報&lt;1.5x</span>
+      <span class="badge sig-knife" style="padding:1px 5px;font-size:11.5px;">接刀警</span><span>跌深破底勿接刀</span>
     </div>
     <div class="scroll">
       <table>
@@ -1665,6 +1737,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <label class="fld">券商手續費折數<input type="number" step="0.01" id="pf-disc" value="{default_fee_discount}"></label>
       <label class="fld">購入手續費 (留空自動算)<input type="number" step="1" id="pf-buyfee" placeholder="自動試算"></label>
       <label class="fld" style="grid-column: span 2;">備註（選填）<input type="text" id="pf-note" placeholder="例如：核心長期存股 / 分批第一筆"></label>
+      <label class="fld" style="display:flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer;align-self:end;padding-bottom:6px;"><input type="checkbox" id="pf-is-gift" style="width:auto;margin:0;"><span>🎁 贈與 / 0現金成本</span></label>
       <div style="display:flex;align-items:flex-end;"><button type="button" class="btn primary" id="pf-add-btn" style="width:100%;">＋ 新增持股</button></div>
     </div>
     <div class="sub-panel small mono" id="pf-live-preview" style="margin-bottom:10px;">
@@ -1732,6 +1805,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var LS_LIVE_SERIES_KEY = "tw_stock_radar_live_series_v1";
   var LS_THEME_KEY = "tw_stock_radar_theme_v1";
   var LS_WL_ORDER_KEY = "tw_stock_radar_wl_order_v1";
+  var LS_BUDGET_KEY = "tw_stock_radar_budget_v1";
 
   var watchlist = JSON.parse(JSON.stringify(INITIAL_WATCHLIST));
   var holdings = JSON.parse(JSON.stringify(INITIAL_HOLDINGS));
@@ -1901,6 +1975,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var scrTbody = document.getElementById("scr-tbody");
   var activeScrCat = "all";
   var activeScrIndustry = "all";
+  var scrLiqOnly = false;
   var scrSortKey = "score";
   var scrSortDir = -1; // -1=遞減, +1=遞增
 
@@ -1911,6 +1986,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (key === "industry") return String(p.industry || "");
     if (key === "close") return (p.close !== null && p.close !== undefined) ? Number(p.close) : null;
     if (key === "pct") return (p.pct_change !== null && p.pct_change !== undefined) ? Number(p.pct_change) : null;
+    if (key === "tm") return (p.turnover_m !== null && p.turnover_m !== undefined) ? Number(p.turnover_m) : null;
     if (key === "pe") return (p.pe_ratio !== null && p.pe_ratio !== undefined) ? Number(p.pe_ratio) : null;
     if (key === "dy") return (p.dividend_yield_pct !== null && p.dividend_yield_pct !== undefined) ? Number(p.dividend_yield_pct) : null;
     if (key === "yoy") return (p.rev_yoy_pct !== null && p.rev_yoy_pct !== undefined) ? Number(p.rev_yoy_pct) : null;
@@ -1948,7 +2024,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var list = (SCREENER_INDUSTRIES && SCREENER_INDUSTRIES[activeScrIndustry]) ? SCREENER_INDUSTRIES[activeScrIndustry] : [];
     var filtered = list.filter(function(p) {{
       var cat = (p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch");
-      return activeScrCat === "all" || cat === activeScrCat;
+      if (activeScrCat !== "all" && cat !== activeScrCat) return false;
+      if (scrLiqOnly) {{
+        var tm = Number(p.turnover_m || 0), vl = Number(p.volume_lots || 0);
+        if (!(p.is_inst_liquid || tm >= 500 || vl >= 5000)) return false;
+      }}
+      return true;
     }});
     if (scrSortKey) {{
       filtered = filtered.slice().sort(function(a, b) {{
@@ -1959,26 +2040,33 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
     updateScrSortHeaders();
     if (!filtered.length) {{
-      scrTbody.innerHTML = '<tr><td colspan="12" class="l dim">此官方產業在目前篩選條件下尚無符合標的，請切換「全部」或其它產業。</td></tr>';
+      scrTbody.innerHTML = '<tr><td colspan="13" class="l dim">此官方產業在目前篩選條件下尚無符合標的，請切換「全部」、關閉機構主流限制或改選其它產業。</td></tr>';
       return;
     }}
     scrTbody.innerHTML = filtered.map(function(p) {{
       var catKey = (p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch");
+      var dispRec = (catKey === "add") ? "初篩強勢" : ((catKey === "hold") ? "穩健續抱" : (p.recommendation || "觀察"));
       var actCls = (catKey === "add") ? "ok" : ((catKey === "hold") ? "accent" : "neutral");
       var peTxt = (p.pe_ratio !== null && p.pe_ratio !== undefined) ? Number(p.pe_ratio).toFixed(1) : "–";
       var pbTxt = (p.pb_ratio !== null && p.pb_ratio !== undefined) ? Number(p.pb_ratio).toFixed(2) : "–";
       var dyTxt = (p.dividend_yield_pct !== null && p.dividend_yield_pct !== undefined) ? (Number(p.dividend_yield_pct).toFixed(1) + "%") : "–";
       var yoyHtml = (p.rev_yoy_pct !== null && p.rev_yoy_pct !== undefined) ? fmtSignedHtml(p.rev_yoy_pct, true) : '<span class="dim">–</span>';
+      var tmVal = Number(p.turnover_m || 0);
+      var vlVal = Number(p.volume_lots || 0);
+      var tmCls = (p.is_inst_liquid || tmVal >= 500 || vlVal >= 5000) ? "up" : (tmVal < 100 ? "dim" : "");
+      var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:11px;">低量</span>' : '';
       var f5 = fmtSignedHtml(p.foreign_5d_lots, false);
       var t5 = fmtSignedHtml(p.trust_5d_lots, false);
       var tags = (p.theme_tags && p.theme_tags.length) ? p.theme_tags.slice(0, 2).map(function(t) {{ return '<span class="badge accent">' + escHtml(t) + '</span>'; }}).join(" ") : "";
+      if (p.is_cyclical) tags += ' <span class="badge sig-cyc" title="景氣循環／建案入帳型產業，慎看低 PE 與單月高 YoY">循環</span>';
       var reasonsTxt = Array.isArray(p.reasons) ? p.reasons.join("；") : "";
       return '<tr data-scr-cat="' + catKey + '">' +
-        '<td><span class="badge ' + actCls + '">' + escHtml(p.recommendation) + '</span></td>' +
+        '<td><span class="badge ' + actCls + '" title="量化初篩（' + escHtml(p.recommendation) + '）：買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">' + escHtml(dispRec) + '</span></td>' +
         '<td class="l"><b>' + escHtml(p.name) + '</b> <span class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</span></td>' +
         '<td class="l small">' + tags + '<div class="dim">' + escHtml(p.industry || "") + '</div></td>' +
         '<td class="mono">' + Number(p.close || 0).toFixed(2) + '</td>' +
         '<td class="mono">' + fmtSignedHtml(p.pct_change, true) + '</td>' +
+        '<td class="mono ' + tmCls + '">' + (tmVal / 100).toFixed(2) + '億' + tmFlag + '</td>' +
         '<td class="mono">' + peTxt + ' / ' + pbTxt + '</td>' +
         '<td class="mono">' + dyTxt + '</td>' +
         '<td class="mono">' + yoyHtml + '</td>' +
@@ -1989,6 +2077,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '</tr>';
     }}).join("");
     if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
+  }}
+
+  var scrLiqBtn = document.getElementById("scr-liq-only-btn");
+  if (scrLiqBtn) {{
+    scrLiqBtn.addEventListener("click", function() {{
+      scrLiqOnly = !scrLiqOnly;
+      scrLiqBtn.classList.toggle("primary", scrLiqOnly);
+      renderScreenerRows();
+    }});
   }}
 
   if (scrThead) {{
@@ -2080,6 +2177,45 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return 0.003;
   }}
 
+  function twTickSizeJs(price, secType) {{
+    var p = Math.max(Number(price) || 0, 0);
+    if (secType === "etf" || secType === "bond_etf") return p < 50 ? 0.01 : 0.05;
+    if (p < 10) return 0.01;
+    if (p < 50) return 0.05;
+    if (p < 100) return 0.1;
+    if (p < 500) return 0.5;
+    if (p < 1000) return 1.0;
+    return 5.0;
+  }}
+
+  function ceilTwTickJs(price, secType) {{
+    var p = Math.max(Number(price) || 0, 0);
+    if (p <= 0) return 0;
+    var step = twTickSizeJs(p, secType);
+    var cand = Number((Math.ceil((p / step) - 1e-9) * step).toFixed(2));
+    var step2 = twTickSizeJs(cand, secType);
+    if (step2 > step) cand = Number((Math.ceil((cand / step2) - 1e-9) * step2).toFixed(2));
+    return cand;
+  }}
+
+  function computeTwBreakevenTickJs(totalCost, shares, disc, secType) {{
+    if (!shares || shares <= 0 || !totalCost || totalCost <= 0) return {{ price: 0, pnl: 0 }};
+    var taxRate = calcTaxRateJs(secType);
+    var drag = 0.001425 * Math.max(disc || 0, 0) + taxRate;
+    var rawBe = totalCost / Math.max(shares * (1 - drag), 1e-6);
+    var p = ceilTwTickJs(rawBe, secType);
+    for (var i = 0; i < 20; i++) {{
+      var gross = Math.round(p * shares);
+      var sFee = calcFeeJs(gross, disc, shares);
+      var sTax = Math.floor(gross * taxRate);
+      var netPnl = gross - sFee - sTax - totalCost;
+      if (netPnl >= 0) return {{ price: p, pnl: netPnl }};
+      p = Number((p + twTickSizeJs(p, secType)).toFixed(2));
+    }}
+    var g2 = Math.round(p * shares);
+    return {{ price: p, pnl: g2 - calcFeeJs(g2, disc, shares) - Math.floor(g2 * taxRate) - totalCost }};
+  }}
+
   function evalLotJs(lot) {{
     var code = String(lot.code || "").trim().toUpperCase();
     var shares = parseInt(lot.shares, 10) || 0;
@@ -2090,9 +2226,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var isAutoFee = (lot.buy_fee === null || lot.buy_fee === undefined || lot.buy_fee === "");
     var buyFee = isAutoFee ? calcFeeJs(buyGross, disc, shares) : Math.max(0, parseInt(lot.buy_fee, 10) || 0);
     var totalCost = buyGross + buyFee;
+    var isGift = !!(lot.is_gift || (lot.note && (String(lot.note).indexOf("贈與") >= 0 || String(lot.note).indexOf("朋友送") >= 0)));
+    var cashCost = isGift ? 0 : totalCost;
     var taxRate = calcTaxRateJs(secType);
     var drag = 0.001425 * Math.max(disc, 0) + taxRate;
     var breakeven = shares > 0 ? (totalCost / (shares * (1 - drag))) : 0;
+    var beTickObj = (String(lot.market || "TW").toUpperCase() === "US")
+      ? {{ price: Number(breakeven.toFixed(2)), pnl: 0 }}
+      : computeTwBreakevenTickJs(totalCost, shares, disc, secType);
 
     var curPrice = KNOWN_PRICES[code] || null;
     var mv = null, sellFee = null, sellTax = null, netProceeds = null, pnl = null, roi = null;
@@ -2113,7 +2254,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return {{
       code: code, name: lot.name || code, market: lot.market || "TW", secType: secType,
       shares: shares, buyPrice: buyPrice, disc: disc, buyGross: buyGross,
-      buyFee: buyFee, isAutoFee: isAutoFee, totalCost: totalCost, breakeven: breakeven,
+      buyFee: buyFee, isAutoFee: isAutoFee, totalCost: totalCost, cashCost: cashCost, isGift: isGift,
+      breakeven: breakeven, breakevenTick: beTickObj.price, breakevenTickPnl: beTickObj.pnl,
       curPrice: curPrice, mv: mv, sellFee: sellFee, sellTax: sellTax,
       netProceeds: netProceeds, pnl: pnl, roi: roi, holdDays: holdDays
     }};
@@ -2921,6 +3063,31 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }} catch (e) {{}}
   }}
 
+  var CYCLICAL_KEYWORDS_JS = ["建材", "營造", "營建", "建設", "航運", "海運", "航空", "鋼鐵", "水泥", "造紙", "玻璃", "面板", "塑化", "塑膠", "橡膠", "紡織"];
+  function isCyclicalIndustryJs(industry, name) {{
+    var s = String(industry || "") + " " + String(name || "");
+    for (var i = 0; i < CYCLICAL_KEYWORDS_JS.length; i++) {{
+      if (s.indexOf(CYCLICAL_KEYWORDS_JS[i]) >= 0) return true;
+    }}
+    return false;
+  }}
+
+  function formatRrCellHtmlJs(rr, score, riskLvl, sigTags) {{
+    if (rr === null || rr === undefined || !isFinite(Number(rr))) return "–";
+    var rv = Number(rr);
+    var sc = (score !== null && score !== undefined && isFinite(Number(score))) ? Number(score) : 50;
+    var tags = Array.isArray(sigTags) ? sigTags : [];
+    var hasEsc = tags.some(function(t) {{ return t && t.key === "3esc"; }});
+    var hasGold = tags.some(function(t) {{ return t && t.key === "gold"; }}) && rv >= 1.5 && sc >= 60 && riskLvl !== "high" && !hasEsc;
+    var hasKnife = (rv >= 1.5 && (sc < 50 || riskLvl === "high" || hasEsc));
+    var hasWait = (sc >= 60 && rv < 1.5 && riskLvl !== "high" && !hasEsc);
+    var hint = "";
+    if (hasGold) hint = '<div><span class="badge sig-gold" style="padding:0 4px;font-size:10.5px;">🎯黃金</span></div>';
+    else if (hasKnife) hint = '<div><span class="badge sig-knife" style="padding:0 4px;font-size:10.5px;">🔪接刀</span></div>';
+    else if (hasWait) hint = '<div><span class="badge sig-wait" style="padding:0 4px;font-size:10.5px;">⏳等拉回</span></div>';
+    return rv.toFixed(2) + "x" + hint;
+  }}
+
   function applySeriesToOverviewRow(code) {{
     var tr = document.querySelector('#overview-tbody tr[data-wl-code="' + code + '"]');
     var pack = STOCK_SERIES[code];
@@ -2965,10 +3132,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
     if (ovTd) ovTd.textContent = Math.round(Number(m.overhead_pct || 0)) + "%";
     if (actTd) actTd.innerHTML = badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + sigBadgesHtmlJs(pack.sig_tags);
-    if (rrTd) {{ rrTd.classList.remove("dim"); rrTd.textContent = (m.rr !== null && m.rr !== undefined) ? (Number(m.rr).toFixed(2) + "x") : "–"; }}
+    if (rrTd) {{ rrTd.classList.remove("dim"); rrTd.innerHTML = formatRrCellHtmlJs(m.rr, m.score, m.risk_level, pack.sig_tags); }}
   }}
 
-  function computeClientConstitutionTagsJs(code, ohlc, macd, tf, cand) {{
+  function computeClientConstitutionTagsJs(code, ohlc, macd, tf, cand, packOpt) {{
     var tags = [];
     if (!Array.isArray(ohlc) || ohlc.length < 2) return tags;
     var closes = ohlc.map(function(b) {{ return Number(b[3]) || 0; }});
@@ -2987,12 +3154,30 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var bias5 = ma5 > 0 ? ((cNow - ma5) / ma5) * 100 : 0;
     var hist = (Array.isArray(macd) && macd.length) ? Number(macd[macd.length - 1][2] || 0) : 0;
     var inst5d = (m5d && m5d.foreign_lots !== null && m5d.foreign_lots !== undefined) ? (Number(m5d.foreign_lots) + Number(m5d.trust_lots || 0)) : ((cand && (cand.f5 !== undefined || cand.t5 !== undefined)) ? (Number(cand.f5 || 0) + Number(cand.t5 || 0)) : null);
+    var inst1m = (m1m && m1m.foreign_lots !== null && m1m.foreign_lots !== undefined) ? (Number(m1m.foreign_lots) + Number(m1m.trust_lots || 0)) : null;
     var t5 = (m5d && m5d.trust_lots !== null && m5d.trust_lots !== undefined) ? Number(m5d.trust_lots) : ((cand && cand.t5 !== undefined) ? Number(cand.t5) : null);
     var ov = (m1m && m1m.overhead_pct !== undefined) ? Number(m1m.overhead_pct) : 50;
     var sc = (m1m && m1m.score !== undefined) ? Number(m1m.score) : 50;
+    var rr = (m1m && m1m.rr !== null && m1m.rr !== undefined && isFinite(Number(m1m.rr))) ? Number(m1m.rr) : null;
     var riskLvl = (m1m && m1m.risk_level) ? m1m.risk_level : "medium";
     var hasDisp = !!(cand && cand.disp);
     var isEtf = String(code || "").toUpperCase().indexOf("00") === 0;
+    var ind = (packOpt && packOpt.industry) || (cand && cand.ind) || "";
+    var nm = (packOpt && packOpt.name) || (cand && cand.n) || "";
+    var isCyc = isCyclicalIndustryJs(ind, nm);
+
+    var volNow = (packOpt && Number(packOpt.vol_lots)) || 0;
+    var volMa5 = (packOpt && Number(packOpt.vol_ma5_lots)) || 0;
+    if (!volMa5 && packOpt && Array.isArray(packOpt.vols) && packOpt.vols.length) {{
+      var vs = packOpt.vols.slice(-5);
+      var vSum = 0; vs.forEach(function(v) {{ vSum += Number(v) || 0; }});
+      volMa5 = vSum / vs.length;
+    }}
+    var effVol = Math.max(volNow, volMa5);
+    var estTm = (cand && Number(cand.tm) > 0) ? Number(cand.tm) : (effVol > 0 && cNow > 0 ? (effVol * cNow) / 1000.0 : 0);
+    var isInstLiq = (estTm >= 500 || effVol >= 5000);
+    var isLowLiq = (effVol > 0 || estTm > 0) && (estTm < 100 && effVol < 1000);
+    var chWeak = (inst1m !== null && inst1m > 0 && inst5d !== null && inst5d < 0);
 
     var escReasons = [];
     var rallyShield = (pct1d >= 2.0 && pct3d >= 0.0 && !hasDisp);
@@ -3004,10 +3189,25 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
     if (escReasons.length) {{
       tags.push({{ key: "3esc", short: "三逃", label: "三日快逃", reason: "三日快逃：" + escReasons.slice(0, 2).join("；") }});
+      if (rr !== null && rr >= 1.5) {{
+        tags.push({{ key: "knife", short: "接刀警", label: "跌深接刀警戒", reason: "接刀警戒：風報比 " + rr.toFixed(2) + "x 雖看似偏高，但趨勢已破線轉弱，嚴禁盲目接刀" }});
+      }}
       return tags;
     }}
 
-    if (!hasDisp && riskLvl !== "high" && pct5d >= 2.0 && cNow >= ma5 && bias5 <= 7.5) {{
+    if (!hasDisp && riskLvl !== "high" && sc >= 60 && rr !== null && rr >= 1.5 && isInstLiq && !chWeak) {{
+      tags.push({{ key: "gold", short: "黃金買", label: "黃金安全買點", reason: "三道安全閥全過：綜合分 " + sc.toFixed(1) + " ≥ 60、風報比 " + rr.toFixed(2) + "x ≥ 1.5x、機構級流動性（估" + Math.round(estTm) + "百萬 / " + Math.round(effVol) + "張）" }});
+    }}
+
+    if (!hasDisp && riskLvl !== "high" && sc >= 60 && rr !== null && rr < 1.5) {{
+      tags.push({{ key: "wait", short: "等拉回", label: "高分低風報等拉回", reason: "等拉回：綜合分 " + sc.toFixed(1) + " 體質偏強，但風報比僅 " + rr.toFixed(2) + "x（< 1.5x）代表已接近壓力或追高區，切勿市價追買" }});
+    }}
+
+    if (rr !== null && rr >= 1.5 && (sc < 50 || riskLvl === "high" || hasDisp)) {{
+      tags.push({{ key: "knife", short: "接刀警", label: "跌深接刀警戒", reason: "接刀警戒：風報比 " + rr.toFixed(2) + "x 係因急跌拉開空間，但綜合分僅 " + sc.toFixed(1) + "（< 50）或高風險，嚴禁盲目接刀" }});
+    }}
+
+    if (!hasDisp && riskLvl !== "high" && !isLowLiq && (rr === null || rr >= 1.2) && pct5d >= 2.0 && cNow >= ma5 && bias5 <= 7.5) {{
       var cCnt = 0, cDesc = [];
       if (inst5d !== null && (inst5d > 0 || (t5 !== null && t5 > 0))) {{ cCnt++; cDesc.push("5日法人偏多(" + (inst5d >= 0 ? "+" : "") + inst5d + "張)"); }}
       if (hist > 0 || (cNow >= ma5 && ma5 >= ma10 && ma10 >= ma20)) {{ cCnt++; cDesc.push("MACD/均線多頭"); }}
@@ -3029,6 +3229,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (riskLvl === "low" && (sc >= 52 || cNow >= ma60)) {{
           tags.push({{ key: "long", short: "長投", label: "長期投資", reason: "長期投資：ETF 分散穩健且低風險（綜合分 " + sc.toFixed(1) + "）" }});
         }}
+      }} else if (isCyc) {{
+        var dyVal = (cand && cand.dy !== null && cand.dy !== undefined) ? Number(cand.dy) : 0;
+        if (riskLvl === "low" && sc >= 60 && dyVal >= 5.0 && cNow >= ma60) {{
+          tags.push({{ key: "long", short: "長投", label: "景氣股高息長投", reason: "長期投資（景氣循環嚴審）：低風險＋高殖利率 " + dyVal.toFixed(1) + "%＋站穩季線" }});
+        }}
       }} else if (sc >= 56) {{
         var pils = [];
         if (cand && cand.pe !== null && cand.pe !== undefined && cand.pe > 0 && cand.pe <= 25) pils.push("合理PE(" + Number(cand.pe).toFixed(1) + ")");
@@ -3041,6 +3246,16 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           tags.push({{ key: "long", short: "長投", label: "長期投資", reason: "長期投資：" + pils.slice(0, 3).join("、") }});
         }}
       }}
+    }}
+
+    if (isLowLiq) {{
+      tags.push({{ key: "lowliq", short: "低量", label: "低流動性警戒", reason: "低流動性警戒：日均成交額僅約 " + Math.round(estTm) + " 百萬 / " + Math.round(effVol) + " 張（< 1億且 < 1,000張），大單進出易滑價" }});
+    }}
+    if (isCyc) {{
+      tags.push({{ key: "cyc", short: "循環", label: "景氣循環產業", reason: "景氣循環／營建航運類股（" + (ind || "循環業") + "）：低PE/暴衝營收可能屬入帳高峰反指標，須搭配配息與風險控管" }});
+    }}
+    if (chWeak) {{
+      tags.push({{ key: "chweak", short: "籌弱", label: "籌碼短線轉弱", reason: "籌碼背離警訊：近1月法人仍淨買超(" + inst1m + "張)，但近5日已轉為淨賣超(" + inst5d + "張)，提防拉高出貨" }});
     }}
     return tags;
   }}
@@ -3060,7 +3275,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var cache = loadLiveSeriesCache();
       if (cache.items[c] && Array.isArray(cache.items[c].ohlc) && cache.items[c].ohlc.length) {{
         STOCK_SERIES[c] = cache.items[c];
-        STOCK_SERIES[c].sig_tags = computeClientConstitutionTagsJs(c, STOCK_SERIES[c].ohlc, STOCK_SERIES[c].macd, STOCK_SERIES[c].tf, findMarketRowByCode(c));
+        STOCK_SERIES[c].sig_tags = computeClientConstitutionTagsJs(c, STOCK_SERIES[c].ohlc, STOCK_SERIES[c].macd, STOCK_SERIES[c].tf, findMarketRowByCode(c), STOCK_SERIES[c]);
         if (STOCK_SERIES[c].close > 0) KNOWN_PRICES[c] = STOCK_SERIES[c].close;
         applySeriesToOverviewRow(c);
         return Promise.resolve();
@@ -3130,6 +3345,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var pack = {{
         name: (item && item.name) || (cand && cand.n) || (dir && dir.name) || c,
         market: (item && item.market) || (cand && cand.m) || (dir && dir.market) || "TW",
+        industry: (cand && cand.ind) || (dir && dir.industry) || "",
         close: lastB[3],
         pct: pct1d,
         prev_close: prevB[3],
@@ -3138,6 +3354,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         day_low: lastB[2],
         vol_lots: vols[vols.length - 1] || 0,
         prev_vol_lots: vols.length >= 2 ? vols[vols.length - 2] : 0,
+        vol_ma5_lots: vols.length ? Number((vols.slice(-5).reduce(function(a, b) {{ return a + b; }}, 0) / Math.min(5, vols.length)).toFixed(1)) : 0,
         pe: (cand && cand.pe !== undefined) ? cand.pe : null,
         action: m1.action || "觀望",
         risk_level: m1.risk_level || "medium",
@@ -3151,9 +3368,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         margin: null,
         tdcc: null,
         alerts: [],
-        sig_tags: computeClientConstitutionTagsJs(c, ohlc, macd, tf, cand),
+        sig_tags: [],
         tf: tf
       }};
+      pack.sig_tags = computeClientConstitutionTagsJs(c, ohlc, macd, tf, cand, pack);
       STOCK_SERIES[c] = pack;
       KNOWN_PRICES[c] = pack.close;
       saveLiveSeriesCacheItem(c, pack);
@@ -3563,6 +3781,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       }}
       return;
     }}
+    var isGiftChk = document.getElementById("pf-is-gift");
     var ev = evalLotJs({{
       code: code,
       name: document.getElementById("pf-name").value.trim() || code,
@@ -3572,10 +3791,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       buy_price: price,
       shares: shares,
       buy_fee: buyFeeRaw === "" ? null : buyFeeRaw,
-      fee_discount: isNaN(disc) ? DEFAULT_DISC : disc
+      fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
+      is_gift: !!(isGiftChk && isGiftChk.checked)
     }});
     var baseTxt = "買進金額 " + ev.buyGross.toLocaleString() + " + 購入手續費 " + ev.buyFee.toLocaleString() +
-      " = 總成本 " + ev.totalCost.toLocaleString() + " ｜ 損益兩平價 " + ev.breakeven.toFixed(2);
+      " = 總成本 " + ev.totalCost.toLocaleString() + (ev.isGift ? "（🎁 贈與/0現金成本）" : "") +
+      " ｜ 保本掛單 " + ev.breakevenTick.toFixed(2) + "（理論 " + ev.breakeven.toFixed(2) + "）";
     if (ev.curPrice && ev.pnl !== null) {{
       var sign = ev.pnl >= 0 ? "+" : "";
       box.innerHTML = esc(baseTxt) +
@@ -3586,7 +3807,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
   }}
 
-  ["pf-code", "pf-price", "pf-shares", "pf-disc", "pf-buyfee", "pf-type"].forEach(function(id) {{
+  ["pf-code", "pf-price", "pf-shares", "pf-disc", "pf-buyfee", "pf-type", "pf-is-gift"].forEach(function(id) {{
     var el = document.getElementById(id);
     if (el) {{ el.addEventListener("input", updatePfPreview); el.addEventListener("change", updatePfPreview); }}
   }});
@@ -3619,6 +3840,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var lines = ["holdings:"];
     lots.forEach(function(l) {{
       lines.push('  - lot_id: "' + String(l.lot_id || ("L_" + Date.now())) + '"');
+      if (l.owner) lines.push('    owner: "' + String(l.owner).replace(/"/g, '\\"') + '"');
       lines.push('    code: "' + String(l.code) + '"');
       lines.push('    name: "' + String(l.name || l.code).replace(/"/g, '\\"') + '"');
       lines.push('    market: "' + String(l.market || "TW") + '"');
@@ -3628,15 +3850,16 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       lines.push('    shares: ' + parseInt(l.shares, 10));
       if (l.buy_fee !== null && l.buy_fee !== undefined && l.buy_fee !== "") lines.push('    buy_fee: ' + parseInt(l.buy_fee, 10));
       lines.push('    fee_discount: ' + Number(l.fee_discount || DEFAULT_DISC));
+      if (l.is_gift) lines.push('    is_gift: true');
       if (l.note) lines.push('    note: "' + String(l.note).replace(/"/g, '\\"') + '"');
     }});
     return lines.join("\\n") + "\\n";
   }}
 
   function pfToCsv(lots) {{
-    var lines = ["lot_id,code,name,market,security_type,buy_date,buy_price,shares,buy_fee,fee_discount,note"];
+    var lines = ["lot_id,code,name,market,security_type,buy_date,buy_price,shares,buy_fee,fee_discount,is_gift,note"];
     lots.forEach(function(l) {{
-      lines.push([l.lot_id || "", l.code, l.name || "", l.market || "TW", l.security_type || "stock", l.buy_date, l.buy_price, l.shares, (l.buy_fee == null ? "" : l.buy_fee), l.fee_discount || DEFAULT_DISC, l.note || ""].join(","));
+      lines.push([l.lot_id || "", l.code, l.name || "", l.market || "TW", l.security_type || "stock", l.buy_date, l.buy_price, l.shares, (l.buy_fee == null ? "" : l.buy_fee), l.fee_discount || DEFAULT_DISC, l.is_gift ? "true" : "false", l.note || ""].join(","));
     }});
     return lines.join("\\n") + "\\n";
   }}
@@ -3701,6 +3924,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         shares: sh,
         buy_fee: (rawFee === null || rawFee === undefined || String(rawFee).trim() === "") ? null : Math.max(0, parseInt(String(rawFee).replace(/,/g, ""), 10) || 0),
         fee_discount: (row.fee_discount !== null && row.fee_discount !== undefined && String(row.fee_discount).trim() !== "") ? parseFloat(row.fee_discount) : DEFAULT_DISC,
+        is_gift: (row.is_gift === true || String(row.is_gift || row["贈與"] || "").trim().toLowerCase() === "true" || String(row.is_gift || "").trim() === "1"),
         note: String(row.note || row["備註"] || "")
       }});
     }});
@@ -3719,11 +3943,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var exitTxt = (ev.sellFee !== null && ev.sellTax !== null)
         ? ((ev.sellFee + ev.sellTax).toLocaleString() + '<div class="small dim">' + ev.sellFee + '+' + ev.sellTax + '</div>')
         : '<span class="dim">–</span>';
+      var giftTag = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 4px;font-size:10.5px;">🎁贈與</span>' : '';
       return '<tr>' +
         '<td class="l mono">' + esc(l.buy_date) + '</td>' +
-        '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim">' + esc(ev.code) + '.' + esc(ev.market) + '</span></td>' +
+        '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim">' + esc(ev.code) + '.' + esc(ev.market) + '</span>' + giftTag + '</td>' +
         '<td class="mono">' + ev.shares.toLocaleString() + '</td>' +
-        '<td class="mono">' + ev.buyPrice.toFixed(2) + '<div class="small dim">兩平 ' + ev.breakeven.toFixed(2) + '</div></td>' +
+        '<td class="mono">' + ev.buyPrice.toFixed(2) + '<div class="small dim" title="理論兩平 ' + ev.breakeven.toFixed(2) + '">保本 ' + ev.breakevenTick.toFixed(2) + '</div></td>' +
         '<td class="mono">' + ev.buyFee.toLocaleString() + '<div class="small dim">' + (ev.isAutoFee ? '自動' : '實付') + '</div></td>' +
         '<td class="mono"><b>' + (ev.curPrice ? ev.curPrice.toFixed(2) : '<span class="dim">待查</span>') + '</b></td>' +
         '<td class="mono dim">' + exitTxt + '</td>' +
@@ -3761,6 +3986,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var disc = parseFloat(document.getElementById("pf-disc").value);
     var buyFeeRaw = document.getElementById("pf-buyfee").value.trim();
     var note = document.getElementById("pf-note").value.trim();
+    var isGiftEl = document.getElementById("pf-is-gift");
+    var isGift = !!(isGiftEl && isGiftEl.checked);
 
     if (!/^[0-9A-Z.-]{{1,10}}$/.test(code)) {{ showPfStatus("請輸入有效股票代號（台股如 2330 或美股如 TSM、NVDA）", "warn"); return; }}
     if (!buyDate) {{ showPfStatus("請選擇購入日期", "warn"); return; }}
@@ -3784,6 +4011,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       shares: shares,
       buy_fee: buyFeeRaw === "" ? null : Math.max(0, parseInt(buyFeeRaw, 10) || 0),
       fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
+      is_gift: isGift,
       note: note
     }});
     saveLocalDraft();
@@ -3792,6 +4020,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     document.getElementById("pf-price").value = "";
     document.getElementById("pf-buyfee").value = "";
     document.getElementById("pf-note").value = "";
+    if (isGiftEl) isGiftEl.checked = false;
     renderPfTable();
     renderMainPortfolioSection();
     updatePfPreview();
@@ -3928,8 +4157,39 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return list;
   }}
 
+  var ovSafetyOnly = false;
+  function rowPassesSafetyValves(tr) {{
+    if (!tr) return false;
+    var code = String(tr.getAttribute("data-wl-code") || "").toUpperCase();
+    var pack = (STOCK_SERIES && STOCK_SERIES[code]) ? STOCK_SERIES[code] : null;
+    var cand = (typeof findMarketRowByCode === "function") ? findMarketRowByCode(code) : null;
+    var tfInfo = (typeof getActiveTfInfo === "function") ? getActiveTfInfo() : {{ key: "1m", bars: 22 }};
+    var m = (pack && pack.tf && pack.tf[tfInfo.key]) ? pack.tf[tfInfo.key] : null;
+    var sc = (m && m.score !== null && m.score !== undefined) ? Number(m.score) : ((pack && pack.score !== null && pack.score !== undefined) ? Number(pack.score) : null);
+    var rr = (m && m.rr !== null && m.rr !== undefined) ? Number(m.rr) : null;
+    var riskLvl = (m && m.risk_level) || (pack && pack.risk_level) || "medium";
+    var tags = (pack && Array.isArray(pack.sig_tags)) ? pack.sig_tags : [];
+    var hasEsc = tags.some(function(t) {{ return t && t.key === "3esc"; }});
+    var hasChWeak = tags.some(function(t) {{ return t && t.key === "chweak"; }});
+    if (sc === null || sc < 60 || rr === null || rr < 1.5 || riskLvl === "high" || hasEsc || hasChWeak) return false;
+    var volNow = (pack && Number(pack.vol_lots)) || 0;
+    var volMa5 = (pack && Number(pack.vol_ma5_lots)) || 0;
+    if (!volMa5 && pack && Array.isArray(pack.vols) && pack.vols.length) {{
+      var vs = pack.vols.slice(-5);
+      var s = 0; vs.forEach(function(v) {{ s += Number(v) || 0; }});
+      volMa5 = s / vs.length;
+    }}
+    var effVol = Math.max(volNow, volMa5);
+    var closeP = (pack && Number(pack.close)) || (cand && Number(cand.p)) || 0;
+    var estTm = (cand && Number(cand.tm) > 0) ? Number(cand.tm) : (effVol > 0 && closeP > 0 ? (effVol * closeP) / 1000.0 : 0);
+    return (estTm >= 500 || effVol >= 5000);
+  }}
+
   function applyWatchlistGroupOverrides() {{
     var visRank = 0;
+    var tbody = document.getElementById("overview-tbody");
+    var oldEmpty = document.getElementById("ov-safety-empty-row");
+    if (oldEmpty && oldEmpty.parentNode) oldEmpty.parentNode.removeChild(oldEmpty);
     document.querySelectorAll("#overview-tbody tr[data-wl-code]").forEach(function(tr) {{
       if (tr.getAttribute("data-wl-removed") === "1") {{ tr.style.display = "none"; return; }}
       var code = tr.getAttribute("data-wl-code");
@@ -3940,6 +4200,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         wrap.innerHTML = grps.map(function(g) {{ return '<span class="badge accent">' + escHtml(g) + '</span>'; }}).join(" ");
       }}
       var show = (activeWlOwner === "all" || grps.indexOf(activeWlOwner) >= 0);
+      if (show && ovSafetyOnly) show = rowPassesSafetyValves(tr);
       tr.style.display = show ? "" : "none";
       if (show) {{
         visRank++;
@@ -3947,12 +4208,35 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (rTd) rTd.innerHTML = '<span class="rank-num ' + (visRank <= 2 ? "top" : "") + '">' + visRank + '</span>';
       }}
     }});
+    if (ovSafetyOnly && visRank === 0 && tbody) {{
+      var emptyTr = document.createElement("tr");
+      emptyTr.id = "ov-safety-empty-row";
+      emptyTr.innerHTML = '<td colspan="14" class="l" style="padding:14px;color:var(--warn);">🛡️ <b>嚴選安全閥開啟中</b>：目前自選分組中<b>尚無同時符合三道硬性條件</b>（綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 日成交額 ≥ 5 億或 ≥ 5,000 張，且非高風險/三逃/籌弱）之標的，建議耐心保留現金等待拉回！</td>';
+      tbody.appendChild(emptyTr);
+    }}
     document.querySelectorAll("#details article.stock-card[data-wl-code]").forEach(function(card) {{
       var code = card.getAttribute("data-wl-code");
       if (localWlRemoved.indexOf(String(code || "").toUpperCase()) >= 0) {{ card.style.display = "none"; return; }}
       var grps = getItemGroups(code, card.getAttribute("data-wl-groups"));
       card.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
       card.style.display = (activeWlOwner === "all" || grps.indexOf(activeWlOwner) >= 0) ? "" : "none";
+    }});
+    return visRank;
+  }}
+
+  var ovSafetyBtn = document.getElementById("ov-safety-filter-btn");
+  if (ovSafetyBtn) {{
+    ovSafetyBtn.addEventListener("click", function() {{
+      ovSafetyOnly = !ovSafetyOnly;
+      ovSafetyBtn.classList.toggle("primary", ovSafetyOnly);
+      ovSafetyBtn.textContent = ovSafetyOnly ? "🛡️ 嚴選安全閥 (開啟中)" : "🛡️ 嚴選安全閥";
+      var cnt = applyWatchlistGroupOverrides();
+      if (ovSafetyOnly) {{
+        if (cnt > 0) showToast("🛡️ 嚴選安全閥：篩出 " + cnt + " 檔符合「綜合分≥60＋風報≥1.5x＋機構流動性」之標的");
+        else showToast("🛡️ 目前尚無同時通過三道安全閥之標的，建議耐心等待拉回");
+      }} else {{
+        showToast("已解除安全閥過濾，恢復顯示全部自選股");
+      }}
     }});
   }}
 
@@ -4359,6 +4643,88 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }} catch (e) {{}}
   }}
 
+  function loadBudgetConfigJs() {{
+    var def = {{ budgetWan: 300, coreCodes: "2330,0050" }};
+    try {{
+      var raw = JSON.parse(localStorage.getItem(LS_BUDGET_KEY) || "null");
+      if (raw && typeof raw === "object") {{
+        var bw = Number(raw.budgetWan);
+        if (isFinite(bw) && bw >= 10) def.budgetWan = bw;
+        if (typeof raw.coreCodes === "string") def.coreCodes = raw.coreCodes;
+      }}
+    }} catch (e) {{}}
+    return def;
+  }}
+
+  function saveBudgetConfigJs(budgetWan, coreCodes) {{
+    try {{
+      localStorage.setItem(LS_BUDGET_KEY, JSON.stringify({{ budgetWan: budgetWan, coreCodes: coreCodes }}));
+    }} catch (e) {{}}
+  }}
+
+  (function initBudgetInputs() {{
+    var cfg = loadBudgetConfigJs();
+    var bwEl = document.getElementById("pf-budget-wan");
+    var ccEl = document.getElementById("pf-core-codes");
+    if (bwEl) {{
+      bwEl.value = String(cfg.budgetWan);
+      bwEl.addEventListener("input", function() {{
+        var v = Math.max(10, Number(bwEl.value) || 300);
+        saveBudgetConfigJs(v, ccEl ? ccEl.value : cfg.coreCodes);
+        renderPortfolioBook();
+      }});
+    }}
+    if (ccEl) {{
+      ccEl.value = cfg.coreCodes;
+      ccEl.addEventListener("input", function() {{
+        var v = Math.max(10, Number(bwEl ? bwEl.value : cfg.budgetWan) || 300);
+        saveBudgetConfigJs(v, ccEl.value);
+        renderPortfolioBook();
+      }});
+    }}
+  }})();
+
+  function renderBudgetGuardrailBar(totalCashCost, totalBookCost, coreCost) {{
+    var bwEl = document.getElementById("pf-budget-wan");
+    var ccEl = document.getElementById("pf-core-codes");
+    var sumEl = document.getElementById("pf-budget-summary");
+    var fillEl = document.getElementById("pf-budget-fill");
+    var alertEl = document.getElementById("pf-budget-alert");
+    if (!sumEl || !fillEl || !alertEl) return;
+    var cfg = loadBudgetConfigJs();
+    var budgetWan = Math.max(10, Number(bwEl ? bwEl.value : cfg.budgetWan) || 300);
+    var coreStr = String(ccEl ? ccEl.value : cfg.coreCodes || "2330,0050").trim();
+    var budgetNtd = budgetWan * 10000;
+    var usedPct = budgetNtd > 0 ? (totalCashCost / budgetNtd) * 100 : 0;
+    var remainNtd = budgetNtd - totalCashCost;
+    var corePct = totalCashCost > 0 ? (coreCost / totalCashCost) * 100 : 0;
+    var giftDiff = Math.max(0, totalBookCost - totalCashCost);
+
+    var cashWan = (totalCashCost / 10000).toFixed(1);
+    var remWan = (remainNtd / 10000).toFixed(1);
+    sumEl.innerHTML = '實付投入 <b>' + cashWan + '萬</b>' +
+      (giftDiff > 0 ? ' <span class="dim">(另有贈與帳面 ' + (giftDiff / 10000).toFixed(1) + '萬)</span>' : '') +
+      ' / 總預算 ' + budgetWan + '萬 · 已動用 <b>' + usedPct.toFixed(1) + '%</b> · 現金緩衝 <b>' + remWan + '萬</b> · 核心佔比 <b>' + corePct.toFixed(1) + '%</b>';
+
+    fillEl.style.width = Math.min(100, Math.max(0, usedPct)).toFixed(1) + "%";
+    if (usedPct > 65) {{
+      fillEl.style.background = "#ef4444";
+      alertEl.style.color = "var(--up)";
+      alertEl.innerHTML = '🚨 <b>現金水位警戒（超過 65% 上限）</b>：已動用 ' + usedPct.toFixed(1) + '%，現金緩衝僅剩 ' + remWan + ' 萬！建議停止追高或無腦攤平弱勢股，先守住現金紀律。';
+    }} else if (usedPct > 50) {{
+      fillEl.style.background = "#f59e0b";
+      alertEl.style.color = "var(--warn)";
+      alertEl.innerHTML = '⚠️ <b>資金水位偏高（50%～65%）</b>：已動用 ' + usedPct.toFixed(1) + '%，剩餘現金緩衝 ' + remWan + ' 萬；加碼請嚴格遵守「🛡️ 嚴選安全閥」。';
+    }} else {{
+      fillEl.style.background = "#10b981";
+      alertEl.style.color = "var(--down)";
+      var extraCore = (totalCashCost > 0 && corePct < 30 && coreStr)
+        ? (' <span class="dim">｜ 💡 核心權值（' + escHtml(coreStr) + '）目前佔比 ' + corePct.toFixed(1) + '% 偏低，建議保留核心額度。</span>')
+        : '';
+      alertEl.innerHTML = '✅ <b>資金水位健康</b>：已動用 ' + usedPct.toFixed(1) + '%，保留 ' + remWan + ' 萬現金緩衝彈性。' + extraCore;
+    }}
+  }}
+
   function renderPortfolioBook() {{
     var ownerTabs = document.getElementById("pf-owner-tabs");
     var kpiStrip = document.getElementById("pf-kpi-strip");
@@ -4378,16 +4744,47 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     // 計算每個購買者統計
     var statsMap = {{}};
     owners.forEach(function(o) {{
-      statsMap[o] = {{ owner: o, hCnt: 0, rCnt: 0, dCnt: 0, hCost: 0, pricedCost: 0, mv: 0, unr: 0, rCost: 0, rPnl: 0, div: 0, exitCost: 0 }};
+      statsMap[o] = {{ owner: o, hCnt: 0, rCnt: 0, dCnt: 0, hCost: 0, cashCost: 0, pricedCost: 0, mv: 0, unr: 0, rCost: 0, rPnl: 0, div: 0, exitCost: 0 }};
     }});
     function ensureOwner(o) {{
       var k = String(o || "自選股1").trim() || "自選股1";
-      if (!statsMap[k]) statsMap[k] = {{ owner: k, hCnt: 0, rCnt: 0, dCnt: 0, hCost: 0, pricedCost: 0, mv: 0, unr: 0, rCost: 0, rPnl: 0, div: 0, exitCost: 0 }};
+      if (!statsMap[k]) statsMap[k] = {{ owner: k, hCnt: 0, rCnt: 0, dCnt: 0, hCost: 0, cashCost: 0, pricedCost: 0, mv: 0, unr: 0, rCost: 0, rPnl: 0, div: 0, exitCost: 0 }};
       return statsMap[k];
     }}
 
+    // 預先彙整每檔股票的總股數與實付現金成本（用於含贈與張數的合併實付保本掛單試算）
+    var codeCashMap = {{}};
+    var ccEl = document.getElementById("pf-core-codes");
+    var coreSet = {{}};
+    String((ccEl ? ccEl.value : loadBudgetConfigJs().coreCodes) || "2330,0050")
+      .split(/[,，\\s;]+/)
+      .forEach(function(x) {{ var cx = x.trim().toUpperCase(); if (cx) coreSet[cx] = true; }});
+
+    var evalList = holdings.map(function(l) {{ return {{ lot: l, ev: evalLotJs(l) }}; }});
+    evalList.forEach(function(item) {{
+      var o = item.lot.owner || "自選股1";
+      if (activePfOwner !== "all" && o !== activePfOwner) return;
+      var ev = item.ev;
+      if (!codeCashMap[ev.code]) {{
+        codeCashMap[ev.code] = {{ totalShares: 0, cashCost: 0, bookCost: 0, hasGift: false, lotCnt: 0, disc: ev.disc, secType: ev.secType }};
+      }}
+      var cm = codeCashMap[ev.code];
+      cm.totalShares += ev.shares;
+      cm.cashCost += ev.cashCost;
+      cm.bookCost += ev.totalCost;
+      cm.lotCnt++;
+      if (ev.isGift) cm.hasGift = true;
+    }});
+    Object.keys(codeCashMap).forEach(function(c) {{
+      var cm = codeCashMap[c];
+      cm.combinedCashBe = (cm.hasGift && cm.cashCost > 0 && cm.totalShares > 0)
+        ? computeTwBreakevenTickJs(cm.cashCost, cm.totalShares, cm.disc, cm.secType)
+        : null;
+    }});
+
     var holdHtml = "";
     var missingHoldCodes = [];
+    var visCashCost = 0, visBookCost = 0, visCoreCost = 0;
     function renderHoldingRiskCellHtml(rawCode) {{
       var hc = String(rawCode || "").trim().toUpperCase();
       var pack = (STOCK_SERIES && STOCK_SERIES[hc]) ? STOCK_SERIES[hc] : null;
@@ -4404,23 +4801,40 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var sHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(tags) : "";
       return '<div>' + aHtml + ' ' + rHtml + '</div>' + sHtml;
     }}
-    holdings.forEach(function(l) {{
+    evalList.forEach(function(item) {{
+      var l = item.lot;
       var o = l.owner || "自選股1";
-      var ev = evalLotJs(l);
+      var ev = item.ev;
       var st = ensureOwner(o);
-      st.hCnt++; st.hCost += ev.totalCost;
+      st.hCnt++; st.hCost += ev.totalCost; st.cashCost += ev.cashCost;
       if (ev.mv !== null && ev.pnl !== null) {{
         st.pricedCost += ev.totalCost; st.mv += ev.mv; st.unr += ev.pnl; st.exitCost += (ev.sellFee || 0) + (ev.sellTax || 0);
       }}
       if (activePfOwner !== "all" && o !== activePfOwner) return;
+      visCashCost += ev.cashCost;
+      visBookCost += ev.totalCost;
+      if (coreSet[ev.code]) visCoreCost += ev.cashCost;
+
       var typeLbl = ev.secType === "etf" ? "ETF(0.1%稅)" : (ev.secType === "bond_etf" ? "債券ETF(0%稅)" : "個股(0.3%稅)");
+      var giftBadge = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 5px;font-size:11px;" title="贈與/零現金成本部位：不計入實付現金預算水位，勿因券商帳面虧損而情緒性攤平">🎁贈與</span>' : '';
+      var cm = codeCashMap[ev.code];
+      var beTip = "理論兩平 " + ev.breakeven.toFixed(2) + "；掛此台股升降單位賣出淨損益 " + (ev.breakevenTickPnl >= 0 ? "+" : "") + ev.breakevenTickPnl + " 元";
+      var beSub = '<div class="small dim" title="' + escHtml(beTip) + '">保本掛單 <b>' + ev.breakevenTick.toFixed(2) + '</b></div>';
+      if (ev.isGift) {{
+        beSub += '<div class="small" style="color:var(--down);">0現金成本（賣即淨入帳）</div>';
+      }} else if (cm && cm.combinedCashBe && cm.lotCnt > 1) {{
+        beSub += '<div class="small" style="color:var(--accent-hi);" title="合併此代號全部贈與＋實付張數後之真實現金保本掛單價">合併實付保本 ' + cm.combinedCashBe.price.toFixed(2) + '</div>';
+      }}
+      var costCellHtml = ev.isGift
+        ? ('<span class="dim" style="text-decoration:line-through;" title="券商帳面參考成本">' + ev.totalCost.toLocaleString() + '</span><div class="small" style="color:var(--down);">實付 0</div>')
+        : ev.totalCost.toLocaleString();
       holdHtml += '<tr>' +
         '<td class="l"><span class="badge accent">' + escHtml(o) + '</span><div class="mono small dim">' + escHtml(l.buy_date || "") + (ev.holdDays !== null ? " (" + ev.holdDays + "天)" : "") + '</div></td>' +
-        '<td class="l"><a href="#stock-' + escHtml(ev.code) + '" class="wl-stock-link" data-stock-code="' + escHtml(ev.code) + '" title="點擊檢視個股報告或互動 K 線視窗"><b>' + escHtml(ev.name) + '</b></a> <span class="mono dim small">' + escHtml(ev.code) + '.' + escHtml(ev.market) + '</span><div class="small dim">' + typeLbl + (l.note ? " · " + escHtml(l.note) : "") + '</div></td>' +
+        '<td class="l"><a href="#stock-' + escHtml(ev.code) + '" class="wl-stock-link" data-stock-code="' + escHtml(ev.code) + '" title="點擊檢視個股報告或互動 K 線視窗"><b>' + escHtml(ev.name) + '</b></a> <span class="mono dim small">' + escHtml(ev.code) + '.' + escHtml(ev.market) + '</span>' + giftBadge + '<div class="small dim">' + typeLbl + (l.note ? " · " + escHtml(l.note) : "") + '</div></td>' +
         '<td class="mono">' + ev.shares.toLocaleString() + '<div class="small dim">' + (ev.shares / 1000).toFixed(2) + '張</div></td>' +
-        '<td class="mono">' + ev.buyPrice.toFixed(2) + '<div class="small dim">兩平 ' + ev.breakeven.toFixed(2) + '</div></td>' +
+        '<td class="mono">' + ev.buyPrice.toFixed(2) + beSub + '</td>' +
         '<td class="mono">' + ev.buyFee.toLocaleString() + '<div class="small dim">' + (ev.isAutoFee ? "自動" : "實付") + '(' + ev.disc + '折)</div></td>' +
-        '<td class="mono">' + ev.totalCost.toLocaleString() + '</td>' +
+        '<td class="mono">' + costCellHtml + '</td>' +
         '<td class="mono"><b>' + (ev.curPrice ? ev.curPrice.toFixed(2) : "–") + '</b><div class="small dim">市值 ' + (ev.mv !== null ? ev.mv.toLocaleString() : "–") + '</div></td>' +
         '<td class="mono dim">' + (ev.sellFee !== null ? ev.sellFee.toLocaleString() : "–") + ' / ' + (ev.sellTax !== null ? ev.sellTax.toLocaleString() : "–") + '</td>' +
         '<td class="mono"><b>' + fmtSignedHtml(ev.pnl, false) + '</b></td>' +
@@ -4428,6 +4842,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '<td class="pf-risk-cell">' + renderHoldingRiskCellHtml(ev.code) + '</td></tr>';
     }});
     if (holdTb) holdTb.innerHTML = holdHtml || '<tr><td colspan="11" class="l dim">此購買者目前尚無持股紀錄</td></tr>';
+    renderBudgetGuardrailBar(visCashCost, visBookCost, visCoreCost);
     if (missingHoldCodes.length && typeof queueFetchLocalStocks === "function") {{
       queueFetchLocalStocks(missingHoldCodes, false);
     }}
@@ -4738,7 +5153,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
   function sigBadgesHtmlJs(tags) {{
     if (!Array.isArray(tags) || !tags.length) return "";
-    var clsMap = {{ "5add": "sig-5add", "wkup": "sig-wkup", "3esc": "sig-3esc", "long": "sig-long" }};
+    var clsMap = {{
+      "gold": "sig-gold", "5add": "sig-5add", "wkup": "sig-wkup",
+      "3esc": "sig-3esc", "long": "sig-long", "wait": "sig-wait",
+      "knife": "sig-knife", "lowliq": "sig-lowliq", "cyc": "sig-cyc", "chweak": "sig-chweak"
+    }};
     var html = "";
     tags.forEach(function(t) {{
       if (!t || !t.short) return;
@@ -4828,7 +5247,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (key === "action") {{
       var actMap = {{ "分批低接": 5, "建議加碼": 5, "續抱": 4, "觀望": 3, "減碼": 2, "避開": 1 }};
       var riskMap = {{ "low": 3, "medium": 2, "high": 1 }};
-      var sigW = {{ "5add": 4, "wkup": 2, "long": 1, "3esc": -8 }};
+      var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "3esc": -8, "knife": -10 }};
       var aStr = (m && m.action) || (pack && pack.action) || "";
       var rStr = (m && m.risk_level) || (pack && pack.risk_level) || "";
       if (!aStr) return null;
@@ -4977,7 +5396,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         }}
         if (ovTd) ovTd.textContent = Math.round(Number(m.overhead_pct || 0)) + "%";
         if (actTd) actTd.innerHTML = badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + sigBadgesHtmlJs(pack.sig_tags);
-        if (rrTd) rrTd.textContent = (m.rr !== null && m.rr !== undefined) ? (Number(m.rr).toFixed(2) + "x") : "–";
+        if (rrTd) rrTd.innerHTML = formatRrCellHtmlJs(m.rr, m.score, m.risk_level, pack.sig_tags);
       }});
 
       applyOverviewRowOrder();
@@ -5065,10 +5484,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (!pack || !Array.isArray(pack.ohlc) || pack.ohlc.length < 5) return pack ? (pack.sig_tags || []) : [];
     var prevTags = Array.isArray(pack.sig_tags) ? pack.sig_tags : [];
     var prevLong = prevTags.find(function(t) {{ return t && t.key === "long"; }});
-    var fresh = computeClientConstitutionTagsJs(code, pack.ohlc, pack.macd, pack.tf, cand);
+    var fresh = computeClientConstitutionTagsJs(code, pack.ohlc, pack.macd, pack.tf, cand, pack);
     var hasEsc = fresh.some(function(t) {{ return t && t.key === "3esc"; }});
     if (hasEsc) return fresh;
-    if (prevLong && !fresh.some(function(t) {{ return t && t.key === "long"; }})) {{
+    var isCyc = isCyclicalIndustryJs(pack.industry || (cand && cand.ind) || "", pack.name || (cand && cand.n) || "");
+    if (prevLong && !isCyc && !fresh.some(function(t) {{ return t && t.key === "long"; }})) {{
       fresh.push(prevLong);
     }}
     return fresh;

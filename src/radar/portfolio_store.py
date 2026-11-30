@@ -68,6 +68,8 @@ def normalize_holding_lot(raw: dict[str, Any], default_fee_discount: float = 0.6
     lot_id = str(raw.get("lot_id") or "").strip() or f"L_{uuid.uuid4().hex[:8]}"
     owner = str(raw.get("owner") or raw.get("購買者") or raw.get("group") or "自選股1").strip() or "自選股1"
     note = str(raw.get("note") or raw.get("備註") or "").strip()
+    raw_gift = raw.get("is_gift") if "is_gift" in raw else raw.get("贈與")
+    is_gift = bool(raw_gift) if isinstance(raw_gift, bool) else (str(raw_gift or "").strip().lower() in ("1", "true", "yes", "y", "是"))
 
     return HoldingLot(
         lot_id=lot_id,
@@ -81,6 +83,7 @@ def normalize_holding_lot(raw: dict[str, Any], default_fee_discount: float = 0.6
         shares=shares,
         buy_fee=buy_fee,
         fee_discount=round(fee_discount, 4),
+        is_gift=is_gift,
         note=note,
     )
 
