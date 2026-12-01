@@ -255,3 +255,31 @@ def test_html_renders_13_chips_windows_and_bulletproof_watchlist_persistence() -
     assert 'var LS_WL_BACKUP_KEY = "tw_stock_radar_wl_backup_v1";' in html
     assert 'id="wl-export-json-btn"' in html
     assert 'typeof arr === "string"' in html
+
+
+def test_notify_quiet_hours_blocks_441am_and_workflow_uses_offpeak_daytime_cron() -> None:
+    from pathlib import Path
+    from radar.notify import TAIPEI_TZ, is_within_notify_window
+
+    # 模擬 4:41 AM 台北時間（以及 UTC 20:41 = 台北 04:41）必須被勿擾時段鎖徹底擋下
+    tpe_441 = datetime.datetime(2026, 12, 1, 4, 41, tzinfo=TAIPEI_TZ)
+    utc_2041 = datetime.datetime(2026, 11, 30, 20, 41, tzinfo=datetime.timezone.utc)
+    assert is_within_notify_window(tpe_441, start_hour=8, end_hour=21) is False
+    assert is_within_notify_window(utc_2041, start_hour=8, end_hour=21) is False
+    assert is_within_notify_window(datetime.datetime(2026, 12, 1, 7, 59, tzinfo=TAIPEI_TZ)) is False
+    assert is_within_notify_window(datetime.datetime(2026, 12, 1, 21, 0, tzinfo=TAIPEI_TZ)) is False
+    assert is_within_notify_window(datetime.datetime(2026, 12, 1, 23, 30, tzinfo=TAIPEI_TZ)) is False
+
+    # 正常人白天時段 08:00 ~ 20:59 放行
+    assert is_within_notify_window(datetime.datetime(2026, 12, 1, 8, 0, tzinfo=TAIPEI_TZ)) is True
+    assert is_within_notify_window(datetime.datetime(2026, 12, 1, 8, 17, tzinfo=TAIPEI_TZ)) is True
+    assert is_within_notify_window(datetime.datetime(2026, 12, 1, 16, 17, tzinfo=TAIPEI_TZ)) is True
+    assert is_within_notify_window(datetime.datetime(2026, 12, 1, 20, 59, tzinfo=TAIPEI_TZ)) is True
+
+    wf_path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "daily_radar.yml"
+    wf_txt = wf_path.read_text(encoding="utf-8")
+    assert 'cron: "17 0 * * 1-5"' in wf_txt
+    assert 'cron: "17 8 * * 1-5"' in wf_txt
+    assert 'export RADAR_NOTIFY_ENABLED="false"' in wf_txt
+    assert 'if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.send_notify }}" = "true" ]; then' not in wf_txt
+

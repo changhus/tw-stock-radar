@@ -3,10 +3,11 @@ name: 台股 AI 雷達雲端排程
 on:
   schedule:
     # 修改推播頻率就在這裡（UTC 時間 = 台北時間減 8 小時；1-5 代表週一至週五，週末六日不執行）：
-    # 台北時間 週一至週五 08:30 盤前掃描（若不想盤前推播，刪掉下面這行即可）
-    - cron: "30 0 * * 1-5"
-    # 台北時間 週一至週五 15:30 盤後掃描
-    - cron: "30 7 * * 1-5"
+    # 刻意避開 :00 / :30 全球尖峰塞車時段（改用離峰 :17），並搭配 08:00~21:00 勿擾時段鎖，絕不在半夜／凌晨推播！
+    # 台北時間 週一至週五 08:17 盤前掃描（若不想盤前推播，刪掉下面這行即可）
+    - cron: "17 0 * * 1-5"
+    # 台北時間 週一至週五 16:17 盤後掃描（證交所／櫃買三大法人與估值已全數公布）
+    - cron: "17 8 * * 1-5"
   workflow_dispatch:
     inputs:
       use_ai:
@@ -76,10 +77,10 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             LABEL="${{ inputs.run_label || '手動掃描' }}"
-          elif [ "${{ github.event.schedule }}" = "30 0 * * 1-5" ]; then
-            LABEL="盤前 08:30"
-          elif [ "${{ github.event.schedule }}" = "30 7 * * 1-5" ]; then
-            LABEL="盤後 15:30"
+          elif [ "${{ github.event.schedule }}" = "17 0 * * 1-5" ]; then
+            LABEL="盤前 08:17"
+          elif [ "${{ github.event.schedule }}" = "17 8 * * 1-5" ]; then
+            LABEL="盤後 16:17"
           else
             LABEL="排程掃描"
           fi
@@ -102,8 +103,16 @@ jobs:
             EXTRA_ARGS="--no-ai"
           fi
           NOTIFY_FLAG=""
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.send_notify }}" = "true" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.send_notify }}" = "true" ]; then
             NOTIFY_FLAG="--force-notify"
+          fi
+          # 雙重勿擾護欄：排程若因 GitHub 佇列嚴重延遲跑到台北時間 21:00~07:59，強制靜音（網頁仍照常更新）
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            TPE_HOUR=$((10#$(date +%H)))
+            if [ "$TPE_HOUR" -lt 8 ] || [ "$TPE_HOUR" -ge 21 ]; then
+              echo "目前台北時間 $(date +%H:%M) 屬勿擾時段 (21:00~07:59)，排程延遲強制靜音不打擾，僅更新網頁報表。"
+              export RADAR_NOTIFY_ENABLED="false"
+            fi
           fi
           python -m radar.main --no-open $NOTIFY_FLAG $EXTRA_ARGS
 

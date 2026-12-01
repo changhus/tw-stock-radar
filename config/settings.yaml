@@ -56,3 +56,7 @@ web_server:
 notify:
   # 選填：支援逗號或換行分隔多通道，例如 ntfy://my-topic, discord://..., tgram://BOT_TOKEN/CHAT_ID, bark://KEY
   urls: ""
+  skip_weekend: true
+  # 勿擾時段護欄（台北時間）：僅允許 08:00 ~ 21:00 推播，避免雲端排程延遲在半夜／凌晨吵人
+  allow_start_hour: 8
+  allow_end_hour: 21

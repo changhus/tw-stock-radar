@@ -1,4 +1,5 @@
 from __future__ import annotations
+import datetime
 import hashlib
 import os
 import re
@@ -6,6 +7,32 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 import requests
+
+TAIPEI_TZ = datetime.timezone(datetime.timedelta(hours=8))
+
+
+def get_taipei_now() -> datetime.datetime:
+    """回傳目前台北時間 (UTC+8)，不依賴系統時區設定。"""
+    return datetime.datetime.now(datetime.timezone.utc).astimezone(TAIPEI_TZ)
+
+
+def is_within_notify_window(
+    now_dt: Optional[datetime.datetime] = None,
+    start_hour: int = 8,
+    end_hour: int = 21,
+) -> bool:
+    """確定性勿擾時段檢查：僅允許台北時間 [start_hour, end_hour) 內推播（預設 08:00~20:59），
+    徹底杜絕 GitHub Actions 排程延遲在半夜或凌晨四點吵醒使用者。
+    """
+    dt = now_dt if now_dt is not None else get_taipei_now()
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(TAIPEI_TZ)
+    hour = dt.hour
+    s = max(0, min(23, int(start_hour)))
+    e = max(1, min(24, int(end_hour)))
+    if s < e:
+        return s <= hour < e
+    return hour >= s or hour < e
 
 _SENSITIVE_PATTERNS = [
     re.compile(r"(bot[0-9A-Za-z:_-]{10,})", re.IGNORECASE),

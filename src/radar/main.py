@@ -38,7 +38,7 @@ from radar.fetchers.registry import SecurityRegistry
 from radar.fetchers.regulatory import RegulatoryAlertFetcher
 from radar.fetchers.valuation import fetch_valuation_snapshot
 from radar.ledger import append_signals_ledger
-from radar.notify import dispatch_notifications, format_action_grouped_summary
+from radar.notify import dispatch_notifications, format_action_grouped_summary, get_taipei_now, is_within_notify_window
 from radar.portfolio_store import load_holdings, load_portfolio_book, save_holdings, save_portfolio_book
 from radar.reporters.html_report import render_html_report, write_html_report
 from radar.reporters.markdown_report import render_markdown_report, write_markdown_report
@@ -783,11 +783,20 @@ def run_daily_radar(
     dedup_key = f"{latest_tdate}_{run_label}" if run_label else latest_tdate
     notify_enabled_env = str(os.getenv("RADAR_NOTIFY_ENABLED", "true")).strip().lower() not in ("0", "false", "no", "off")
     skip_weekend = bool(notify_cfg.get("skip_weekend", True))
-    is_weekend = datetime.datetime.now().weekday() >= 5  # 5=週六, 6=週日
+    now_tpe = get_taipei_now()
+    is_weekend = now_tpe.weekday() >= 5  # 5=週六, 6=週日
+    quiet_start_h = int(os.getenv("RADAR_NOTIFY_START_HOUR", str(notify_cfg.get("allow_start_hour", 8))))
+    quiet_end_h = int(os.getenv("RADAR_NOTIFY_END_HOUR", str(notify_cfg.get("allow_end_hour", 21))))
+    within_quiet_ok = is_within_notify_window(now_tpe, start_hour=quiet_start_h, end_hour=quiet_end_h)
     if not notify_enabled_env:
         notify_logs = ["已由 RADAR_NOTIFY_ENABLED=false 暫停推播"]
     elif skip_weekend and is_weekend and not force_notify:
         notify_logs = ["週末休市自動略過 Discord 推播（skip_weekend=true）"]
+    elif not within_quiet_ok and not force_notify:
+        notify_logs = [
+            f"目前台北時間 {now_tpe.strftime('%H:%M')} 為勿擾時段（僅允許 {quiet_start_h:02d}:00~{quiet_end_h:02d}:00），"
+            "已靜音略過 Discord 推播（網頁報表照常更新）"
+        ]
     else:
         notify_logs = dispatch_notifications(
             raw_urls=str(notify_cfg.get("urls", "")),
