@@ -284,3 +284,74 @@ def test_notify_quiet_hours_blocks_441am_and_workflow_uses_offpeak_daytime_cron(
     assert 'export RADAR_NOTIFY_ENABLED="false"' in wf_txt
     assert 'if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.send_notify }}" = "true" ]; then' not in wf_txt
 
+
+def test_name_reverse_lookup_clickable_screener_and_sector_volume_bar_html() -> None:
+    from radar.reporters.html_report import _render_wl_target_meta_html, _short_industry_label
+    from radar.schemas import (
+        DataGateResult,
+        FactorScores,
+        GateResult,
+        RiskAssessment,
+        StockReportRecord,
+        TechSnapshot,
+        ValuationSnapshot,
+        WatchlistItem,
+    )
+
+    assert _short_industry_label("電腦及週邊設備業", "6669") == "電腦週邊"
+    assert _short_industry_label("半導體業", "2330") == "半導體"
+    assert _short_industry_label("其他", "0050") == "ETF"
+    assert _short_industry_label("其他", "00679B") == "債券ETF"
+
+    up_html = _render_wl_target_meta_html("2330", "半導體業", 67300, 48000, 2.35)
+    assert "半導體" in up_html and "6.7萬張" in up_html and 'wl-vol-fill up' in up_html
+    dn_html = _render_wl_target_meta_html("2308", "電子零組件業", 3200, 5000, -1.8)
+    assert "電子零組件" in dn_html and "3,200張" in dn_html and 'wl-vol-fill down' in dn_html
+    fl_html = _render_wl_target_meta_html("2412", "通信網路業", 1500, 1500, 0.0)
+    assert "通信網路" in fl_html and 'wl-vol-fill flat' in fl_html
+
+    def _rec(code: str, name: str, ind: str, pct: float, vol: int) -> StockReportRecord:
+        return StockReportRecord(
+            item=WatchlistItem(code=code, name=name, market="TW", group="自選股1", groups=["自選股1"]),
+            data_gate=DataGateResult(passed=True),
+            tech=TechSnapshot(
+                date="2026-12-01", close=100.0, pct_change=pct, volume_lots=vol, vol_ma5_lots=3000,
+                ma5=99.0, ma10=98.0, ma20=97.0, ma60=95.0, kd_k=60.0, kd_d=55.0, rsi14=58.0,
+                macd_hist=0.5, atr14=2.0, support_20d=94.0, resistance_20d=108.0,
+                bias_ma5_pct=1.0, ma_bull_aligned=True, tech_score=70, tech_reasons=["多頭"],
+            ),
+            valuation=ValuationSnapshot(code=code, industry=ind, pe_ratio=15.0),
+            factors=FactorScores(
+                momentum=70.0, stability=70.0, chips=70.0, value=70.0, composite_score=70.0,
+                ref_buy_low=96.0, ref_buy_high=99.0, ref_stop_loss=92.0, ref_target_price=112.0,
+            ),
+            risk=RiskAssessment(risk_score=20.0, risk_level="low", risk_penalty=0.0, adjusted_score=70.0),
+            signal_gate=GateResult(passed=True, final_action="續抱", computed_rr=2.0),
+        )
+
+    scr = screen_quality_trend_stocks([_make_cand("8415", name="大國鋼", industry="鋼鐵工業")])
+    html = render_html_report(
+        records=[
+            _rec("2330", "台積電", "半導體業", 2.5, 45000),
+            _rec("2308", "台達電", "電子零組件業", -1.4, 2800),
+        ],
+        generated_at="2026-12-01 22:45:00",
+        model_id="rule-only",
+        elapsed_sec=1.0,
+        screener=scr,
+    )
+    assert "標的 / 類股量能" in html
+    assert 'class="wl-meta-row"' in html
+    assert 'class="wl-cat-tag"' in html
+    assert 'class="wl-vol-fill up"' in html
+    assert 'class="wl-vol-fill down"' in html
+    assert 'class="wl-row-grp-wrap"' not in html
+    # Section 02 clickable stock links & modal live loading
+    assert 'class="wl-stock-link scr-stock-link" data-stock-code="8415"' in html
+    assert "function renderChartDetailLoadingState(" in html
+    # Reverse lookup by stock name & suggestion menu
+    assert 'id="wl-suggest-menu"' in html
+    assert "function searchSecuritiesByQueryJs(" in html
+    assert "function lookupByNameOrCodeJs(" in html
+    assert "function syncPfNameReverseLookup()" in html
+

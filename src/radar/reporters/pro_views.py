@@ -90,6 +90,7 @@ def render_chart_detail_modal() -> str:
         <div class="sec-head" style="margin-bottom:8px;">
           <div id="cm-header-left"></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="cm-extra-actions" style="display:inline-flex;gap:6px;align-items:center;"></span>
             <button type="button" class="btn primary" id="cm-open-wb-btn" title="開啟 K 線工作台（週月K／布林／型態／畫線）、多維雷達、產業星鏈與基本面四圖">🛠️ 專業工作台（畫線／雷達／星鏈）</button>
             <button type="button" class="btn" id="cm-open-split-btn">🖥️ 左右分欄看盤室</button>
             <button type="button" class="btn" id="close-cm-btn">關閉</button>
@@ -336,7 +337,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             init_rows += (
                 f"<tr>"
                 f'<td class="mono dim">{idx}</td>'
-                f'<td class="l"><b>{_e(h.name)}</b> <span class="mono dim small">{_e(h.code)}</span>'
+                f'<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_e(h.code)}" data-stock-name="{_e(h.name)}" data-stock-market="{_e(h.market)}" title="點擊開啟互動 K 線 / MACD 與法人籌碼視窗"><b>{_e(h.name)}</b></a> <span class="mono dim small">{_e(h.code)}</span>'
                 f'<div class="small dim">{_e(h.industry)}</div></td>'
                 f'<td class="mono"><b>{h.close:.2f}</b></td>'
                 f'<td class="mono">{_fmt_signed_pct(h.pct_change)}</td>'
@@ -950,7 +951,7 @@ PRO_VIEWS_JS = r"""
         var luBadge = h.is_limit_up ? ' <span class="badge bad">漲停</span>' : (h.is_limit_down ? ' <span class="badge ok">跌停</span>' : '');
         return '<tr>' +
           '<td class="mono dim">' + (idx + 1) + '</td>' +
-          '<td class="l"><b>' + escHtml(h.name) + '</b> <span class="mono dim small">' + escHtml(h.code) + '</span>' + luBadge +
+          '<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(h.code) + '" data-stock-name="' + escHtml(h.name) + '" data-stock-market="' + escHtml(h.market || "TW") + '" title="點擊開啟互動 K 線 / MACD 與法人籌碼視窗"><b>' + escHtml(h.name) + '</b></a> <span class="mono dim small">' + escHtml(h.code) + '</span>' + luBadge +
           '<div class="small dim">' + escHtml(h.industry || "") + '</div></td>' +
           '<td class="mono"><b>' + Number(h.close).toFixed(2) + '</b></td>' +
           '<td class="mono">' + pctHtml + '</td>' +
@@ -1784,13 +1785,99 @@ PRO_VIEWS_JS = r"""
     }
   });
 
-  function openChartDetailModal(code, tfKey, nBars) {
-    if (!cmModalEl || !STOCK_SERIES || !STOCK_SERIES[code]) return;
-    cmActiveCode = code;
+  function syncChartModalExtraActions(code, name, market) {
+    var box = document.getElementById("cm-extra-actions");
+    if (!box) return;
+    var c = String(code || "").toUpperCase();
+    var html = '<button type="button" class="btn quick-add-btn" data-code="' + escHtml(c) + '" data-name="' + escHtml(name || c) + '" data-market="' + escHtml(market || "TW") + '">＋ 加自選</button>';
+    if (document.getElementById("stock-" + c)) {
+      html += '<button type="button" class="btn" id="cm-jump-card-btn" data-jump-card="' + escHtml(c) + '" title="跳至下方 05 個股深度卡片">📄 詳細報告</button>';
+    }
+    box.innerHTML = html;
+    if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
+    var jBtn = document.getElementById("cm-jump-card-btn");
+    if (jBtn) {
+      jBtn.addEventListener("click", function() {
+        var card = document.getElementById("stock-" + c);
+        if (cmModalEl) cmModalEl.classList.remove("open");
+        if (card) {
+          card.style.display = "";
+          card.scrollIntoView({ behavior: "smooth", block: "start" });
+          card.style.outline = "2px solid var(--accent-hi)";
+          setTimeout(function() { card.style.outline = ""; }, 1800);
+          if (floatBackBtn) floatBackBtn.style.display = "inline-flex";
+        }
+      });
+    }
+  }
+
+  function renderChartDetailLoadingState(code, metaOpt) {
+    var c = String(code || "").toUpperCase();
+    var cand = (typeof findMarketRowByCode === "function") ? findMarketRowByCode(c) : null;
+    var dir = (typeof lookupLocalDir === "function") ? lookupLocalDir(c) : null;
+    var nm = (metaOpt && metaOpt.name) || (cand && cand.n) || (dir && dir.name) || c;
+    var mkt = (metaOpt && metaOpt.market) || (cand && cand.m) || (dir && dir.market) || "TW";
+    var hdrEl = document.getElementById("cm-header-left");
+    if (hdrEl) {
+      var priceBit = (cand && cand.p > 0) ? ('<span class="mono" style="font-size:20px;font-weight:700;">' + Number(cand.p).toFixed(2) + '</span><span class="mono">' + fmtSignedHtml(cand.pct, true) + '</span>') : '';
+      var indBit = (cand && cand.i) ? ('<span class="badge accent">' + escHtml(cand.i) + '</span>') : '';
+      hdrEl.innerHTML =
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+        '<h2 style="margin:0;font-size:21px;">📊 ' + escHtml(nm) + ' <span class="mono dim">' + escHtml(c) + '.' + escHtml(mkt) + '</span></h2>' +
+        priceBit + indBit + '</div>';
+    }
+    syncChartModalExtraActions(c, nm, mkt);
+    var hoverBar = document.getElementById("cm-hover-bar");
+    if (hoverBar) hoverBar.innerHTML = '⏳ 正在向官方 FinMind 即時載入 <b>' + escHtml(nm) + ' (' + escHtml(c) + ')</b> 1 年互動 K 線、MACD 與三大法人籌碼…';
+    var klStage = document.getElementById("cm-kline-stage");
+    var mcStage = document.getElementById("cm-macd-stage");
+    if (klStage) klStage.innerHTML = '<div style="padding:36px 16px;text-align:center;" class="dim">⏳ 即時載入 <b>' + escHtml(nm) + ' ' + escHtml(c) + '</b> 1 年 K 線圖中，通常約 1 秒內完成…</div>';
+    if (mcStage) mcStage.innerHTML = '';
+    var stStrip = document.getElementById("cm-stats-strip");
+    if (stStrip) {
+      if (cand) {
+        var peS = (cand.pe !== null && cand.pe !== undefined) ? Number(cand.pe).toFixed(1) : "–";
+        var pbS = (cand.pb !== null && cand.pb !== undefined) ? Number(cand.pb).toFixed(2) : "–";
+        var dyS = (cand.dy !== null && cand.dy !== undefined) ? Number(cand.dy).toFixed(1) + "%" : "–";
+        var yoyS = (cand.yoy !== null && cand.yoy !== undefined) ? fmtSignedHtml(cand.yoy, true) : "–";
+        var tmS = cand.tm ? (Number(cand.tm) / 100).toFixed(2) + "億" : "–";
+        stStrip.innerHTML = '全市場快照（' + escHtml(cand.i || "") + '）：成交額 <b>' + tmS + '</b> ｜ PE / PB <b>' + peS + ' / ' + pbS + '</b> ｜ 殖利率 <b>' + dyS + '</b> ｜ 月營收YoY ' + yoyS + ' ｜ 5日法人 ' + fmtSignedHtml(cand.f5, false) + ' / ' + fmtSignedHtml(cand.t5, false) + ' 張';
+      } else {
+        stStrip.textContent = '正在載入標的量化指標與法人籌碼…';
+      }
+    }
+  }
+
+  function openChartDetailModal(code, tfKey, nBars, metaOpt) {
+    if (!cmModalEl || !code) return;
+    var c = String(code || "").trim().toUpperCase();
+    cmActiveCode = c;
     cmTfKey = tfKey || "1m";
     cmBarsCount = nBars || 22;
     cmModalEl.classList.add("open");
-    renderChartDetailModal();
+    var hasSeries = !!(STOCK_SERIES && STOCK_SERIES[c] && Array.isArray(STOCK_SERIES[c].ohlc) && STOCK_SERIES[c].ohlc.length);
+    if (hasSeries) {
+      renderChartDetailModal();
+      syncChartModalExtraActions(c, STOCK_SERIES[c].name, STOCK_SERIES[c].market);
+      return;
+    }
+    renderChartDetailLoadingState(c, metaOpt);
+    if (typeof fetchSingleLocalStock === "function") {
+      fetchSingleLocalStock(c, false).then(function() {
+        if (!cmModalEl.classList.contains("open") || cmActiveCode !== c) return;
+        if (STOCK_SERIES && STOCK_SERIES[c] && Array.isArray(STOCK_SERIES[c].ohlc) && STOCK_SERIES[c].ohlc.length) {
+          renderChartDetailModal();
+          syncChartModalExtraActions(c, STOCK_SERIES[c].name, STOCK_SERIES[c].market);
+        } else {
+          var klStage = document.getElementById("cm-kline-stage");
+          if (klStage) {
+            klStage.innerHTML = '<div style="padding:28px 16px;text-align:center;" class="dim">暫時無法從官方 FinMind 取得 <b>' + escHtml(c) + '</b> K 線資料（可能離線或暫時限速）<div style="margin-top:10px;"><button type="button" class="btn primary" id="cm-retry-fetch-btn">↻ 重新載入 K 線</button></div></div>';
+            var rb = document.getElementById("cm-retry-fetch-btn");
+            if (rb) rb.addEventListener("click", function() { openChartDetailModal(c, cmTfKey, cmBarsCount, metaOpt); });
+          }
+        }
+      });
+    }
   }
 
   var closeCmBtn = document.getElementById("close-cm-btn");
@@ -1860,7 +1947,17 @@ PRO_VIEWS_JS = r"""
     e.preventDefault();
     var sCode = String(stockLink.getAttribute("data-stock-code") || "").trim().toUpperCase();
     if (!sCode) return;
+    var sName = stockLink.getAttribute("data-stock-name") || "";
+    var sMarket = stockLink.getAttribute("data-stock-market") || "";
     lastWlScrollY = window.scrollY || window.pageYOffset || 0;
+    var isFromScreener = stockLink.classList.contains("scr-stock-link");
+    var activeTfBtn0 = document.querySelector("#master-tf-tabs button.primary[data-tf-key]");
+    var curKey0 = activeTfBtn0 ? activeTfBtn0.getAttribute("data-tf-key") : "1m";
+    var curBars0 = activeTfBtn0 ? (parseInt(activeTfBtn0.getAttribute("data-tf-bars"), 10) || 22) : 22;
+    if (isFromScreener) {
+      openChartDetailModal(sCode, curKey0, curBars0, { name: sName, market: sMarket });
+      return;
+    }
     var card = document.getElementById("stock-" + sCode);
     if (card) {
       card.style.display = "";
@@ -1870,15 +1967,7 @@ PRO_VIEWS_JS = r"""
       if (floatBackBtn) floatBackBtn.style.display = "inline-flex";
       return;
     }
-    var activeTfBtn0 = document.querySelector("#master-tf-tabs button.primary[data-tf-key]");
-    var curKey0 = activeTfBtn0 ? activeTfBtn0.getAttribute("data-tf-key") : "1m";
-    var curBars0 = activeTfBtn0 ? (parseInt(activeTfBtn0.getAttribute("data-tf-bars"), 10) || 22) : 22;
-    if (STOCK_SERIES && STOCK_SERIES[sCode]) {
-      openChartDetailModal(sCode, curKey0, curBars0);
-    } else {
-      if (typeof queueFetchLocalStocks === "function") queueFetchLocalStocks([sCode], false);
-      if (typeof showToast === "function") showToast("⏳ 正在補抓 " + sCode + " 完整 K 線與法人籌碼，請稍候再點一次即可開啟互動視窗");
-    }
+    openChartDetailModal(sCode, curKey0, curBars0, { name: sName, market: sMarket });
   });
   document.addEventListener("keydown", function(e) {
     if (e.key === "Escape" && floatBackBtn && floatBackBtn.style.display !== "none") {
@@ -2099,7 +2188,7 @@ PRO_VIEWS_JS = r"""
       var w400Sub = (r.w400 !== null && r.w400 !== undefined) ? (' · 🐋大戶 ' + Number(r.w400).toFixed(0) + '%') : '';
       var smrSub = (r.smr !== null && r.smr !== undefined && r.smr >= 10) ? (' · 🔥券資比 ' + Number(r.smr).toFixed(1) + '%') : '';
       return '<tr>' +
-        '<td class="l"><b>' + escHtml(r.n) + '</b> <span class="mono dim small">' + escHtml(r.c) + '.' + escHtml(r.m) + '</span>' + alTag +
+        '<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(r.c) + '" data-stock-name="' + escHtml(r.n) + '" data-stock-market="' + escHtml(r.m) + '" title="點擊開啟互動 K 線 / MACD 與法人籌碼視窗"><b>' + escHtml(r.n) + '</b></a> <span class="mono dim small">' + escHtml(r.c) + '.' + escHtml(r.m) + '</span>' + alTag +
         '<div class="small dim">' + escHtml(r.i) + w400Sub + smrSub + '</div></td>' +
         '<td class="col-act">' + renderCustomCandRiskHtml(r) + '</td>' +
         '<td class="mono"><b>' + Number(r.p).toFixed(2) + '</b></td>' +

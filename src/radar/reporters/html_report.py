@@ -2,6 +2,7 @@ from __future__ import annotations
 import datetime
 import html
 import json
+import math
 import os
 from pathlib import Path
 from typing import Optional
@@ -65,6 +66,86 @@ def _fmt_pct(val: Optional[float], digits: int = 2) -> str:
     cls = "up" if val > 0 else ("down" if val < 0 else "")
     sign = "+" if val > 0 else ""
     return f'<span class="{cls}">{sign}{val:.{digits}f}%</span>'
+
+
+def _short_industry_label(raw_ind: str, code: str = "") -> str:
+    """精簡官方產業／ETF 類別標籤（專供 01 看盤室「標的 / 類股量能」顯示）。"""
+    c = (code or "").strip().upper()
+    if c.startswith("00"):
+        return "債券ETF" if c.endswith("B") else "ETF"
+    s = (raw_ind or "").strip()
+    mapping = {
+        "電腦及週邊設備業": "電腦週邊",
+        "電腦及週邊設備": "電腦週邊",
+        "電子零組件業": "電子零組件",
+        "半導體業": "半導體",
+        "金融保險業": "金融保險",
+        "通信網路業": "通信網路",
+        "生技醫療業": "生技醫療",
+        "其他電子業": "其他電子",
+        "電子通路業": "電子通路",
+        "資訊服務業": "資訊服務",
+        "光電業": "光電",
+        "航運業": "航運",
+        "鋼鐵工業": "鋼鐵",
+        "塑膠工業": "塑膠",
+        "化學工業": "化學",
+        "汽車工業": "汽車",
+        "水泥工業": "水泥",
+        "食品工業": "食品",
+        "橡膠工業": "橡膠",
+        "造紙工業": "造紙",
+        "紡織纖維": "紡織",
+        "油電燃氣業": "油電燃氣",
+        "文化創意業": "文創",
+        "其他業": "其他",
+    }
+    if s in mapping:
+        return mapping[s]
+    if s.endswith("工業") and len(s) > 3:
+        s = s[:-2]
+    elif s.endswith("業") and len(s) > 2:
+        s = s[:-1]
+    return s or "個股"
+
+
+def _render_wl_target_meta_html(
+    code: str,
+    industry: str,
+    vol_lots: Optional[int],
+    vol_ma5_lots: Optional[int],
+    today_pct: Optional[float],
+) -> str:
+    """產出 01 標的名稱下方的「股票類別 ＋ 依今日漲跌著色之成交張數短桿」。"""
+    cat_lbl = _short_industry_label(industry, code)
+    vl = max(0, int(vol_lots or 0))
+    vma5 = max(0, int(vol_ma5_lots or 0))
+    pct = float(today_pct) if today_pct is not None else 0.0
+    tone = "up" if pct > 0 else ("down" if pct < 0 else "flat")
+    if vl >= 10000:
+        vol_txt = f"{vl / 10000:.1f}萬張"
+    elif vl > 0:
+        vol_txt = f"{vl:,}張"
+    else:
+        vol_txt = "–"
+    if vl > 0 and vma5 > 0:
+        vr = vl / vma5
+        bar_pct = min(100, max(12, int(round(vr * 45.0))))
+        vol_tip = f"今日成交 {vl:,} 張｜5日均量 {vma5:,} 張（量比 {vr:.2f}x）｜配色依今日漲跌（紅漲／綠跌／灰平）"
+    elif vl > 0:
+        bar_pct = min(100, max(14, int(round(math.log10(vl + 1.0) * 22.0))))
+        vol_tip = f"今日成交 {vl:,} 張｜配色依今日漲跌（紅漲／綠跌／灰平）"
+    else:
+        bar_pct = 0
+        vol_tip = "尚無今日成交量資料"
+    return (
+        f'<div class="wl-meta-row">'
+        f'<span class="wl-cat-tag" title="股票類別：{_esc(industry or cat_lbl)}">{_esc(cat_lbl)}</span>'
+        f'<span class="wl-vol-chip {tone}" title="{_esc(vol_tip)}">'
+        f'<span class="wl-vol-track"><span class="wl-vol-fill {tone}" style="width:{bar_pct}%"></span></span>'
+        f'<span class="wl-vol-txt mono {tone}">{_esc(vol_txt)}</span>'
+        f'</span></div>'
+    )
 
 
 def _fmt_lots(val: Optional[int]) -> str:
@@ -309,7 +390,7 @@ def _render_screener_section(
         rows_html.append(
             f'<tr data-scr-cat="{cat_key}" data-scr-themes="{_esc(themes_attr)}">'
             f'<td class="col-act"><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div>{_constitution_badges_html(eff_sig_tags)}</td>'
-            f'<td class="l"><b>{_esc(p.name)}</b> <span class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</span></td>'
+            f'<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="點擊開啟互動 K 線 / MACD 與法人籌碼分析視窗"><b>{_esc(p.name)}</b></a> <span class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</span></td>'
             f'<td class="l small">{theme_badges}<div class="dim">{_esc(p.industry)}</div></td>'
             f'<td class="mono">{p.close:.2f}</td>'
             f'<td class="mono">{_fmt_pct(p.pct_change)}</td>'
@@ -968,6 +1049,7 @@ def render_html_report(
                     "i": c_row.industry,
                     "p": c_row.close,
                     "pct": c_row.pct_change,
+                    "vl": c_row.volume_lots,
                     "tm": c_row.turnover_m,
                     "pe": c_row.pe_ratio,
                     "pb": c_row.pb_ratio,
@@ -1106,11 +1188,20 @@ def render_html_report(
                 reg_badges += ' <span class="badge bad" title="' + _esc(al.period or al.measures) + '">🚫處置</span>'
             elif al.alert_type == "notice":
                 reg_badges += f' <span class="badge warn" title="{_esc(al.reason[:60])}">⚠️注意</span>'
+        cu_ov = r.item.code.upper()
+        ov_ind = cand_ind_map.get(cu_ov) or (r.valuation.industry if (r.valuation and r.valuation.industry) else "")
+        meta_row_html = _render_wl_target_meta_html(
+            r.item.code,
+            ov_ind,
+            r.tech.volume_lots,
+            r.tech.vol_ma5_lots,
+            r.tech.pct_change,
+        )
         overview_rows.append(
             f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
             f'<td class="tf-rank"><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></td>'
             f'<td class="l col-target"><a href="#stock-{_esc(r.item.code)}" class="wl-stock-link" data-stock-code="{_esc(r.item.code)}" title="點擊檢視個股詳細報告"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
-            f'<div class="wl-row-grp-wrap" style="margin-top:2px;display:flex;gap:3px;flex-wrap:wrap;">{grp_badges}</div></td>'
+            f'{meta_row_html}</td>'
             f'<td class="mono tf-close"><div>{r.tech.close:.2f}</div><div class="today-chg">今 {_fmt_pct(r.tech.pct_change)}</div></td>'
             f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
             f'<td class="kline-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
@@ -1478,6 +1569,23 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .wl-tab-rename-ic:hover {{ opacity: 1; background: rgba(255,255,255,0.22); }}
 #pf-tbody tr.pf-editing-row {{ background: var(--accent-soft); outline: 1.5px solid var(--accent-hi); }}
 .scr-chip-day-btn {{ padding: 3px 9px; font-size: 13px; min-width: 42px; }}
+.wl-suggest-menu {{ display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; margin: 2px 0 8px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
+.wl-suggest-item {{ display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 13px; cursor: pointer; transition: all 0.12s; }}
+.wl-suggest-item:hover {{ border-color: var(--accent-hi); background: var(--accent-soft); color: var(--accent-hi); }}
+.scr-stock-link {{ color: var(--accent-hi); text-decoration: none; cursor: pointer; }}
+.scr-stock-link:hover {{ text-decoration: underline; }}
+.wl-meta-row {{ margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }}
+.wl-cat-tag {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.35; background: var(--chip); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; max-width: 74px; overflow: hidden; text-overflow: ellipsis; }}
+.wl-vol-chip {{ display: inline-flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }}
+.wl-vol-track {{ display: inline-block; width: 38px; height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; border: 1px solid var(--border); vertical-align: middle; }}
+.wl-vol-fill {{ display: block; height: 100%; border-radius: 999px; transition: width 0.2s ease; }}
+.wl-vol-fill.up {{ background: var(--up); }}
+.wl-vol-fill.down {{ background: var(--down); }}
+.wl-vol-fill.flat {{ background: var(--muted); }}
+.wl-vol-txt {{ font-size: 11px; font-weight: 600; }}
+.wl-vol-txt.up {{ color: var(--up); }}
+.wl-vol-txt.down {{ color: var(--down); }}
+.wl-vol-txt.flat {{ color: var(--muted); }}
 .budget-guard-bar {{ padding: 10px 14px; border-radius: 10px; background: var(--sub); border: 1px solid var(--border); margin-bottom: 12px; }}
 .bgb-top {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }}
 .budget-track {{ height: 9px; border-radius: 999px; background: var(--chip); overflow: hidden; }}
@@ -1667,7 +1775,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <thead id="overview-thead">
           <tr>
             <th class="th-sort" data-ov-sort="rank" title="點擊排序（先遞減，再點切換遞增）">#<span class="sort-ind">⇅</span></th>
-            <th class="l col-target th-sort" data-ov-sort="code" title="點擊依代號排序">標的 / 標籤<span class="sort-ind">⇅</span></th>
+            <th class="l col-target th-sort" data-ov-sort="code" title="點擊依代號排序；下方顯示股票類別與依今日漲跌著色之成交張數短桿">標的 / 類股量能<span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="close" title="點擊依現價排序（下方固定顯示今日即時漲跌）">現價<span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="pct" title="點擊依所選週期漲跌幅排序"><span id="th-pct-lbl">1個月漲跌</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="kline" title="點擊依所選週期 K 線強弱排序"><span id="th-kline-lbl">1個月K線</span><span class="sort-ind">⇅</span></th>
@@ -1716,8 +1824,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="tab-bar" id="wl-modal-group-tabs" style="margin:8px 0 8px;padding:6px 8px;"></div>
 
     <div class="form-row">
-      <input type="text" id="wl-code" placeholder="代號 如 2412">
-      <input type="text" id="wl-name" placeholder="自動帶出官方簡稱">
+      <input type="text" id="wl-code" placeholder="代號或股名 如 2412 / 台積電" autocomplete="off">
+      <input type="text" id="wl-name" placeholder="輸入股名可反推代號（如 台積電）" autocomplete="off">
       <select id="wl-market">
         <option value="TW">上市 TW</option>
         <option value="TWO">上櫃 TWO</option>
@@ -1732,6 +1840,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       </datalist>
       <button type="button" class="btn primary" id="wl-add-btn">＋ 新增</button>
     </div>
+    <div id="wl-suggest-menu" class="wl-suggest-menu" style="display:none;"></div>
     <input type="hidden" id="wl-kw" value="">
 
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 6px;">
@@ -2219,7 +2328,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
 
-  // 離線內嵌字典 + 線上控制台雙層查詢
+  // 離線內嵌字典 + 名稱反推代號搜尋引擎 + 線上控制台雙層查詢
   function lookupLocalDir(rawCode) {{
     var c = String(rawCode || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
     var rec = SECURITY_DIRECTORY[c];
@@ -2227,6 +2336,80 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       return {{ code: c, name: rec[0], market: rec[1] || "TW", security_type: rec[2] || (c.startsWith("00") ? "etf" : "stock") }};
     }}
     return null;
+  }}
+
+  var _SEC_SEARCH_CACHE = null;
+  function getAllSecurityEntriesJs() {{
+    if (_SEC_SEARCH_CACHE) return _SEC_SEARCH_CACHE;
+    var map = {{}};
+    function upsert(code, name, market, secType, ind) {{
+      var c = normCodeJs(code);
+      var nm = String(name || "").trim();
+      if (!c || !nm) return;
+      if (!map[c]) {{
+        map[c] = {{
+          code: c,
+          name: nm,
+          market: (String(market || "TW").toUpperCase() === "TWO" ? "TWO" : "TW"),
+          security_type: secType || (c.indexOf("00") === 0 ? (/^00\\d+B$/i.test(c) ? "bond_etf" : "etf") : "stock"),
+          industry: ind || "",
+          normName: nm.toUpperCase().replace(/[\\s*\\-‐‑–—]/g, "")
+        }};
+      }} else {{
+        if (!map[c].industry && ind) map[c].industry = ind;
+      }}
+    }}
+    Object.keys(SECURITY_DIRECTORY || {{}}).forEach(function(c) {{
+      var rec = SECURITY_DIRECTORY[c];
+      if (Array.isArray(rec) && rec[0]) upsert(c, rec[0], rec[1] || "TW", rec[2] || "", "");
+    }});
+    (ALL_MARKET_CANDIDATES || []).forEach(function(r) {{
+      if (r && r.c && r.n) upsert(r.c, r.n, r.m || "TW", "", r.i || "");
+    }});
+    (INITIAL_WATCHLIST || []).forEach(function(it) {{
+      if (it && it.code && it.name) upsert(it.code, it.name, it.market || "TW", "", "");
+    }});
+    _SEC_SEARCH_CACHE = Object.keys(map).map(function(k) {{ return map[k]; }});
+    return _SEC_SEARCH_CACHE;
+  }}
+
+  function searchSecuritiesByQueryJs(rawQuery, limit) {{
+    var q = String(rawQuery || "").trim();
+    if (!q) return [];
+    var qUp = q.toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var qNorm = qUp.replace(/[\\s*\\-‐‑–—]/g, "");
+    var lim = limit || 8;
+    var list = getAllSecurityEntriesJs();
+    var scored = [];
+    for (var i = 0; i < list.length; i++) {{
+      var it = list[i];
+      var rank = 0;
+      if (it.code === qUp) rank = 100;
+      else if (it.name.toUpperCase() === qUp || it.normName === qNorm) rank = 95;
+      else if (it.name.toUpperCase().indexOf(qUp) === 0 || (qNorm && it.normName.indexOf(qNorm) === 0)) rank = 80;
+      else if (it.code.indexOf(qUp) === 0) rank = 70;
+      else if (it.name.toUpperCase().indexOf(qUp) >= 0 || (qNorm && it.normName.indexOf(qNorm) >= 0)) rank = 55;
+      if (rank > 0) scored.push({{ item: it, rank: rank }});
+    }}
+    scored.sort(function(a, b) {{
+      if (b.rank !== a.rank) return b.rank - a.rank;
+      if (a.item.name.length !== b.item.name.length) return a.item.name.length - b.item.name.length;
+      return a.item.code.localeCompare(b.item.code, "en", {{ numeric: true }});
+    }});
+    return scored.slice(0, lim).map(function(x) {{ return x.item; }});
+  }}
+
+  function lookupByNameOrCodeJs(rawQuery) {{
+    var q = String(rawQuery || "").trim();
+    if (!q) return null;
+    var byCode = lookupLocalDir(q);
+    if (byCode) return byCode;
+    var hits = searchSecuritiesByQueryJs(q, 5);
+    if (!hits.length) return null;
+    var qUp = q.toUpperCase();
+    var qNorm = qUp.replace(/[\\s*\\-‐‑–—]/g, "");
+    var exact = hits.find(function(h) {{ return h.name.toUpperCase() === qUp || h.normName === qNorm || h.code === qUp; }});
+    return exact || hits[0];
   }}
 
   function lookupOfficialCode(rawCode, onFound) {{
@@ -2578,7 +2761,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var sTagsHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(rt.tags) : "";
       return '<tr data-scr-cat="' + catKey + '">' +
         '<td class="col-act"><div><span class="badge ' + actCls + '" title="量化初篩（' + escHtml(p.recommendation) + '）：買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">' + escHtml(dispRec) + '</span> ' + rBadgeHtml + '</div>' + sTagsHtml + '</td>' +
-        '<td class="l"><b>' + escHtml(p.name) + '</b> <span class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</span></td>' +
+        '<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="點擊開啟互動 K 線 / MACD 與法人籌碼分析視窗"><b>' + escHtml(p.name) + '</b></a> <span class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</span></td>' +
         '<td class="l small">' + tags + '<div class="dim">' + escHtml(p.industry || "") + '</div></td>' +
         '<td class="mono">' + Number(p.close || 0).toFixed(2) + '</td>' +
         '<td class="mono">' + fmtSignedHtml(p.pct_change, true) + '</td>' +
@@ -3375,23 +3558,127 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
 
-  document.getElementById("wl-code").addEventListener("blur", function() {{
-    var code = this.value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
-    if (!code) return;
-    lookupOfficialCode(code, function(info) {{
-      document.getElementById("wl-name").value = info.name;
-      document.getElementById("wl-market").value = info.market;
-      showWlStatus("已帶出官方簡稱：" + info.code + " " + info.name + "（" + info.market + "）", "ok");
+  var wlCodeEl = document.getElementById("wl-code");
+  var wlNameEl = document.getElementById("wl-name");
+  var wlMarketEl = document.getElementById("wl-market");
+  var wlSuggestEl = document.getElementById("wl-suggest-menu");
+
+  function fillWlSecurityInputs(info, statusPrefix) {{
+    if (!info) return;
+    if (wlCodeEl) wlCodeEl.value = info.code;
+    if (wlNameEl) wlNameEl.value = info.name;
+    if (wlMarketEl && info.market) wlMarketEl.value = info.market;
+    if (wlSuggestEl) {{ wlSuggestEl.style.display = "none"; wlSuggestEl.innerHTML = ""; }}
+    showWlStatus((statusPrefix || "✓ 已帶出官方標的：") + info.code + " " + info.name + "（" + (info.market || "TW") + "）", "ok");
+  }}
+
+  function renderWlSuggestions(query) {{
+    if (!wlSuggestEl) return;
+    var q = String(query || "").trim();
+    if (!q) {{ wlSuggestEl.style.display = "none"; wlSuggestEl.innerHTML = ""; return; }}
+    var matches = searchSecuritiesByQueryJs(q, 8);
+    if (!matches.length) {{ wlSuggestEl.style.display = "none"; wlSuggestEl.innerHTML = ""; return; }}
+    wlSuggestEl.innerHTML = '<span class="small dim" style="align-self:center;">🔎 點選帶入：</span>' + matches.map(function(m) {{
+      return '<button type="button" class="wl-suggest-item" data-sug-code="' + escHtml(m.code) + '" data-sug-name="' + escHtml(m.name) + '" data-sug-mkt="' + escHtml(m.market) + '">' +
+        '<b class="mono">' + escHtml(m.code) + '</b> ' + escHtml(m.name) + ' <span class="small dim">(' + escHtml(m.market) + ')</span></button>';
+    }}).join("");
+    wlSuggestEl.style.display = "flex";
+  }}
+
+  if (wlSuggestEl) {{
+    wlSuggestEl.addEventListener("mousedown", function(e) {{
+      var b = e.target.closest("button.wl-suggest-item[data-sug-code]");
+      if (!b) return;
+      e.preventDefault();
+      fillWlSecurityInputs({{
+        code: b.getAttribute("data-sug-code"),
+        name: b.getAttribute("data-sug-name"),
+        market: b.getAttribute("data-sug-mkt") || "TW"
+      }}, "✓ 已選定標的：");
     }});
-  }});
+  }}
+
+  if (wlCodeEl) {{
+    wlCodeEl.addEventListener("input", function() {{
+      var v = this.value.trim();
+      if (!v) {{ renderWlSuggestions(""); return; }}
+      var exact = lookupLocalDir(v);
+      if (exact) {{
+        if (wlNameEl) wlNameEl.value = exact.name;
+        if (wlMarketEl) wlMarketEl.value = exact.market;
+        renderWlSuggestions("");
+        return;
+      }}
+      if (/[^0-9A-Za-z.]/.test(v) || v.length >= 2) renderWlSuggestions(v);
+    }});
+    wlCodeEl.addEventListener("blur", function() {{
+      var raw = this.value.trim();
+      if (!raw) return;
+      if (/[^0-9A-Za-z.]/.test(raw)) {{
+        var rev = lookupByNameOrCodeJs(raw);
+        if (rev) {{ fillWlSecurityInputs(rev, "✓ 已由股名反推代號："); return; }}
+      }}
+      var code = normCodeJs(raw);
+      if (!code) return;
+      lookupOfficialCode(code, function(info) {{
+        fillWlSecurityInputs(info, "已帶出官方簡稱：");
+      }});
+    }});
+  }}
+
+  if (wlNameEl) {{
+    wlNameEl.addEventListener("input", function() {{
+      var q = this.value.trim();
+      if (!q) {{ renderWlSuggestions(""); return; }}
+      var matches = searchSecuritiesByQueryJs(q, 8);
+      var qUp = q.toUpperCase();
+      var qNorm = qUp.replace(/[\\s*\\-‐‑–—]/g, "");
+      var exact = matches.find(function(m) {{ return m.name.toUpperCase() === qUp || m.normName === qNorm; }});
+      if (exact) {{
+        if (wlCodeEl) wlCodeEl.value = exact.code;
+        if (wlMarketEl) wlMarketEl.value = exact.market;
+        showWlStatus("✓ 已由名稱反推代號：" + exact.code + " " + exact.name + "（" + exact.market + "）", "ok");
+      }}
+      renderWlSuggestions(q);
+    }});
+    wlNameEl.addEventListener("blur", function() {{
+      var q = this.value.trim();
+      if (!q) return;
+      var curCode = normCodeJs(wlCodeEl ? wlCodeEl.value : "");
+      if (!curCode || !lookupLocalDir(curCode)) {{
+        var rev = lookupByNameOrCodeJs(q);
+        if (rev) fillWlSecurityInputs(rev, "✓ 已由名稱反推代號：");
+      }}
+    }});
+    wlNameEl.addEventListener("keydown", function(e) {{
+      if (e.key === "Enter") {{
+        e.preventDefault();
+        var rev = lookupByNameOrCodeJs(this.value.trim());
+        if (rev) fillWlSecurityInputs(rev, "✓ 已由名稱反推代號：");
+      }}
+    }});
+  }}
 
   document.getElementById("wl-add-btn").addEventListener("click", function() {{
-    var code = normCodeJs(document.getElementById("wl-code").value);
+    var rawCodeVal = document.getElementById("wl-code").value.trim();
+    var code = normCodeJs(rawCodeVal);
     var name = document.getElementById("wl-name").value.trim();
     var market = document.getElementById("wl-market").value;
     var grp = (document.getElementById("wl-group") ? document.getElementById("wl-group").value.trim() : "") || DEFAULT_OWNERS[0] || "自選股1";
     var kw = document.getElementById("wl-kw").value.trim();
-    if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{ showWlStatus("請輸入有效台股代號（4~6 碼，如 2412、6263、00981A）", "warn"); return; }}
+    if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{
+      var revAdd = lookupByNameOrCodeJs(name || rawCodeVal);
+      if (revAdd) {{
+        code = revAdd.code;
+        name = revAdd.name;
+        market = revAdd.market || market;
+        if (wlCodeEl) wlCodeEl.value = code;
+        if (wlNameEl) wlNameEl.value = name;
+        if (wlMarketEl) wlMarketEl.value = market;
+      }}
+    }}
+    if (wlSuggestEl) {{ wlSuggestEl.style.display = "none"; wlSuggestEl.innerHTML = ""; }}
+    if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{ showWlStatus("查無此股票，請輸入有效代號（如 2330）或正確台股名稱（如 台積電）", "warn"); return; }}
     if (DEFAULT_OWNERS.indexOf(grp) < 0 && customOwners.indexOf(grp) < 0) customOwners.push(grp);
     var existing = watchlist.find(function(x) {{ return normCodeJs(x.code) === code; }});
     if (existing) {{
@@ -3536,6 +3823,77 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
 
+  function shortIndustryLabelJs(rawInd, code) {{
+    var c = normCodeJs(code);
+    if (c.indexOf("00") === 0) return /^00\\d+B$/i.test(c) ? "債券ETF" : "ETF";
+    var s = String(rawInd || "").trim();
+    var mp = {{
+      "電腦及週邊設備業": "電腦週邊",
+      "電腦及週邊設備": "電腦週邊",
+      "電子零組件業": "電子零組件",
+      "半導體業": "半導體",
+      "金融保險業": "金融保險",
+      "通信網路業": "通信網路",
+      "生技醫療業": "生技醫療",
+      "其他電子業": "其他電子",
+      "電子通路業": "電子通路",
+      "資訊服務業": "資訊服務",
+      "光電業": "光電",
+      "航運業": "航運",
+      "鋼鐵工業": "鋼鐵",
+      "塑膠工業": "塑膠",
+      "化學工業": "化學",
+      "汽車工業": "汽車",
+      "水泥工業": "水泥",
+      "食品工業": "食品",
+      "橡膠工業": "橡膠",
+      "造紙工業": "造紙",
+      "紡織纖維": "紡織",
+      "油電燃氣業": "油電燃氣",
+      "文化創意業": "文創",
+      "其他業": "其他"
+    }};
+    if (mp[s]) return mp[s];
+    if (s.length > 3 && s.slice(-2) === "工業") s = s.slice(0, -2);
+    else if (s.length > 2 && s.slice(-1) === "業") s = s.slice(0, -1);
+    return s || "個股";
+  }}
+
+  function renderWlTargetMetaHtmlJs(code, packOpt, candOpt) {{
+    var c = normCodeJs(code);
+    var pack = packOpt || ((typeof STOCK_SERIES === "object" && STOCK_SERIES && STOCK_SERIES[c]) ? STOCK_SERIES[c] : null);
+    var cand = candOpt || ((typeof findMarketRowByCode === "function") ? findMarketRowByCode(c) : null);
+    var rawInd = (pack && pack.industry) || (cand && (cand.i || cand.ind)) || "";
+    var catLbl = shortIndustryLabelJs(rawInd, c);
+    var vl = (pack && Number(pack.vol_lots) > 0) ? Math.round(Number(pack.vol_lots)) : ((cand && Number(cand.vl) > 0) ? Math.round(Number(cand.vl)) : 0);
+    var vma5 = (pack && Number(pack.vol_ma5_lots) > 0) ? Math.round(Number(pack.vol_ma5_lots)) : 0;
+    if (!vma5 && pack && Array.isArray(pack.vols) && pack.vols.length) {{
+      var vs = pack.vols.slice(-5);
+      var vSum = 0; vs.forEach(function(x) {{ vSum += Number(x) || 0; }});
+      vma5 = Math.round(vSum / vs.length);
+    }}
+    var pct = (pack && pack.pct !== null && pack.pct !== undefined && isFinite(Number(pack.pct)))
+      ? Number(pack.pct)
+      : ((cand && cand.pct !== null && cand.pct !== undefined && isFinite(Number(cand.pct))) ? Number(cand.pct) : 0);
+    var tone = pct > 0 ? "up" : (pct < 0 ? "down" : "flat");
+    var volTxt = vl >= 10000 ? ((vl / 10000).toFixed(1) + "萬張") : (vl > 0 ? (vl.toLocaleString() + "張") : "–");
+    var barPct = 0, volTip = "尚無今日成交量資料";
+    if (vl > 0 && vma5 > 0) {{
+      var vr = vl / vma5;
+      barPct = Math.min(100, Math.max(12, Math.round(vr * 45)));
+      volTip = "今日成交 " + vl.toLocaleString() + " 張｜5日均量 " + vma5.toLocaleString() + " 張（量比 " + vr.toFixed(2) + "x）｜配色依今日漲跌（紅漲／綠跌／灰平）";
+    }} else if (vl > 0) {{
+      barPct = Math.min(100, Math.max(14, Math.round((Math.log(vl + 1) / Math.LN10) * 22)));
+      volTip = "今日成交 " + vl.toLocaleString() + " 張｜配色依今日漲跌（紅漲／綠跌／灰平）";
+    }}
+    return '<div class="wl-meta-row">' +
+      '<span class="wl-cat-tag" title="股票類別：' + escHtml(rawInd || catLbl) + '">' + escHtml(catLbl) + '</span>' +
+      '<span class="wl-vol-chip ' + tone + '" title="' + escHtml(volTip) + '">' +
+      '<span class="wl-vol-track"><span class="wl-vol-fill ' + tone + '" style="width:' + barPct + '%"></span></span>' +
+      '<span class="wl-vol-txt mono ' + tone + '">' + escHtml(volTxt) + '</span>' +
+      '</span></div>';
+  }}
+
   function ensureOverviewRowForWatchlistItem(it) {{
     var tbody = document.getElementById("overview-tbody");
     if (!tbody || !it || !it.code) return;
@@ -3565,7 +3923,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var regBadges = "";
     if (cand && cand.disp) regBadges += ' <span class="badge bad">🚫處置</span>';
     else if (cand && cand.not) regBadges += ' <span class="badge warn">⚠️注意</span>';
-    var grpBadges = grps.map(function(g) {{ return '<span class="badge accent">' + escHtml(g) + '</span>'; }}).join(" ");
+    var metaRowHtml = renderWlTargetMetaHtmlJs(code, null, cand);
     var tr = document.createElement("tr");
     tr.setAttribute("data-wl-code", code);
     tr.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
@@ -3573,7 +3931,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     tr.innerHTML =
       '<td class="tf-rank"><span class="rank-num">–</span></td>' +
       '<td class="l col-target"><a href="#stock-' + escHtml(code) + '" class="wl-stock-link" data-stock-code="' + escHtml(code) + '" title="點擊開啟詳細 K 線 / MACD 與法人籌碼視窗"><b>' + escHtml(name) + '</b></a> <span class="mono dim small">' + escHtml(code) + '.' + escHtml(market) + '</span>' + regBadges + ' <span class="badge warn" title="本機新增並由官方 FinMind 即時補抓 K 線與法人籌碼">⚡即時</span>' +
-      '<div class="wl-row-grp-wrap" style="margin-top:2px;display:flex;gap:3px;flex-wrap:wrap;">' + grpBadges + '</div></td>' +
+      metaRowHtml + '</td>' +
       '<td class="mono tf-close"><div>' + closeTxt + '</div><div class="today-chg">' + ((cand && cand.pct !== null && cand.pct !== undefined) ? ('今 ' + fmtSignedHtml(cand.pct, true)) : '') + '</div></td>' +
       '<td class="mono tf-pct">' + pctHtml + '</td>' +
       '<td class="kline-cell" data-code="' + escHtml(code) + '" title="點擊開啟詳細 K 線與 MACD 互動視窗"><span class="small dim">⏳載入K線</span></td>' +
@@ -3839,6 +4197,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var pctSub = (pack.pct !== null && pack.pct !== undefined && isFinite(Number(pack.pct))) ? ('今 ' + fmtSignedHtml(Number(pack.pct), true)) : '';
       closeTd.innerHTML = '<div>' + Number(pack.close).toFixed(2) + '</div><div class="today-chg">' + pctSub + '</div>';
     }}
+    var metaRowEl = tr.querySelector(".wl-meta-row");
+    if (metaRowEl && typeof renderWlTargetMetaHtmlJs === "function") {{
+      metaRowEl.outerHTML = renderWlTargetMetaHtmlJs(code, pack, null);
+    }}
     var klTd = tr.querySelector("td.kline-cell");
     var mcTd = tr.querySelector("td.macd-cell");
     var ohlc = Array.isArray(pack.ohlc) ? pack.ohlc.slice(-Math.max(nBars, 1)) : [];
@@ -4093,7 +4455,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var pack = {{
         name: (item && item.name) || (cand && cand.n) || (dir && dir.name) || c,
         market: (item && item.market) || (cand && cand.m) || (dir && dir.market) || "TW",
-        industry: (cand && cand.ind) || (dir && dir.industry) || "",
+        industry: (cand && (cand.i || cand.ind)) || (dir && dir.industry) || "",
         close: lastB[3],
         pct: pct1d,
         prev_close: prevB[3],
@@ -4648,7 +5010,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }});
 
   function syncPfCodeLookup() {{
-    var code = document.getElementById("pf-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var rawCode = document.getElementById("pf-code").value.trim();
+    if (!rawCode) return;
+    if (/[^0-9A-Za-z.-]/.test(rawCode)) {{
+      var revPf = lookupByNameOrCodeJs(rawCode);
+      if (revPf) {{
+        document.getElementById("pf-code").value = revPf.code;
+        document.getElementById("pf-name").value = revPf.name;
+        document.getElementById("pf-market").value = revPf.market;
+        if (revPf.security_type) document.getElementById("pf-type").value = revPf.security_type;
+        rawCode = revPf.code;
+      }}
+    }}
+    var code = rawCode.toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
     if (!code) return;
     if (/^00\\d+B$/i.test(code)) document.getElementById("pf-type").value = "bond_etf";
     else if (code.startsWith("00")) document.getElementById("pf-type").value = "etf";
@@ -4667,8 +5041,25 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
     updatePfPreview();
   }}
+  function syncPfNameReverseLookup() {{
+    var nm = document.getElementById("pf-name").value.trim();
+    var curCode = document.getElementById("pf-code").value.trim();
+    if (!nm) return;
+    if (!curCode || !lookupLocalDir(curCode)) {{
+      var rev = lookupByNameOrCodeJs(nm);
+      if (rev) {{
+        document.getElementById("pf-code").value = rev.code;
+        document.getElementById("pf-name").value = rev.name;
+        document.getElementById("pf-market").value = rev.market;
+        if (rev.security_type) document.getElementById("pf-type").value = rev.security_type;
+        syncPfCodeLookup();
+      }}
+    }}
+  }}
   document.getElementById("pf-code").addEventListener("blur", syncPfCodeLookup);
   document.getElementById("pf-code").addEventListener("change", syncPfCodeLookup);
+  document.getElementById("pf-name").addEventListener("blur", syncPfNameReverseLookup);
+  document.getElementById("pf-name").addEventListener("change", syncPfNameReverseLookup);
 
   function pfToYaml(lots) {{
     if (!lots.length) return "holdings: []\\n";
@@ -4877,10 +5268,23 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   document.getElementById("pf-add-btn").addEventListener("click", function() {{
     var ownEl = document.getElementById("pf-owner");
     var owner = (ownEl && ownEl.value.trim()) ? ownEl.value.trim() : (DEFAULT_OWNERS[0] || "自選股1");
-    var code = document.getElementById("pf-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var rawPfCode = document.getElementById("pf-code").value.trim();
+    var code = rawPfCode.toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
     var name = document.getElementById("pf-name").value.trim();
     var market = document.getElementById("pf-market").value;
     var secType = document.getElementById("pf-type").value;
+    if (!/^[0-9A-Z.-]{{1,10}}$/.test(code)) {{
+      var revLot = lookupByNameOrCodeJs(name || rawPfCode);
+      if (revLot) {{
+        code = revLot.code;
+        name = revLot.name;
+        market = revLot.market || market;
+        if (revLot.security_type) secType = revLot.security_type;
+        document.getElementById("pf-code").value = code;
+        document.getElementById("pf-name").value = name;
+        document.getElementById("pf-market").value = market;
+      }}
+    }}
     var buyDate = document.getElementById("pf-date").value;
     var buyPrice = parseFloat(document.getElementById("pf-price").value);
     var shares = parseInt(document.getElementById("pf-shares").value, 10);
@@ -5111,9 +5515,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var code = tr.getAttribute("data-wl-code");
       var grps = getItemGroups(code, tr.getAttribute("data-wl-groups"));
       tr.setAttribute("data-wl-groups", "|" + grps.join("|") + "|");
-      var wrap = tr.querySelector(".wl-row-grp-wrap");
-      if (wrap) {{
-        wrap.innerHTML = grps.map(function(g) {{ return '<span class="badge accent">' + escHtml(g) + '</span>'; }}).join(" ");
+      var editBtn = tr.querySelector("button.wl-edit-grp-btn");
+      if (editBtn) {{
+        editBtn.setAttribute("title", "目前分組：" + grps.join("、") + "（點擊編輯或移動所屬自選分組）");
       }}
       var show = (activeWlOwner === "all" || grps.indexOf(activeWlOwner) >= 0);
       if (show && ovSafetyOnly) show = rowPassesSafetyValves(tr);
@@ -6430,6 +6834,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (trOnly) {{
         var cTd = trOnly.querySelector("td.tf-close");
         if (cTd) cTd.innerHTML = '<div>' + q.price.toFixed(2) + '</div><div class="today-chg">今 ' + fmtSignedHtml(q.pct, true) + '</div>';
+        var mRow = trOnly.querySelector(".wl-meta-row");
+        if (mRow && typeof renderWlTargetMetaHtmlJs === "function") {{
+          mRow.outerHTML = renderWlTargetMetaHtmlJs(c, {{ pct: q.pct, vol_lots: q.volLots }}, null);
+        }}
       }}
       return true;
     }}
