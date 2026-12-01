@@ -5,6 +5,7 @@ import re
 from typing import Any, Optional
 from radar.engines.market_board import detect_tw_limit_status
 from radar.engines.scoring import scan_adverse_red_flags
+from radar.engines.screener import compute_chips_windows, sanitize_market_dividend_yield
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
@@ -207,11 +208,18 @@ class FullMarketSnapshotFetcher:
             is_lu, is_ld = detect_tw_limit_status(close, chg_f)
             margin_snap = self.margin_fetcher.get_for_stock(code, market, include_1y_history=False) if self.margin_fetcher else None
             tdcc_snap = self.tdcc_fetcher.get_for_stock(code) if self.tdcc_fetcher else None
+            resolved_name = info.name if info else name
+            clean_dy = sanitize_market_dividend_yield(v.get("dy"), name=resolved_name)
+            cw_map, cw_days = (
+                compute_chips_windows(chips_snap.daily_records)
+                if (chips_snap and chips_snap.daily_records)
+                else ({}, 0)
+            )
 
             candidates.append(
                 MarketCandidateRow(
                     code=code,
-                    name=info.name if info else name,
+                    name=resolved_name,
                     market=market,
                     industry=industry,
                     close=round(close, 2),
@@ -221,7 +229,7 @@ class FullMarketSnapshotFetcher:
                     turnover_m=round(turnover_m, 1),
                     pe_ratio=v.get("pe"),
                     pb_ratio=v.get("pb"),
-                    dividend_yield_pct=v.get("dy"),
+                    dividend_yield_pct=clean_dy,
                     rev_mom_pct=rev_snap.mom_pct if rev_snap else None,
                     rev_yoy_pct=rev_snap.yoy_pct if rev_snap else None,
                     rev_cum_yoy_pct=rev_snap.cum_yoy_pct if rev_snap else None,
@@ -230,6 +238,8 @@ class FullMarketSnapshotFetcher:
                     total_5d_lots=chips_snap.total_5d_lots if chips_snap else 0,
                     foreign_streak_days=chips_snap.foreign_streak_days if chips_snap else 0,
                     trust_streak_days=chips_snap.trust_streak_days if chips_snap else 0,
+                    chips_windows=cw_map,
+                    chips_days=cw_days,
                     has_red_flag=(len(red_flags) > 0) or is_disp,
                     is_disposal=is_disp,
                     is_notice=is_not,

@@ -1,0 +1,257 @@
+from __future__ import annotations
+
+import datetime
+
+from radar.engines.screener import (
+    SCREENER_CHIPS_WINDOWS,
+    compute_chips_windows,
+    sanitize_market_dividend_yield,
+    screen_quality_trend_stocks,
+)
+from radar.reporters.html_report import render_html_report
+from radar.schemas import DailyChipsRecord, MarketCandidateRow
+
+
+def _make_cand(
+    code: str,
+    *,
+    industry: str = "半導體業",
+    pe: float = 15.0,
+    pb: float = 1.6,
+    dy: float | None = 4.5,
+    yoy: float | None = 20.0,
+    cyoy: float | None = 18.0,
+    f5: int = 800,
+    t5: int = 200,
+    tm: float = 600.0,
+    vol: int = 6000,
+    pct: float = 1.2,
+    red_flag: bool = False,
+    name: str | None = None,
+    chips_windows: dict[str, list[int]] | None = None,
+    chips_days: int = 0,
+) -> MarketCandidateRow:
+    return MarketCandidateRow(
+        code=code,
+        name=name or f"測試股{code}",
+        market="TW",
+        industry=industry,
+        close=100.0,
+        change=1.2,
+        pct_change=pct,
+        volume_lots=vol,
+        turnover_m=tm,
+        pe_ratio=pe,
+        pb_ratio=pb,
+        dividend_yield_pct=dy,
+        rev_yoy_pct=yoy,
+        rev_cum_yoy_pct=cyoy,
+        foreign_5d_lots=f5,
+        trust_5d_lots=t5,
+        total_5d_lots=f5 + t5,
+        foreign_streak_days=2 if f5 > 0 else -1,
+        trust_streak_days=2 if t5 > 0 else 0,
+        chips_windows=chips_windows or {},
+        chips_days=chips_days,
+        has_red_flag=red_flag,
+    )
+
+
+def test_screener_expands_to_100_while_blocking_bad_yoy_and_red_flags() -> None:
+    industries = [
+        "半導體業", "電子零組件業", "電腦及週邊設備業", "金融保險業",
+        "光電業", "通信網路業", "航運業", "電機機械", "其他電子業", "生技醫療業",
+    ]
+    rows: list[MarketCandidateRow] = []
+    # 72 Track A growth+chips picks across 10 industries (<=8 per sector)
+    for i in range(72):
+        rows.append(
+            _make_cand(
+                f"{2000 + i}",
+                industry=industries[i % len(industries)],
+                pe=14.0 + (i % 10),
+                yoy=18.0 + (i % 30),
+                cyoy=16.0,
+                f5=500 + i * 10,
+                t5=150,
+            )
+        )
+    # 35 Track B value+yield picks (non-overlapping codes)
+    for i in range(35):
+        rows.append(
+            _make_cand(
+                f"{3000 + i}",
+                industry=industries[i % len(industries)],
+                pe=11.0 + (i % 6),
+                pb=1.2,
+                dy=5.2,
+                yoy=2.0,
+                cyoy=3.0,
+                f5=100,
+                t5=50,
+            )
+        )
+    # 5 collapsing-YoY value traps (MUST NOT enter add/hold/watch)
+    bad_codes = []
+    for i, bad_yoy in enumerate((-358.0, -77.5, -52.8, -47.9, -28.8)):
+        c = f"{5800 + i}"
+        bad_codes.append(c)
+        rows.append(
+            _make_cand(
+                c,
+                industry="金融保險業",
+                pe=5.0,
+                pb=0.8,
+                dy=6.5,
+                yoy=bad_yoy,
+                cyoy=-20.0,
+                f5=900,
+                t5=0,
+            )
+        )
+    # 3 red-flag stocks
+    for i in range(3):
+        rows.append(_make_cand(f"{9900 + i}", red_flag=True))
+
+    res = screen_quality_trend_stocks(rows)
+    curated = list(res.add_picks) + list(res.hold_picks) + list(res.watch_picks)
+    curated_codes = {p.code for p in curated}
+
+    assert len(curated) == 100
+    assert len(curated_codes) == 100
+    assert len(res.watch_picks) == 0  # Track A + Track B already filled 100
+    for bc in bad_codes:
+        assert bc not in curated_codes
+    for rc in ("9900", "9901", "9902"):
+        assert rc not in curated_codes
+
+
+def test_screener_watch_picks_backfill_strictly_vetted_to_100() -> None:
+    industries = ["半導體業", "電子零組件業", "電腦及週邊設備業", "光電業", "通信網路業"]
+    rows: list[MarketCandidateRow] = []
+    # 45 Track A
+    for i in range(45):
+        rows.append(_make_cand(f"{2100 + i}", industry=industries[i % 5], pe=16.0, yoy=22.0, f5=600, t5=100))
+    # 30 Track B
+    for i in range(30):
+        rows.append(_make_cand(f"{3100 + i}", industry=industries[i % 5], pe=12.0, pb=1.1, dy=5.0, yoy=1.0, cyoy=1.0, f5=50, t5=50))
+    # 35 healthy Track C (PE=26, YoY=5%, chips net buy -> doesn't match A or B, healthy for watch_picks)
+    for i in range(35):
+        rows.append(_make_cand(f"{4100 + i}", industry=industries[i % 5], pe=26.0, pb=2.4, dy=2.5, yoy=5.0, cyoy=4.0, f5=400, t5=100))
+    # 5 bad Track C (collapsing YoY -35%)
+    for i in range(5):
+        rows.append(_make_cand(f"{4900 + i}", industry="光電業", pe=24.0, pb=2.5, dy=1.0, yoy=-35.0, cyoy=-20.0, f5=400, t5=100))
+
+    res = screen_quality_trend_stocks(rows)
+    curated = list(res.add_picks) + list(res.hold_picks) + list(res.watch_picks)
+    assert len(res.add_picks) == 45
+    assert len(res.hold_picks) == 30
+    assert len(res.watch_picks) == 25
+    assert len(curated) == 100
+    curated_codes = {p.code for p in curated}
+    for i in range(5):
+        assert f"{4900 + i}" not in curated_codes
+
+
+def test_compute_chips_windows_exact_13_periods_and_no_fabrication() -> None:
+    assert SCREENER_CHIPS_WINDOWS == (1, 2, 3, 4, 5, 7, 10, 14, 15, 20, 30, 40, 60)
+
+    base = datetime.date(2026, 8, 1)
+    recs: list[DailyChipsRecord] = []
+    # Build 65 trading days where day k (1..65) has foreign = k*10, trust = -k*2
+    for k in range(1, 66):
+        d = (base + datetime.timedelta(days=k)).isoformat()
+        recs.append(
+            DailyChipsRecord(
+                date=d,
+                foreign_lots=k * 10,
+                trust_lots=-k * 2,
+                dealer_lots=k,
+                total_lots=k * 9,
+            )
+        )
+    # Add duplicate latest date to ensure deduplication keeps latest override
+    recs.append(
+        DailyChipsRecord(
+            date=(base + datetime.timedelta(days=65)).isoformat(),
+            foreign_lots=650,
+            trust_lots=-130,
+            dealer_lots=65,
+            total_lots=585,
+        )
+    )
+
+    wins, avail = compute_chips_windows(recs)
+    assert avail == 65
+    assert set(wins.keys()) == {str(w) for w in SCREENER_CHIPS_WINDOWS}
+    for w in SCREENER_CHIPS_WINDOWS:
+        expected_f = sum(k * 10 for k in range(66 - w, 66))
+        expected_t = sum(-k * 2 for k in range(66 - w, 66))
+        assert wins[str(w)] == [expected_f, expected_t, w]
+
+    # Only 5 trading days -> MUST NOT fabricate 7..60 day windows!
+    wins_5, avail_5 = compute_chips_windows(recs[-6:])  # 5 unique dates
+    assert avail_5 == 5
+    assert set(wins_5.keys()) == {"1", "2", "3", "4", "5"}
+    for missing_w in ("7", "10", "14", "15", "20", "30", "40", "60"):
+        assert missing_w not in wins_5
+
+
+def test_sanitize_market_dividend_yield_blocks_low_par_split_distortion() -> None:
+    assert sanitize_market_dividend_yield(150.6, "世紀*") is None
+    assert sanitize_market_dividend_yield(159.69, "世紀*") is None
+    assert sanitize_market_dividend_yield(-1.5, "測試") is None
+    assert sanitize_market_dividend_yield(21.98, "信立") == 21.98
+    assert sanitize_market_dividend_yield(4.55, "台積電") == 4.55
+
+    # End-to-end through screen_quality_trend_stocks: 世紀* 150.6% yield must be nullified
+    row_5314 = _make_cand(
+        "5314",
+        name="世紀*",
+        industry="其他業",
+        pe=23.9,
+        pb=13.91,
+        dy=150.6,
+        yoy=50.72,
+        cyoy=121.0,
+        f5=1469,
+        t5=0,
+        tm=662.0,
+    )
+    res = screen_quality_trend_stocks([row_5314])
+    assert len(res.add_picks) == 1
+    p = res.add_picks[0]
+    assert p.dividend_yield_pct is None
+    assert all("150.6%" not in r for r in p.reasons)
+
+
+def test_html_renders_13_chips_windows_and_bulletproof_watchlist_persistence() -> None:
+    cw_sample = {str(w): [w * 100, w * 20, w] for w in SCREENER_CHIPS_WINDOWS}
+    rows = [
+        _make_cand("2330", name="台積電", chips_windows=cw_sample, chips_days=65),
+        _make_cand("2308", name="台達電", chips_windows=cw_sample, chips_days=65, pe=18.0, yoy=25.0),
+    ]
+    scr = screen_quality_trend_stocks(rows)
+    html = render_html_report(
+        records=[],
+        generated_at="2026-12-01 11:25:00",
+        model_id="rule-only",
+        elapsed_sec=1.0,
+        screener=scr,
+    )
+    assert "\x08" not in html
+    assert 'id="scr-chips-days-bar"' in html
+    assert 'id="scr-chips-th-lbl"' in html
+    for d in SCREENER_CHIPS_WINDOWS:
+        assert f'data-scr-chips-days="{d}"' in html
+    assert "function getScrChipsForDaysJs(" in html
+    assert "function computeChipsWindowsFromDailyJs(" in html
+    assert "function queueHydrateScreenerChips(" in html
+
+    # Watchlist persistence bulletproof markers
+    assert "function safeReadLsJson(" in html
+    assert "function bootRestoreLocalStorage()" in html
+    assert "function persistAllWatchlistState()" in html
+    assert 'var LS_WL_BACKUP_KEY = "tw_stock_radar_wl_backup_v1";' in html
+    assert 'id="wl-export-json-btn"' in html
+    assert 'typeof arr === "string"' in html

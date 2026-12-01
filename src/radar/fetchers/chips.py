@@ -381,6 +381,7 @@ class ChipsFetcher:
         self.max_lookback_days = max_lookback_days
         self._market_days: dict[MarketType, list[dict[str, DailyChipsRecord]]] = {}
         self._market_health: dict[MarketType, SourceHealth] = {}
+        self._finmind_rate_limited: bool = False
 
     def _fetch_twse_day(self, day: datetime.date) -> tuple[dict[str, DailyChipsRecord], bool]:
         ymd = day.strftime("%Y%m%d")
@@ -509,14 +510,28 @@ class ChipsFetcher:
                 error="; ".join(errors[:3]) or "查無近期三大法人資料",
             )
 
-    def _fetch_finmind_1y(self, code: str) -> list[DailyChipsRecord]:
+    def _fetch_finmind_history(self, code: str, lookback_calendar_days: int = 385) -> list[DailyChipsRecord]:
         today = datetime.date.today()
-        start = (today - datetime.timedelta(days=385)).isoformat()
-        cache_key = f"chips_finmind_1y_{code}_{today.isoformat()}"
+        # 優先重用當日已快取的 1 年籌碼（零重複 HTTP 請求）
         if self.cache is not None:
-            cached = self.cache.get(cache_key, ttl_minutes=360)
-            if isinstance(cached, dict):
-                return parse_finmind_insti_payload(cached)
+            cached_1y = self.cache.get(f"chips_finmind_1y_{code}_{today.isoformat()}", ttl_minutes=360)
+            if isinstance(cached_1y, dict):
+                return parse_finmind_insti_payload(cached_1y)
+            if lookback_calendar_days < 385:
+                cached_short = self.cache.get(
+                    f"chips_finmind_{lookback_calendar_days}d_{code}_{today.isoformat()}",
+                    ttl_minutes=360,
+                )
+                if isinstance(cached_short, dict):
+                    return parse_finmind_insti_payload(cached_short)
+        if self._finmind_rate_limited:
+            return []
+        start = (today - datetime.timedelta(days=lookback_calendar_days)).isoformat()
+        cache_key = (
+            f"chips_finmind_1y_{code}_{today.isoformat()}"
+            if lookback_calendar_days >= 385
+            else f"chips_finmind_{lookback_calendar_days}d_{code}_{today.isoformat()}"
+        )
         try:
             resp = requests.get(
                 FINMIND_DATA_URL,
@@ -528,6 +543,9 @@ class ChipsFetcher:
                 timeout=self.timeout_sec,
                 headers={"User-Agent": "Mozilla/5.0 TWStockRadar/3.0"},
             )
+            if resp.status_code in (402, 429):
+                self._finmind_rate_limited = True
+                return []
             resp.raise_for_status()
             payload = resp.json()
             parsed = parse_finmind_insti_payload(payload)
@@ -536,6 +554,28 @@ class ChipsFetcher:
             return parsed
         except Exception:
             return []
+
+    def _fetch_finmind_1y(self, code: str) -> list[DailyChipsRecord]:
+        return self._fetch_finmind_history(code, lookback_calendar_days=385)
+
+    def get_chips_windows_for_stock(
+        self,
+        code: str,
+        market: MarketType,
+        lookback_calendar_days: int = 125,
+    ) -> tuple[dict[str, list[int]], int]:
+        """合併官方近 5 日 TWSE/TPEx 與 FinMind 近 125 日曆日（涵蓋 >=60 交易日）籌碼，精算 13 種交易日視窗。"""
+        from radar.engines.screener import compute_chips_windows
+
+        self._load_market(market)
+        official_records: list[DailyChipsRecord] = []
+        for day_map in self._market_days.get(market, []):
+            rec = day_map.get(code)
+            if rec is not None:
+                official_records.append(rec)
+        history_records = self._fetch_finmind_history(code, lookback_calendar_days=lookback_calendar_days)
+        merged = merge_chips_records(history_records, official_records) if history_records else official_records
+        return compute_chips_windows(merged)
 
     def get_for_stock(
         self,

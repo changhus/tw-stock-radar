@@ -63,6 +63,14 @@ jobs:
       - name: SpaceX 確定性驗證閘門 (pytest)
         run: pytest -v
 
+      - name: 還原歷史法人籌碼與市場磁碟快取
+        uses: actions/cache@v4
+        with:
+          path: .cache/tw_stock_radar
+          key: radar-disk-cache-v1-${{ github.run_id }}
+          restore-keys: |
+            radar-disk-cache-v1-
+
       - name: 決定場次標籤與報表網址
         id: meta
         run: |

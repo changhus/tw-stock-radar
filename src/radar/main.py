@@ -520,17 +520,77 @@ def run_daily_radar(
                     all_market_rows,
                     min_turnover_m=float(scr_cfg.get("min_turnover_m", 50.0)),
                     max_pe=float(scr_cfg.get("max_pe", 35.0)),
-                    max_per_sector=int(scr_cfg.get("max_per_sector", 6)),
-                    top_n_add=int(scr_cfg.get("top_n_add", 35)),
-                    top_n_hold=int(scr_cfg.get("top_n_hold", 35)),
+                    max_per_sector=int(scr_cfg.get("max_per_sector", 20)),
+                    top_n_add=int(scr_cfg.get("top_n_add", 50)),
+                    top_n_hold=int(scr_cfg.get("top_n_hold", 50)),
                     top_n_industry=int(scr_cfg.get("top_n_industry", 35)),
                     disposal_list=disposal_stocks,
                     notice_list=notice_stocks,
                 )
+                # 為精選 Top 100 標的精算 1/2/3/4/5/7/10/14/15/20/30/40/60 交易日外資/投信買賣超（優先復用自選股 1 年籌碼）
+                from concurrent.futures import ThreadPoolExecutor
+                from radar.engines.screener import compute_chips_windows
+
+                enriched_cw: dict[str, tuple[dict[str, list[int]], int]] = {}
+                for rec_w in records:
+                    if rec_w.chips and rec_w.chips.daily_records:
+                        cw_w, cd_w = compute_chips_windows(rec_w.chips.daily_records)
+                        if cw_w:
+                            enriched_cw[rec_w.item.code.upper()] = (cw_w, cd_w)
+                curated_picks_all = list(screener_res.add_picks) + list(screener_res.hold_picks) + list(screener_res.watch_picks)
+                to_enrich: list[tuple[str, str]] = []
+                seen_enr: set[str] = set()
+                for pk in curated_picks_all:
+                    cu = pk.code.upper()
+                    if cu in seen_enr:
+                        continue
+                    seen_enr.add(cu)
+                    if cu in enriched_cw and enriched_cw[cu][1] >= 60:
+                        continue
+                    to_enrich.append((pk.code, pk.market))
+
+                if to_enrich:
+                    def _fetch_one_cw(pair: tuple[str, str]) -> tuple[str, dict[str, list[int]], int]:
+                        c_code, c_mkt = pair
+                        w_map, w_days = chips_fetcher.get_chips_windows_for_stock(c_code, c_mkt, lookback_calendar_days=125)
+                        return c_code.upper(), w_map, w_days
+
+                    with ThreadPoolExecutor(max_workers=4) as pool_cw:
+                        for cu, w_map, w_days in pool_cw.map(_fetch_one_cw, to_enrich):
+                            if w_map and (cu not in enriched_cw or w_days > enriched_cw[cu][1]):
+                                enriched_cw[cu] = (w_map, w_days)
+
+                def _apply_cw(picks_list: list) -> list:
+                    out_p = []
+                    for pk in picks_list:
+                        cu = pk.code.upper()
+                        hit = enriched_cw.get(cu)
+                        if hit and hit[1] > pk.chips_days:
+                            out_p.append(pk.model_copy(update={"chips_windows": hit[0], "chips_days": hit[1]}))
+                        else:
+                            out_p.append(pk)
+                    return out_p
+
+                screener_res = screener_res.model_copy(
+                    update={
+                        "add_picks": _apply_cw(screener_res.add_picks),
+                        "hold_picks": _apply_cw(screener_res.hold_picks),
+                        "watch_picks": _apply_cw(screener_res.watch_picks),
+                        "industry_top_picks": {
+                            k_ind: _apply_cw(v_list)
+                            for k_ind, v_list in (screener_res.industry_top_picks or {}).items()
+                        },
+                    }
+                )
+            curated_total = len(screener_res.add_picks) + len(screener_res.hold_picks) + len(screener_res.watch_picks)
+            full_60d_cnt = sum(
+                1 for pk in (list(screener_res.add_picks) + list(screener_res.hold_picks) + list(screener_res.watch_picks))
+                if pk.chips_days >= 60
+            )
             print(
                 f"  -> 全市場初篩完成 ({scr_t.elapsed_sec:.1f}s)：掃描 {screener_res.universe_scanned} 檔，"
-                f"建議加碼 {len(screener_res.add_picks)} / 建議續抱 {len(screener_res.hold_picks)} ｜ "
-                f"現行處置 {len(screener_res.disposal_list)} / 注意 {len(screener_res.notice_list)} 檔"
+                f"精選 {curated_total} 檔（加碼 {len(screener_res.add_picks)} / 續抱 {len(screener_res.hold_picks)} / 觀察 {len(screener_res.watch_picks)}，"
+                f"60日完整籌碼 {full_60d_cnt} 檔）｜ 現行處置 {len(screener_res.disposal_list)} / 注意 {len(screener_res.notice_list)} 檔"
             )
         except Exception as exc:
             print(f"  -> 全市場初篩略過（{exc}）")

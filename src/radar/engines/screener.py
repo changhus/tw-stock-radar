@@ -3,11 +3,14 @@ import datetime
 from typing import Optional
 from radar.engines.scoring import is_cyclical_industry
 from radar.schemas import (
+    DailyChipsRecord,
     MarketCandidateRow,
     MarketScreenerResult,
     RegulatoryAlertItem,
     ScreenerPick,
 )
+
+SCREENER_CHIPS_WINDOWS: tuple[int, ...] = (1, 2, 3, 4, 5, 7, 10, 14, 15, 20, 30, 40, 60)
 
 SCREENER_THEME_ORDER = [
     "半導體",
@@ -19,6 +22,47 @@ SCREENER_THEME_ORDER = [
     "生技醫療",
     "其他",
 ]
+
+
+def sanitize_market_dividend_yield(dy: Optional[float], name: str = "") -> Optional[float]:
+    """過濾面額變更／股票分割造成的極端異常殖利率（如低面額 * 股 150.6% 失真），與 valuation.py <=25% 口徑一致。"""
+    if dy is None:
+        return None
+    try:
+        val = float(dy)
+    except (TypeError, ValueError):
+        return None
+    if val < 0.0 or val > 25.0:
+        return None
+    return round(val, 2)
+
+
+def compute_chips_windows(
+    daily_records: list[DailyChipsRecord],
+    windows: tuple[int, ...] = SCREENER_CHIPS_WINDOWS,
+) -> tuple[dict[str, list[int]], int]:
+    """純離線確定性精算多週期外資／投信累計買賣超（張）：
+    回傳 ({"1": [外資張, 投信張, 實計日數], ...}, 可用交易日數)。
+    嚴禁估算或倍數推算：僅輸出交易日數確實足夠（avail >= w）之精準視窗。
+    """
+    if not daily_records:
+        return {}, 0
+    by_date: dict[str, DailyChipsRecord] = {}
+    for rec in daily_records:
+        if rec and rec.date:
+            by_date[str(rec.date)[:10]] = rec
+    ordered = [by_date[d] for d in sorted(by_date.keys())]
+    avail = len(ordered)
+    if avail == 0:
+        return {}, 0
+    out: dict[str, list[int]] = {}
+    for w in windows:
+        if avail >= w:
+            sl = ordered[-w:]
+            f_sum = sum(int(x.foreign_lots) for x in sl)
+            t_sum = sum(int(x.trust_lots) for x in sl)
+            out[str(w)] = [f_sum, t_sum, w]
+    return out, avail
 
 _AI_CONCEPT_CODES = {
     "2330", "2317", "2382", "3231", "2356", "2308", "2376", "2301", "6669",
@@ -241,14 +285,14 @@ def screen_quality_trend_stocks(
     rows: list[MarketCandidateRow],
     min_turnover_m: float = 50.0,
     max_pe: float = 35.0,
-    max_per_sector: int = 6,
-    top_n_add: int = 35,
-    top_n_hold: int = 35,
+    max_per_sector: int = 20,
+    top_n_add: int = 50,
+    top_n_hold: int = 50,
     top_n_industry: int = 35,
     disposal_list: Optional[list[RegulatoryAlertItem]] = None,
     notice_list: Optional[list[RegulatoryAlertItem]] = None,
 ) -> MarketScreenerResult:
-    """純離線確定性全市場績優股初篩器：分成「建議加碼（成長＋法人買超）」與「建議續抱（低估＋高殖利率）」。"""
+    """純離線確定性全市場績優股初篩器：分成「建議加碼（成長＋法人買超）」與「建議續抱（低估＋高殖利率）」，精選合計最多 100 檔。"""
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     universe = len(rows)
     passed_liq = 0
@@ -265,6 +309,9 @@ def screen_quality_trend_stocks(
         return s
 
     for r in rows:
+        clean_dy = sanitize_market_dividend_yield(r.dividend_yield_pct, r.name)
+        if clean_dy != r.dividend_yield_pct:
+            r = r.model_copy(update={"dividend_yield_pct": clean_dy})
         if r.has_red_flag:
             red_excluded += 1
             continue
@@ -371,6 +418,8 @@ def screen_quality_trend_stocks(
                     foreign_5d_lots=r.foreign_5d_lots,
                     trust_5d_lots=r.trust_5d_lots,
                     total_5d_lots=r.total_5d_lots,
+                    chips_windows={k: list(v) for k, v in (r.chips_windows or {}).items()},
+                    chips_days=r.chips_days,
                     theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
                     reasons=reasons[:4],
                 )
@@ -457,6 +506,8 @@ def screen_quality_trend_stocks(
                     foreign_5d_lots=r.foreign_5d_lots,
                     trust_5d_lots=r.trust_5d_lots,
                     total_5d_lots=r.total_5d_lots,
+                    chips_windows={k: list(v) for k, v in (r.chips_windows or {}).items()},
+                    chips_days=r.chips_days,
                     theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
                     reasons=reasons[:4],
                 )
@@ -518,6 +569,8 @@ def screen_quality_trend_stocks(
                     foreign_5d_lots=r.foreign_5d_lots,
                     trust_5d_lots=r.trust_5d_lots,
                     total_5d_lots=r.total_5d_lots,
+                    chips_windows={k: list(v) for k, v in (r.chips_windows or {}).items()},
+                    chips_days=r.chips_days,
                     theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
                     reasons=w_reasons[:4],
                 )
@@ -542,6 +595,63 @@ def screen_quality_trend_stocks(
     add_picks = _diversified_top(add_pool, top_n_add, exclude_codes=set())
     add_codes = {p.code for p in add_picks}
     hold_picks = _diversified_top(hold_pool, top_n_hold, exclude_codes=add_codes)
+
+    # 跨軌彈性補齊至 target_total（預設 100 檔），同時嚴格遵守 max_per_sector 與營收／紅旗安全閥
+    target_total = max(0, top_n_add + top_n_hold)
+    used_codes = {p.code for p in add_picks} | {p.code for p in hold_picks}
+    if len(used_codes) < target_total:
+        sec_add: dict[str, int] = {}
+        for p in add_picks:
+            sec_add[p.industry or "其他"] = sec_add.get(p.industry or "其他", 0) + 1
+        for pick in sorted(add_pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
+            if len(used_codes) >= target_total:
+                break
+            if pick.code in used_codes:
+                continue
+            ind = pick.industry or "其他"
+            if sec_add.get(ind, 0) >= max_per_sector:
+                continue
+            sec_add[ind] = sec_add.get(ind, 0) + 1
+            add_picks.append(pick)
+            used_codes.add(pick.code)
+
+    if len(used_codes) < target_total:
+        sec_hold: dict[str, int] = {}
+        for p in hold_picks:
+            sec_hold[p.industry or "其他"] = sec_hold.get(p.industry or "其他", 0) + 1
+        for pick in sorted(hold_pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
+            if len(used_codes) >= target_total:
+                break
+            if pick.code in used_codes:
+                continue
+            ind = pick.industry or "其他"
+            if sec_hold.get(ind, 0) >= max_per_sector:
+                continue
+            sec_hold[ind] = sec_hold.get(ind, 0) + 1
+            hold_picks.append(pick)
+            used_codes.add(pick.code)
+
+    # 若盤勢偏弱使初篩強勢+穩健續抱仍未滿 target_total，僅以「非高風險＋非營收衰退＋法人淨買超」嚴審趨勢觀察補齊
+    watch_picks: list[ScreenerPick] = []
+    if len(used_codes) < target_total:
+        sec_watch: dict[str, int] = {}
+        for pick in sorted(watch_pool, key=lambda p: (-p.score, -p.total_5d_lots, p.code)):
+            if len(used_codes) >= target_total:
+                break
+            if pick.code in used_codes:
+                continue
+            if pick.risk_level == "high" or pick.score < 52.0 or pick.total_5d_lots <= 0:
+                continue
+            if pick.rev_yoy_pct is not None and pick.rev_yoy_pct < -10.0:
+                continue
+            if pick.rev_cum_yoy_pct is not None and pick.rev_cum_yoy_pct < -5.0:
+                continue
+            ind = pick.industry or "其他"
+            if sec_watch.get(ind, 0) >= max_per_sector:
+                continue
+            sec_watch[ind] = sec_watch.get(ind, 0) + 1
+            watch_picks.append(pick)
+            used_codes.add(pick.code)
 
     # 依台灣官方產業別各自保留 Top N（預設 35 檔）績優推薦清單（建議加碼 -> 建議續抱 -> 趨勢觀察）
     by_industry: dict[str, dict[str, ScreenerPick]] = {}
@@ -576,7 +686,7 @@ def screen_quality_trend_stocks(
             industry_top_picks[ind] = ranked
 
     theme_counts: dict[str, int] = {t: 0 for t in SCREENER_THEME_ORDER}
-    for p in list(add_picks) + list(hold_picks):
+    for p in list(add_picks) + list(hold_picks) + list(watch_picks):
         for tag in p.theme_tags:
             theme_counts[tag] = theme_counts.get(tag, 0) + 1
 
@@ -588,14 +698,15 @@ def screen_quality_trend_stocks(
         red_flag_excluded=red_excluded,
         add_picks=add_picks,
         hold_picks=hold_picks,
+        watch_picks=watch_picks,
         industry_top_picks=industry_top_picks,
         theme_counts=theme_counts,
         disposal_list=list(disposal_list or []),
         notice_list=list(notice_list or []),
         all_candidates=ordered_candidates,
         notes=[
-            f"初篩條件：排除處置股與重訊紅旗、日成交額 >= {min_turnover_m:.0f} 百萬元、0 < PE <= {max_pe:.0f}、不追單日漲停 (>=+8.5%)。",
-            f"官方產業別切換：點擊任一官方產業標籤（如半導體業、金融保險業、電腦及週邊設備業、光電業、航運業）可展開該產業 Top {top_n_industry} 績優清單（建議加碼／建議續抱各最多 {top_n_add} 檔）。",
-            "自由條件選股器支援全市場普通股基本面（PE/PB/殖利率/月營收）× 籌碼面（外資/投信連買與 5 日買超）× 價量排雷 AND/OR 即時組合篩選。",
+            f"初篩條件：排除處置股與重訊紅旗、日成交額 >= {min_turnover_m:.0f} 百萬元、0 < PE <= {max_pe:.0f}、不追單日漲停 (>=+8.5%)；面額分割異常殖利率(>25%)自動剔除不採計。",
+            f"全市場精選最高收錄 {target_total} 檔（初篩強勢＋穩健續抱，各官方產業標籤可展開該產業 Top {top_n_industry} 績優清單）。",
+            "法人買賣超欄位支援自選 1／2／3／4／5／7／10／14／15／20／30／40／60 個交易日同步精準累加與點擊表頭排序。",
         ],
     )

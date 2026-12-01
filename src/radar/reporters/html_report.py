@@ -254,6 +254,7 @@ def _render_screener_section(
     has_any_scr = screener is not None and bool(
         screener.add_picks
         or screener.hold_picks
+        or screener.watch_picks
         or screener.all_candidates
         or screener.disposal_list
         or screener.notice_list
@@ -274,13 +275,13 @@ def _render_screener_section(
         watchlist_codes=watchlist_codes or set(),
     )
 
-    all_picks = list(screener.add_picks) + list(screener.hold_picks)
+    all_picks = list(screener.add_picks) + list(screener.hold_picks) + list(screener.watch_picks)
     theme_counts: dict[str, int] = {t: 0 for t in SCREENER_THEME_ORDER}
     rows_html: list[str] = []
     for p in all_picks:
-        cat_key = "add" if p.recommendation == "建議加碼" else "hold"
-        disp_rec = "初篩強勢" if p.recommendation == "建議加碼" else ("穩健續抱" if p.recommendation == "建議續抱" else p.recommendation)
-        rec_cls = "ok" if cat_key == "add" else "accent"
+        cat_key = "add" if p.recommendation == "建議加碼" else ("hold" if p.recommendation == "建議續抱" else "watch")
+        disp_rec = "初篩強勢" if p.recommendation == "建議加碼" else ("穩健續抱" if p.recommendation == "建議續抱" else (p.recommendation or "趨勢觀察"))
+        rec_cls = "ok" if cat_key == "add" else ("accent" if cat_key == "hold" else "neutral")
         tags = p.theme_tags if p.theme_tags else ["其他"]
         for t in tags:
             theme_counts[t] = theme_counts.get(t, 0) + 1
@@ -344,16 +345,34 @@ def _render_screener_section(
           🛡️ <b>防誤判提醒</b>：本表僅為「財報＋法人初篩候選」，並非直接下單明牌！買進前請務必先加入 01 自選股，確認同時符合三道安全閥（<b>綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 成交額 ≥ 5 億或 ≥ 5,000 張</b>）再分批低接。
         </div>
         <div class="sec-head" style="margin-bottom:8px;">
-          <span class="small dim">點擊下方官方產業標籤展開 Top 35 初篩名單（初篩強勢／穩健續抱各最多 35 檔）</span>
+          <span class="small dim">全市場精選最高 100 檔，點擊下方官方產業標籤可展開各產業 Top 35 初篩名單</span>
           <div class="filter-group no-print" id="scr-filter-group">
             <button type="button" class="btn primary" data-scr-filter="all">全部</button>
             <button type="button" class="btn" data-scr-filter="add">🔥 初篩強勢</button>
             <button type="button" class="btn" data-scr-filter="hold">🛡️ 穩健續抱</button>
+            <button type="button" class="btn" data-scr-filter="watch">👀 趨勢觀察</button>
             <button type="button" class="btn" id="scr-liq-only-btn" title="只顯示日成交金額 ≥ 5 億元 或 成交量 ≥ 5,000 張的機構主流流動性標的">💧 只看機構主流 (≥5億/5千張)</button>
           </div>
         </div>
         <div class="tab-bar no-print" id="scr-industry-tabs">
           {"".join(ind_tabs)}
+        </div>
+        <div class="sub-panel no-print" id="scr-chips-days-bar" style="padding:7px 10px;margin-bottom:8px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+          <span class="small" style="font-weight:700;white-space:nowrap;">🏦 法人買賣超日數：</span>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="1">1日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="2">2日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="3">3日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="4">4日</button>
+          <button type="button" class="btn scr-chip-day-btn primary" data-scr-chips-days="5">5日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="7">7日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="10">10日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="14">14日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="15">15日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="20">20日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="30">30日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="40">40日</button>
+          <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="60">60日</button>
+          <span class="small dim" id="scr-chips-status" style="margin-left:auto;">已同步精算近 5 個交易日外資／投信淨買賣超</span>
         </div>
         <div class="scroll">
           <table>
@@ -368,7 +387,7 @@ def _render_screener_section(
                 <th class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序">PE / PB<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="yoy" title="點擊依月營收 YoY 排序">月營收YoY<span class="sort-ind">⇅</span></th>
-                <th class="th-sort" data-scr-sort="chips" title="點擊依 5 日外資+投信合計排序">5日外資/投信(張)<span class="sort-ind">⇅</span></th>
+                <th id="scr-chips-th" class="th-sort" data-scr-sort="chips" title="點擊依所選交易日數之外資+投信合計排序"><span id="scr-chips-th-lbl">5日外資/投信(張)</span><span class="sort-ind">⇅</span></th>
                 <th class="th-sort sort-active" data-scr-sort="score" title="點擊依評分排序">評分<span class="sort-ind">▼</span></th>
                 <th class="l th-sort" data-scr-sort="reasons" title="點擊依篩選依據項數排序">篩選依據<span class="sort-ind">⇅</span></th>
                 <th class="no-print">操作</th>
@@ -970,7 +989,10 @@ def render_html_report(
             )
     screener_industry_payload: dict[str, list[dict[str, object]]] = {}
     if screener is not None:
-        screener_industry_payload["all"] = [p.model_dump() for p in (list(screener.add_picks) + list(screener.hold_picks))]
+        screener_industry_payload["all"] = [
+            p.model_dump()
+            for p in (list(screener.add_picks) + list(screener.hold_picks) + list(screener.watch_picks))
+        ]
         for ind_name, picks in (screener.industry_top_picks or {}).items():
             screener_industry_payload[ind_name] = [p.model_dump() for p in picks]
 
@@ -1455,6 +1477,7 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .wl-tab-rename-ic {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 12px; padding: 0 3px; opacity: 0.65; border-radius: 4px; }}
 .wl-tab-rename-ic:hover {{ opacity: 1; background: rgba(255,255,255,0.22); }}
 #pf-tbody tr.pf-editing-row {{ background: var(--accent-soft); outline: 1.5px solid var(--accent-hi); }}
+.scr-chip-day-btn {{ padding: 3px 9px; font-size: 13px; min-width: 42px; }}
 .budget-guard-bar {{ padding: 10px 14px; border-radius: 10px; background: var(--sub); border: 1px solid var(--border); margin-bottom: 12px; }}
 .bgb-top {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }}
 .budget-track {{ height: 9px; border-radius: 999px; background: var(--chip); overflow: hidden; }}
@@ -1756,7 +1779,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <input type="file" id="wl-import-file" accept=".yaml,.yml,.json,.csv,.txt" style="display:none;">
         <button type="button" class="btn" id="wl-reconcile-btn">🔧 一鍵校正全部名稱與市場</button>
-        <button type="button" class="btn" id="wl-import-btn">📥 匯入檔案</button>
+        <button type="button" class="btn" id="wl-import-btn">📥 匯入／還原檔案</button>
+        <button type="button" class="btn" id="wl-export-json-btn" title="完整備份全部自選股、分組歸屬、自訂分組名稱與排序（可跨裝置或換瀏覽器一鍵還原）">💾 匯出備份 JSON</button>
         <button type="button" class="btn" id="wl-copy-yaml-btn">📋 複製完整 YAML</button>
         <button type="button" class="btn" id="wl-export-yaml-btn">📤 匯出 YAML</button>
         <button type="button" class="btn" id="wl-export-csv-btn">📤 匯出 CSV</button>
@@ -1939,6 +1963,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var LS_WL_ORDER_KEY = "tw_stock_radar_wl_order_v1";
   var LS_BUDGET_KEY = "tw_stock_radar_budget_v1";
   var LS_GROUP_RENAMES_KEY = "tw_stock_radar_grp_renames_v1";
+  var LS_WL_BACKUP_KEY = "tw_stock_radar_wl_backup_v1";
+  var LS_SCR_CHIPS_CACHE_KEY = "tw_stock_radar_scr_chips_v1";
 
   var watchlist = JSON.parse(JSON.stringify(INITIAL_WATCHLIST));
   var holdings = JSON.parse(JSON.stringify(INITIAL_HOLDINGS));
@@ -1954,6 +1980,21 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var activePfOwner = "all";
   var IS_SERVER_MODE = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost");
 
+  function normCodeJs(raw) {{
+    return String(raw || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+  }}
+
+  function safeReadLsJson(key, fallback) {{
+    try {{
+      var raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      return (parsed !== null && parsed !== undefined) ? parsed : fallback;
+    }} catch (e) {{
+      return fallback;
+    }}
+  }}
+
   function mapGroupNameJs(g) {{
     var s = String(g || "").trim();
     if (!s) return DEFAULT_OWNERS[0] || "自選股1";
@@ -1963,86 +2004,183 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
 
   function dedupeGroupListJs(arr) {{
+    var list = [];
+    if (Array.isArray(arr)) {{
+      list = arr;
+    }} else if (typeof arr === "string" && arr.trim()) {{
+      list = arr.indexOf("|") >= 0 ? arr.split("|") : [arr];
+    }} else if (arr && typeof arr === "object") {{
+      list = Object.keys(arr).filter(function(k) {{ return !!arr[k]; }});
+    }}
     var out = [];
-    (arr || []).forEach(function(g) {{
-      var m = mapGroupNameJs(g);
+    list.forEach(function(g) {{
+      if (g === null || g === undefined) return;
+      var rawG = String(g).trim();
+      if (!rawG) return;
+      var m = mapGroupNameJs(rawG);
       if (m && out.indexOf(m) < 0) out.push(m);
     }});
     return out;
   }}
 
-  // 靜態檔案模式下，自動還原瀏覽器 localStorage 中的個人分組、自選增減、持股、已實現與配息草稿
-  try {{
-    var savedRenames = JSON.parse(localStorage.getItem(LS_GROUP_RENAMES_KEY) || "{{}}");
-    if (savedRenames && typeof savedRenames === "object" && !Array.isArray(savedRenames)) {{
-      groupRenameMap = savedRenames;
-      DEFAULT_OWNERS = dedupeGroupListJs(DEFAULT_OWNERS);
-    }}
-    var savedOwners = JSON.parse(localStorage.getItem(LS_OWNERS_KEY) || "[]");
-    if (Array.isArray(savedOwners)) customOwners = dedupeGroupListJs(savedOwners.filter(function(x) {{ return typeof x === "string" && x.trim(); }}));
-    var savedGrp = JSON.parse(localStorage.getItem(LS_WL_GROUPS_KEY) || "{{}}");
-    if (savedGrp && typeof savedGrp === "object" && !Array.isArray(savedGrp)) {{
-      Object.keys(savedGrp).forEach(function(k) {{
-        var mapped = dedupeGroupListJs(savedGrp[k]);
-        if (mapped.length) wlGroupOverrides[k] = mapped;
+  // 靜態檔案模式下，逐鍵隔離還原瀏覽器 localStorage（單鍵格式異常絕不牽連其他自選股、分組或持股還原！）
+  (function bootRestoreLocalStorage() {{
+    var backupSnap = safeReadLsJson(LS_WL_BACKUP_KEY, null);
+    var hasBackup = !!(backupSnap && typeof backupSnap === "object" && !Array.isArray(backupSnap));
+
+    // 1. 分組更名對照表
+    try {{
+      var savedRenames = safeReadLsJson(LS_GROUP_RENAMES_KEY, null);
+      if ((!savedRenames || !Object.keys(savedRenames).length) && hasBackup && backupSnap.renames && typeof backupSnap.renames === "object") {{
+        savedRenames = backupSnap.renames;
+      }}
+      if (savedRenames && typeof savedRenames === "object" && !Array.isArray(savedRenames)) {{
+        groupRenameMap = savedRenames;
+        DEFAULT_OWNERS = dedupeGroupListJs(DEFAULT_OWNERS);
+      }}
+    }} catch (e) {{ console.warn("restore groupRenameMap warn:", e); }}
+
+    // 2. 自訂分組標籤
+    try {{
+      var savedOwners = safeReadLsJson(LS_OWNERS_KEY, null);
+      if ((!Array.isArray(savedOwners) || !savedOwners.length) && hasBackup && Array.isArray(backupSnap.owners)) {{
+        savedOwners = backupSnap.owners;
+      }}
+      if (Array.isArray(savedOwners)) {{
+        customOwners = dedupeGroupListJs(savedOwners.filter(function(x) {{ return typeof x === "string" && x.trim(); }}));
+      }}
+    }} catch (e) {{ console.warn("restore customOwners warn:", e); }}
+
+    // 3. 個股所屬分組覆寫（相容舊版字串與新版陣列格式，絕不因舊版字串當機！）
+    try {{
+      var savedGrp = safeReadLsJson(LS_WL_GROUPS_KEY, null);
+      if ((!savedGrp || !Object.keys(savedGrp).length) && hasBackup && backupSnap.groups && typeof backupSnap.groups === "object") {{
+        savedGrp = backupSnap.groups;
+      }}
+      if (savedGrp && typeof savedGrp === "object" && !Array.isArray(savedGrp)) {{
+        var needNormalizeWrite = false;
+        Object.keys(savedGrp).forEach(function(k) {{
+          var nk = normCodeJs(k);
+          if (!nk) return;
+          if (nk !== k || !Array.isArray(savedGrp[k])) needNormalizeWrite = true;
+          var mapped = dedupeGroupListJs(savedGrp[k]);
+          if (mapped.length) wlGroupOverrides[nk] = mapped;
+        }});
+        if (needNormalizeWrite && Object.keys(wlGroupOverrides).length) {{
+          try {{ localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides)); }} catch (e2) {{}}
+        }}
+      }}
+    }} catch (e) {{ console.warn("restore wlGroupOverrides warn:", e); }}
+
+    // 4. 套用更名對照與覆寫到預設雲端自選清單
+    try {{
+      watchlist.forEach(function(it) {{
+        var c = normCodeJs(it.code);
+        var srcGrps = (wlGroupOverrides[c] && wlGroupOverrides[c].length)
+          ? wlGroupOverrides[c]
+          : (Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"]);
+        var gs = dedupeGroupListJs(srcGrps);
+        it.groups = gs.length ? gs : [DEFAULT_OWNERS[0]];
+        it.group = it.groups[0];
       }});
-    }}
-    watchlist.forEach(function(it) {{
-      var gs = dedupeGroupListJs(Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"]);
-      it.groups = gs.length ? gs : [DEFAULT_OWNERS[0]];
-      it.group = it.groups[0];
-    }});
+    }} catch (e) {{ console.warn("apply watchlist groups warn:", e); }}
+
+    // 5. 還原本機新增自選股（若原為本機新增且日後雲端也收錄，先保留其自訂分組再去重）
     if (!IS_SERVER_MODE) {{
-      var savedAdded = JSON.parse(localStorage.getItem(LS_WL_ADDED_KEY) || "[]");
-      if (Array.isArray(savedAdded)) {{
-        var initSet = {{}};
-        INITIAL_WATCHLIST.forEach(function(it) {{ initSet[String(it.code || "").toUpperCase()] = true; }});
-        localWlAdded = savedAdded.filter(function(it) {{
-          return it && typeof it === "object" && it.code && !initSet[String(it.code).toUpperCase()];
-        }});
-        if (localWlAdded.length !== savedAdded.length) {{
-          localStorage.setItem(LS_WL_ADDED_KEY, JSON.stringify(localWlAdded));
+      try {{
+        var savedAdded = safeReadLsJson(LS_WL_ADDED_KEY, null);
+        if ((!Array.isArray(savedAdded) || !savedAdded.length) && hasBackup && Array.isArray(backupSnap.added) && backupSnap.added.length) {{
+          savedAdded = backupSnap.added;
         }}
-        localWlAdded.forEach(function(it) {{
-          var c = String(it.code).toUpperCase();
-          var grps = dedupeGroupListJs(Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"]);
-          if (!grps.length) grps = [DEFAULT_OWNERS[0]];
-          it.groups = grps; it.group = grps[0];
-          if (!watchlist.some(function(x) {{ return String(x.code || "").toUpperCase() === c; }})) {{
-            watchlist.push({{ code: c, name: it.name || c, market: it.market || "TW", en_keywords: it.en_keywords || "", group: grps[0], groups: grps, is_local_added: true }});
+        if (Array.isArray(savedAdded)) {{
+          var initSet = {{}};
+          INITIAL_WATCHLIST.forEach(function(it) {{ initSet[normCodeJs(it.code)] = true; }});
+          var seenAdded = {{}};
+          localWlAdded = [];
+          savedAdded.forEach(function(it) {{
+            if (!it || typeof it !== "object" || !it.code) return;
+            var c = normCodeJs(it.code);
+            if (!c || seenAdded[c]) return;
+            seenAdded[c] = true;
+            var rawGrps = (wlGroupOverrides[c] && wlGroupOverrides[c].length)
+              ? wlGroupOverrides[c]
+              : (Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"]);
+            var grps = dedupeGroupListJs(rawGrps);
+            if (!grps.length) grps = [DEFAULT_OWNERS[0]];
+            if (initSet[c]) {{
+              // 已進入雲端預設清單：保留使用者原本的自訂分組到 wlGroupOverrides
+              if (!wlGroupOverrides[c] || !wlGroupOverrides[c].length) {{
+                wlGroupOverrides[c] = grps.slice();
+                try {{ localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides)); }} catch (e3) {{}}
+              }}
+              return;
+            }}
+            var normItem = {{
+              code: c,
+              name: it.name || c,
+              market: it.market || "TW",
+              en_keywords: it.en_keywords || "",
+              group: grps[0],
+              groups: grps.slice()
+            }};
+            localWlAdded.push(normItem);
+            if (!wlGroupOverrides[c] || !wlGroupOverrides[c].length) wlGroupOverrides[c] = grps.slice();
+            if (!watchlist.some(function(x) {{ return normCodeJs(x.code) === c; }})) {{
+              watchlist.push({{ code: c, name: normItem.name, market: normItem.market, en_keywords: normItem.en_keywords, group: grps[0], groups: grps.slice(), is_local_added: true }});
+            }}
+          }});
+          if (localWlAdded.length !== savedAdded.length) {{
+            try {{ localStorage.setItem(LS_WL_ADDED_KEY, JSON.stringify(localWlAdded)); }} catch (e4) {{}}
           }}
-        }});
-      }}
-      var savedRem = JSON.parse(localStorage.getItem(LS_WL_REMOVED_KEY) || "[]");
-      if (Array.isArray(savedRem)) {{
-        localWlRemoved = savedRem.filter(function(x) {{ return typeof x === "string" && x.trim(); }}).map(function(x) {{ return x.toUpperCase(); }});
-        if (localWlRemoved.length) {{
-          watchlist = watchlist.filter(function(x) {{ return localWlRemoved.indexOf(String(x.code || "").toUpperCase()) < 0; }});
+        }}
+      }} catch (e) {{ console.warn("restore localWlAdded warn:", e); }}
+
+      // 6. 還原本機移除清單
+      try {{
+        var savedRem = safeReadLsJson(LS_WL_REMOVED_KEY, null);
+        if ((!Array.isArray(savedRem) || !savedRem.length) && hasBackup && Array.isArray(backupSnap.removed) && backupSnap.removed.length) {{
+          savedRem = backupSnap.removed;
+        }}
+        if (Array.isArray(savedRem)) {{
+          localWlRemoved = savedRem.filter(function(x) {{ return typeof x === "string" && x.trim(); }}).map(function(x) {{ return normCodeJs(x); }}).filter(Boolean);
+          if (localWlRemoved.length) {{
+            watchlist = watchlist.filter(function(x) {{ return localWlRemoved.indexOf(normCodeJs(x.code)) < 0; }});
+          }}
+        }}
+      }} catch (e) {{ console.warn("restore localWlRemoved warn:", e); }}
+    }}
+
+    // 7. 還原持股、已實現與配息草稿（逐鍵隔離）
+    try {{
+      if (!IS_SERVER_MODE && !holdings.length) {{
+        var cachedH = safeReadLsJson(LS_HOLDINGS_KEY, []);
+        if (Array.isArray(cachedH) && cachedH.length) {{
+          holdings = cachedH.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
         }}
       }}
-    }}
-    if (!IS_SERVER_MODE && !holdings.length) {{
-      var cachedH = JSON.parse(localStorage.getItem(LS_HOLDINGS_KEY) || "[]");
-      if (Array.isArray(cachedH) && cachedH.length) {{
-        holdings = cachedH.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
+      holdings.forEach(function(l) {{ if (l && l.owner) l.owner = mapGroupNameJs(l.owner); }});
+    }} catch (e) {{ console.warn("restore holdings warn:", e); }}
+
+    try {{
+      if (!realizedTrades.length) {{
+        var cachedRz = safeReadLsJson(LS_REALIZED_KEY, []);
+        if (Array.isArray(cachedRz) && cachedRz.length) {{
+          realizedTrades = cachedRz.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
+        }}
       }}
-    }}
-    holdings.forEach(function(l) {{ if (l && l.owner) l.owner = mapGroupNameJs(l.owner); }});
-    if (!realizedTrades.length) {{
-      var cachedRz = JSON.parse(localStorage.getItem(LS_REALIZED_KEY) || "[]");
-      if (Array.isArray(cachedRz) && cachedRz.length) {{
-        realizedTrades = cachedRz.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
+      realizedTrades.forEach(function(t) {{ if (t && t.owner) t.owner = mapGroupNameJs(t.owner); }});
+    }} catch (e) {{ console.warn("restore realized warn:", e); }}
+
+    try {{
+      if (!cashDividends.length) {{
+        var cachedDv = safeReadLsJson(LS_DIVIDENDS_KEY, []);
+        if (Array.isArray(cachedDv) && cachedDv.length) {{
+          cashDividends = cachedDv.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
+        }}
       }}
-    }}
-    realizedTrades.forEach(function(t) {{ if (t && t.owner) t.owner = mapGroupNameJs(t.owner); }});
-    if (!cashDividends.length) {{
-      var cachedDv = JSON.parse(localStorage.getItem(LS_DIVIDENDS_KEY) || "[]");
-      if (Array.isArray(cachedDv) && cachedDv.length) {{
-        cashDividends = cachedDv.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
-      }}
-    }}
-    cashDividends.forEach(function(d) {{ if (d && d.owner) d.owner = mapGroupNameJs(d.owner); }});
-  }} catch (e) {{}}
+      cashDividends.forEach(function(d) {{ if (d && d.owner) d.owner = mapGroupNameJs(d.owner); }});
+    }} catch (e) {{ console.warn("restore dividends warn:", e); }}
+  }})();
 
   var dateEl = document.getElementById("pf-date");
   if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
@@ -2139,16 +2277,165 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
   normalizeLotNames(holdings);
 
-  // 全市場官方產業別 Top 35 標籤列 × 建議類別聯動 × 表頭點擊排序（預設遞減，再點切換遞增）
+  // 全市場精選 Top 100 × 官方產業別 Top 35 × 13 週期外資/投信同步精算 × 表頭點擊排序
   var scrFilterGroup = document.getElementById("scr-filter-group");
   var scrIndTabs = document.getElementById("scr-industry-tabs");
+  var scrChipsBar = document.getElementById("scr-chips-days-bar");
+  var scrChipsThLbl = document.getElementById("scr-chips-th-lbl");
+  var scrChipsTh = document.getElementById("scr-chips-th");
+  var scrChipsStatus = document.getElementById("scr-chips-status");
   var scrThead = document.getElementById("scr-thead");
   var scrTbody = document.getElementById("scr-tbody");
+  var SCR_CHIPS_WINDOWS_LIST = [1, 2, 3, 4, 5, 7, 10, 14, 15, 20, 30, 40, 60];
   var activeScrCat = "all";
   var activeScrIndustry = "all";
+  var activeScrChipsDays = 5;
   var scrLiqOnly = false;
   var scrSortKey = "score";
   var scrSortDir = -1; // -1=遞減, +1=遞增
+  var scrLiveChipsCache = {{}};
+  var scrLiveChipsInflight = {{}};
+  var scrLiveChipsQueue = [];
+  var scrLiveChipsBusy = false;
+  var scrLiveChipsRateLimited = false;
+
+  (function loadScrChipsLocalCache() {{
+    var raw = safeReadLsJson(LS_SCR_CHIPS_CACHE_KEY, null);
+    var todayIso = new Date().toISOString().slice(0, 10);
+    if (raw && typeof raw === "object" && raw.date === todayIso && raw.data && typeof raw.data === "object") {{
+      scrLiveChipsCache = raw.data;
+    }}
+  }})();
+
+  function saveScrChipsLocalCache() {{
+    try {{
+      var todayIso = new Date().toISOString().slice(0, 10);
+      localStorage.setItem(LS_SCR_CHIPS_CACHE_KEY, JSON.stringify({{ date: todayIso, data: scrLiveChipsCache }}));
+    }} catch (e) {{}}
+  }}
+
+  function computeChipsWindowsFromDailyJs(dailyArr) {{
+    if (!Array.isArray(dailyArr) || !dailyArr.length) return {{ windows: {{}}, days: 0 }};
+    var byDate = {{}};
+    dailyArr.forEach(function(row) {{
+      if (!Array.isArray(row) || row.length < 3) return;
+      var d = String(row[0] || "").slice(0, 10);
+      if (!d) return;
+      byDate[d] = [Number(row[1] || 0), Number(row[2] || 0)];
+    }});
+    var dates = Object.keys(byDate).sort();
+    var avail = dates.length;
+    var win = {{}};
+    SCR_CHIPS_WINDOWS_LIST.forEach(function(w) {{
+      if (avail >= w) {{
+        var sf = 0, st = 0;
+        for (var i = avail - w; i < avail; i++) {{
+          var pair = byDate[dates[i]];
+          sf += pair[0];
+          st += pair[1];
+        }}
+        win[String(w)] = [Math.round(sf), Math.round(st), w];
+      }}
+    }});
+    return {{ windows: win, days: avail }};
+  }}
+
+  function getScrChipsForDaysJs(p, days) {{
+    var d = parseInt(days, 10) || 5;
+    var dKey = String(d);
+    if (!p) return {{ f: null, t: null, days: 0, exact: false, pending: false }};
+    var codeU = normCodeJs(p.code);
+    if (p.chips_windows && Array.isArray(p.chips_windows[dKey]) && p.chips_windows[dKey].length >= 2) {{
+      var arr0 = p.chips_windows[dKey];
+      return {{ f: Number(arr0[0] || 0), t: Number(arr0[1] || 0), days: Number(arr0[2] || d), exact: true, pending: false }};
+    }}
+    if (typeof STOCK_SERIES === "object" && STOCK_SERIES && STOCK_SERIES[codeU] && Array.isArray(STOCK_SERIES[codeU].chips_daily) && STOCK_SERIES[codeU].chips_daily.length >= d) {{
+      var fromWl = computeChipsWindowsFromDailyJs(STOCK_SERIES[codeU].chips_daily);
+      if (fromWl.windows[dKey]) {{
+        var wArr = fromWl.windows[dKey];
+        return {{ f: wArr[0], t: wArr[1], days: wArr[2], exact: true, pending: false }};
+      }}
+    }}
+    var cached = scrLiveChipsCache[codeU];
+    if (cached && cached.windows && Array.isArray(cached.windows[dKey])) {{
+      var cArr = cached.windows[dKey];
+      return {{ f: Number(cArr[0] || 0), t: Number(cArr[1] || 0), days: Number(cArr[2] || d), exact: true, pending: false }};
+    }}
+    if (d === 5 && (p.foreign_5d_lots !== undefined || p.trust_5d_lots !== undefined)) {{
+      return {{ f: Number(p.foreign_5d_lots || 0), t: Number(p.trust_5d_lots || 0), days: 5, exact: true, pending: false }};
+    }}
+    if (cached && cached.fetched) {{
+      return {{ f: null, t: null, days: Number(cached.days || p.chips_days || 0), exact: false, pending: false, shortHistory: true }};
+    }}
+    if (Number(p.chips_days || 0) >= 6) {{
+      return {{ f: null, t: null, days: Number(p.chips_days), exact: false, pending: false, shortHistory: true }};
+    }}
+    if (scrLiveChipsRateLimited) {{
+      return {{ f: null, t: null, days: Number(p.chips_days || 5), exact: false, pending: false, shortHistory: true }};
+    }}
+    return {{ f: null, t: null, days: Number(p.chips_days || 5), exact: false, pending: true }};
+  }}
+
+  function fetchScrChipsFromFinMind(code) {{
+    var c = normCodeJs(code);
+    var startDate = new Date(Date.now() - 125 * 86400000).toISOString().slice(0, 10);
+    var url = "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockInstitutionalInvestorsBuySell&data_id=" + encodeURIComponent(c) + "&start_date=" + encodeURIComponent(startDate);
+    return fetch(url).then(function(r) {{
+      if (r.status === 402 || r.status === 429) {{
+        scrLiveChipsRateLimited = true;
+        return null;
+      }}
+      return r.ok ? r.json() : null;
+    }}).then(function(payload) {{
+      if (!payload || !Array.isArray(payload.data)) return null;
+      var byDate = {{}};
+      payload.data.forEach(function(row) {{
+        if (!row || !row.date) return;
+        var dt = String(row.date).slice(0, 10);
+        var nm = String(row.name || "").trim();
+        var netShares = (Number(row.buy || 0) || 0) - (Number(row.sell || 0) || 0);
+        if (!byDate[dt]) byDate[dt] = {{ f: 0, t: 0 }};
+        if (nm === "Foreign_Investor" || nm === "Foreign_Dealer_Self") byDate[dt].f += netShares;
+        else if (nm === "Investment_Trust") byDate[dt].t += netShares;
+      }});
+      var dailyArr = Object.keys(byDate).sort().map(function(dt) {{
+        return [dt, Math.round(byDate[dt].f / 1000.0), Math.round(byDate[dt].t / 1000.0)];
+      }});
+      var res = computeChipsWindowsFromDailyJs(dailyArr);
+      scrLiveChipsCache[c] = {{ windows: res.windows, days: res.days, fetched: true }};
+      saveScrChipsLocalCache();
+      return scrLiveChipsCache[c];
+    }}).catch(function() {{
+      scrLiveChipsCache[c] = {{ windows: {{}}, days: 0, fetched: true }};
+      return null;
+    }});
+  }}
+
+  function drainScrChipsQueue() {{
+    if (scrLiveChipsBusy || scrLiveChipsRateLimited || !scrLiveChipsQueue.length) return;
+    scrLiveChipsBusy = true;
+    var batch = scrLiveChipsQueue.splice(0, 2);
+    Promise.all(batch.map(function(c) {{
+      return fetchScrChipsFromFinMind(c).finally(function() {{ delete scrLiveChipsInflight[c]; }});
+    }})).finally(function() {{
+      scrLiveChipsBusy = false;
+      renderScreenerRows();
+      if (scrLiveChipsQueue.length && !scrLiveChipsRateLimited) {{
+        setTimeout(drainScrChipsQueue, 180);
+      }}
+    }});
+  }}
+
+  function queueHydrateScreenerChips(codes) {{
+    if (scrLiveChipsRateLimited) return;
+    (codes || []).forEach(function(rawC) {{
+      var c = normCodeJs(rawC);
+      if (!c || scrLiveChipsCache[c] || scrLiveChipsInflight[c]) return;
+      scrLiveChipsInflight[c] = true;
+      scrLiveChipsQueue.push(c);
+    }});
+    drainScrChipsQueue();
+  }}
 
   function mergeConservativeRiskJs(r1, r2) {{
     var rank = {{ "low": 1, "medium": 2, "high": 3 }};
@@ -2185,7 +2472,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (key === "rec") {{
       var recW = p.recommendation === "建議加碼" ? 3 : (p.recommendation === "建議續抱" ? 2 : 1);
       var riskMap = {{ "low": 3, "medium": 2, "high": 1 }};
-      var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "cyc": -1, "3esc": -8, "knife": -10 }};
+      var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "revweak": -5, "cyc": -1, "3esc": -8, "knife": -10 }};
       var rt = getScrPickRiskAndTagsJs(p);
       var boost = 0;
       (rt.tags || []).forEach(function(t) {{ boost += (sigW[t && t.key] || 0); }});
@@ -2199,7 +2486,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (key === "pe") return (p.pe_ratio !== null && p.pe_ratio !== undefined) ? Number(p.pe_ratio) : null;
     if (key === "dy") return (p.dividend_yield_pct !== null && p.dividend_yield_pct !== undefined) ? Number(p.dividend_yield_pct) : null;
     if (key === "yoy") return (p.rev_yoy_pct !== null && p.rev_yoy_pct !== undefined) ? Number(p.rev_yoy_pct) : null;
-    if (key === "chips") return Number(p.foreign_5d_lots || 0) + Number(p.trust_5d_lots || 0);
+    if (key === "chips") {{
+      var ch = getScrChipsForDaysJs(p, activeScrChipsDays);
+      return (ch && ch.exact && ch.f !== null && ch.t !== null) ? (Number(ch.f) + Number(ch.t)) : null;
+    }}
     if (key === "score") return Number(p.score || 0);
     if (key === "reasons") return Array.isArray(p.reasons) ? p.reasons.length : 0;
     return null;
@@ -2218,6 +2508,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
 
   function updateScrSortHeaders() {{
+    if (scrChipsThLbl) scrChipsThLbl.textContent = activeScrChipsDays + "日外資/投信(張)";
+    if (scrChipsTh) scrChipsTh.setAttribute("title", "點擊依近 " + activeScrChipsDays + " 個交易日外資+投信合計排序");
     if (!scrThead) return;
     scrThead.querySelectorAll("th[data-scr-sort]").forEach(function(th) {{
       var k = th.getAttribute("data-scr-sort");
@@ -2250,8 +2542,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     updateScrSortHeaders();
     if (!filtered.length) {{
       scrTbody.innerHTML = '<tr><td colspan="13" class="l dim">此官方產業在目前篩選條件下尚無符合標的，請切換「全部」、關閉機構主流限制或改選其它產業。</td></tr>';
+      if (scrChipsStatus) scrChipsStatus.textContent = "目前條件無符合標的";
       return;
     }}
+    var exactCnt = 0;
+    var missingToHydrate = [];
     scrTbody.innerHTML = filtered.map(function(p) {{
       var catKey = (p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch");
       var dispRec = (catKey === "add") ? "初篩強勢" : ((catKey === "hold") ? "穩健續抱" : (p.recommendation || "觀察"));
@@ -2264,8 +2559,18 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var vlVal = Number(p.volume_lots || 0);
       var tmCls = (p.is_inst_liquid || tmVal >= 500 || vlVal >= 5000) ? "up" : (tmVal < 100 ? "dim" : "");
       var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:11px;">低量</span>' : '';
-      var f5 = fmtSignedHtml(p.foreign_5d_lots, false);
-      var t5 = fmtSignedHtml(p.trust_5d_lots, false);
+      var ch = getScrChipsForDaysJs(p, activeScrChipsDays);
+      var chipsCellHtml = "";
+      if (ch && ch.exact && ch.f !== null && ch.t !== null) {{
+        exactCnt++;
+        chipsCellHtml = fmtSignedHtml(ch.f, false) + " / " + fmtSignedHtml(ch.t, false);
+      }} else if (ch && ch.pending) {{
+        missingToHydrate.push(p.code);
+        chipsCellHtml = '<span class="dim small">⏳ 計算' + activeScrChipsDays + '日…</span>';
+      }} else {{
+        var availD = (ch && ch.days) ? ch.days : 0;
+        chipsCellHtml = '<span class="dim small" title="目前可用籌碼僅 ' + availD + ' 個交易日，未滿 ' + activeScrChipsDays + ' 日不予估算">不足' + activeScrChipsDays + '日(' + availD + '日)</span>';
+      }}
       var tags = (p.theme_tags && p.theme_tags.length) ? p.theme_tags.slice(0, 2).map(function(t) {{ return '<span class="badge accent">' + escHtml(t) + '</span>'; }}).join(" ") : "";
       var reasonsTxt = Array.isArray(p.reasons) ? p.reasons.join("；") : "";
       var rt = getScrPickRiskAndTagsJs(p);
@@ -2281,13 +2586,35 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '<td class="mono">' + peTxt + ' / ' + pbTxt + '</td>' +
         '<td class="mono">' + dyTxt + '</td>' +
         '<td class="mono">' + yoyHtml + '</td>' +
-        '<td class="mono">' + f5 + ' / ' + t5 + '</td>' +
+        '<td class="mono">' + chipsCellHtml + '</td>' +
         '<td class="mono"><b>' + Number(p.score || 0).toFixed(1) + '</b></td>' +
         '<td class="l small">' + escHtml(reasonsTxt) + '</td>' +
         '<td class="no-print"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(p.code) + '" data-name="' + escHtml(p.name) + '" data-market="' + escHtml(p.market) + '">＋ 加自選</button></td>' +
         '</tr>';
     }}).join("");
+    if (scrChipsStatus) {{
+      if (missingToHydrate.length) {{
+        scrChipsStatus.textContent = "⏳ 正在即時向官方 FinMind 補算 " + missingToHydrate.length + " 檔近 " + activeScrChipsDays + " 日籌碼（已完成 " + exactCnt + "/" + filtered.length + " 檔）";
+      }} else {{
+        scrChipsStatus.textContent = "✓ 已精算 " + exactCnt + " / " + filtered.length + " 檔近 " + activeScrChipsDays + " 個交易日外資／投信淨買賣超（點擊表頭可即時排序）";
+      }}
+    }}
+    if (missingToHydrate.length) queueHydrateScreenerChips(missingToHydrate);
     if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
+  }}
+
+  if (scrChipsBar) {{
+    scrChipsBar.addEventListener("click", function(e) {{
+      var b = e.target.closest("button[data-scr-chips-days]");
+      if (!b) return;
+      var d = parseInt(b.getAttribute("data-scr-chips-days"), 10);
+      if (!d || SCR_CHIPS_WINDOWS_LIST.indexOf(d) < 0) return;
+      activeScrChipsDays = d;
+      scrChipsBar.querySelectorAll("button[data-scr-chips-days]").forEach(function(btn) {{
+        btn.classList.toggle("primary", btn === b);
+      }});
+      renderScreenerRows();
+    }});
   }}
 
   var scrLiqBtn = document.getElementById("scr-liq-only-btn");
@@ -2593,16 +2920,20 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
 
   function getEffectiveGroupsForWlItem(it) {{
-    var c = String((it && it.code) || "").trim().toUpperCase();
-    if (typeof wlGroupOverrides === "object" && wlGroupOverrides[c] && wlGroupOverrides[c].length) {{
-      return wlGroupOverrides[c].slice();
+    var c = normCodeJs(it && it.code);
+    if (c && typeof wlGroupOverrides === "object" && wlGroupOverrides[c]) {{
+      var ov = dedupeGroupListJs(wlGroupOverrides[c]);
+      if (ov.length) return ov;
     }}
-    return (Array.isArray(it && it.groups) && it.groups.length) ? it.groups.slice() : [(it && it.group) || "自選股1"];
+    var fallback = (Array.isArray(it && it.groups) && it.groups.length) ? it.groups : [(it && it.group) || DEFAULT_OWNERS[0] || "自選股1"];
+    var ded = dedupeGroupListJs(fallback);
+    return ded.length ? ded : [DEFAULT_OWNERS[0] || "自選股1"];
   }}
 
   function saveCustomWatchlistOrder() {{
-    var codes = watchlist.map(function(it) {{ return String((it && it.code) || "").trim().toUpperCase(); }}).filter(Boolean);
+    var codes = watchlist.map(function(it) {{ return normCodeJs(it && it.code); }}).filter(Boolean);
     try {{ localStorage.setItem(LS_WL_ORDER_KEY, JSON.stringify(codes)); }} catch (e) {{}}
+    if (typeof persistAllWatchlistState === "function") persistAllWatchlistState();
     syncOverviewOrderFromWatchlist();
   }}
 
@@ -2637,13 +2968,17 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   function applySavedWatchlistOrder() {{
     try {{
-      var savedOrder = JSON.parse(localStorage.getItem(LS_WL_ORDER_KEY) || "[]");
+      var savedOrder = safeReadLsJson(LS_WL_ORDER_KEY, []);
+      if (!Array.isArray(savedOrder) || !savedOrder.length) {{
+        var bk = safeReadLsJson(LS_WL_BACKUP_KEY, null);
+        if (bk && Array.isArray(bk.order) && bk.order.length) savedOrder = bk.order;
+      }}
       if (!Array.isArray(savedOrder) || !savedOrder.length) return;
       var posMap = {{}};
-      savedOrder.forEach(function(c, idx) {{ posMap[String(c || "").toUpperCase()] = idx; }});
+      savedOrder.forEach(function(c, idx) {{ posMap[normCodeJs(c)] = idx; }});
       watchlist.sort(function(a, b) {{
-        var ca = String((a && a.code) || "").toUpperCase();
-        var cb = String((b && b.code) || "").toUpperCase();
+        var ca = normCodeJs(a && a.code);
+        var cb = normCodeJs(b && b.code);
         var pa = (posMap[ca] !== undefined) ? posMap[ca] : 99999;
         var pb = (posMap[cb] !== undefined) ? posMap[cb] : 99999;
         return pa - pb;
@@ -2878,7 +3213,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (nm && nm.trim()) {{
           var clean = nm.trim();
           if (DEFAULT_OWNERS.indexOf(clean) < 0 && customOwners.indexOf(clean) < 0) customOwners.push(clean);
-          try {{ localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners)); }} catch (err) {{}}
+          persistAllWatchlistState();
           activeWlModalGrp = clean;
           var gInp0 = document.getElementById("wl-group");
           if (gInp0) gInp0.value = clean;
@@ -2951,18 +3286,24 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
   function batchAssignGroups(mode) {{
     var codes = getSelectedWlCodes();
-    var targetGrp = (document.getElementById("wl-batch-target-grp") || {{}}).value || "自選股1";
+    var targetGrp = (document.getElementById("wl-batch-target-grp") || {{}}).value || DEFAULT_OWNERS[0] || "自選股1";
     if (!codes.length) {{ showWlStatus("請先勾選至少 1 檔股票。", "warn"); return; }}
-    codes.forEach(function(code) {{
-      var item = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === code; }});
+    if (DEFAULT_OWNERS.indexOf(targetGrp) < 0 && customOwners.indexOf(targetGrp) < 0) customOwners.push(targetGrp);
+    codes.forEach(function(rawCode) {{
+      var code = normCodeJs(rawCode);
+      var item = watchlist.find(function(x) {{ return normCodeJs(x.code) === code; }});
       if (!item) return;
       var grps = (mode === "move") ? [targetGrp] : getEffectiveGroupsForWlItem(item);
       if (grps.indexOf(targetGrp) < 0) grps.push(targetGrp);
-      item.groups = grps;
+      grps = dedupeGroupListJs(grps);
+      item.groups = grps.slice();
       item.group = grps[0];
       wlGroupOverrides[code] = grps.slice();
+      localWlAdded.forEach(function(it) {{
+        if (normCodeJs(it.code) === code) {{ it.groups = grps.slice(); it.group = grps[0]; }}
+      }});
     }});
-    try {{ localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides)); }} catch (e) {{}}
+    persistAllWatchlistState();
     wlModalChecked = {{}};
     renderWlTable();
     renderWlOwnerTabs();
@@ -3045,23 +3386,29 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }});
 
   document.getElementById("wl-add-btn").addEventListener("click", function() {{
-    var code = document.getElementById("wl-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var code = normCodeJs(document.getElementById("wl-code").value);
     var name = document.getElementById("wl-name").value.trim();
     var market = document.getElementById("wl-market").value;
-    var grp = (document.getElementById("wl-group") ? document.getElementById("wl-group").value.trim() : "") || "自選股1";
+    var grp = (document.getElementById("wl-group") ? document.getElementById("wl-group").value.trim() : "") || DEFAULT_OWNERS[0] || "自選股1";
     var kw = document.getElementById("wl-kw").value.trim();
     if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{ showWlStatus("請輸入有效台股代號（4~6 碼，如 2412、6263、00981A）", "warn"); return; }}
-    var existing = watchlist.find(function(x) {{ return x.code === code; }});
+    if (DEFAULT_OWNERS.indexOf(grp) < 0 && customOwners.indexOf(grp) < 0) customOwners.push(grp);
+    var existing = watchlist.find(function(x) {{ return normCodeJs(x.code) === code; }});
     if (existing) {{
-      var curGrps = Array.isArray(existing.groups) && existing.groups.length ? existing.groups.slice() : [existing.group || "自選股1"];
+      var curGrps = getEffectiveGroupsForWlItem(existing);
       if (curGrps.indexOf(grp) >= 0) {{ showWlStatus("代號 " + code + " 已在「" + grp + "」中。", "warn"); return; }}
       curGrps.push(grp);
-      existing.groups = curGrps;
+      curGrps = dedupeGroupListJs(curGrps);
+      existing.groups = curGrps.slice();
       existing.group = curGrps[0];
-      wlGroupOverrides[code] = curGrps;
-      try {{ localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides)); }} catch (e) {{}}
+      wlGroupOverrides[code] = curGrps.slice();
+      localWlAdded.forEach(function(it) {{
+        if (normCodeJs(it.code) === code) {{ it.groups = curGrps.slice(); it.group = curGrps[0]; }}
+      }});
+      persistAllWatchlistState();
       renderWlTable();
       renderWlOwnerTabs();
+      syncAllQuickAddButtons();
       showWlStatus("已將 " + code + " 同時加入「" + grp + "」（目前屬於：" + curGrps.join("、") + "）", "ok");
       return;
     }}
@@ -3072,14 +3419,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
     var addedItem = {{ code: code, name: name || code, market: market, en_keywords: kw, group: grp, groups: [grp], is_local_added: !IS_SERVER_MODE }};
     watchlist.push(addedItem);
+    wlGroupOverrides[code] = [grp];
     if (!IS_SERVER_MODE) {{
       localWlRemoved = localWlRemoved.filter(function(c) {{ return c !== code; }});
-      if (!INITIAL_WATCHLIST.some(function(x) {{ return String(x.code || "").toUpperCase() === code; }})) {{
-        localWlAdded = localWlAdded.filter(function(x) {{ return String(x.code || "").toUpperCase() !== code; }});
+      if (!INITIAL_WATCHLIST.some(function(x) {{ return normCodeJs(x.code) === code; }})) {{
+        localWlAdded = localWlAdded.filter(function(x) {{ return normCodeJs(x.code) !== code; }});
         localWlAdded.push({{ code: code, name: addedItem.name, market: market, en_keywords: kw, group: grp, groups: [grp] }});
       }}
-      saveLocalWlDraft();
     }}
+    persistAllWatchlistState();
     ensureOverviewRowForWatchlistItem(addedItem);
     document.getElementById("wl-code").value = "";
     document.getElementById("wl-name").value = "";
@@ -3087,6 +3435,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     renderWlTable();
     renderWlOwnerTabs();
     syncAllQuickAddButtons();
+    updateRefreshLiveBtnVisibility();
     if (!STOCK_SERIES[code]) queueFetchLocalStocks([code], false);
     showWlStatus("✓ 已加入 " + code + " " + addedItem.name + " 至「" + grp + "」，正在即時抓取 1 年 K 線 / MACD 與法人籌碼！", "ok");
   }});
@@ -3135,11 +3484,30 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
   }});
 
-  function saveLocalWlDraft() {{
+  function persistAllWatchlistState() {{
     try {{
+      var orderCodes = watchlist.map(function(it) {{ return normCodeJs(it && it.code); }}).filter(Boolean);
+      localStorage.setItem(LS_GROUP_RENAMES_KEY, JSON.stringify(groupRenameMap));
+      localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners));
+      localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides));
       localStorage.setItem(LS_WL_ADDED_KEY, JSON.stringify(localWlAdded));
       localStorage.setItem(LS_WL_REMOVED_KEY, JSON.stringify(localWlRemoved));
+      localStorage.setItem(LS_WL_ORDER_KEY, JSON.stringify(orderCodes));
+      localStorage.setItem(LS_WL_BACKUP_KEY, JSON.stringify({{
+        version: 2,
+        updated_at: new Date().toISOString(),
+        renames: groupRenameMap,
+        owners: customOwners,
+        groups: wlGroupOverrides,
+        added: localWlAdded,
+        removed: localWlRemoved,
+        order: orderCodes
+      }}));
     }} catch (e) {{}}
+  }}
+
+  function saveLocalWlDraft() {{
+    persistAllWatchlistState();
   }}
 
   function findMarketRowByCode(code) {{
@@ -3238,17 +3606,18 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
 
   function removeStockFromWatchlist(rawCode) {{
-    var c = String(rawCode || "").trim().toUpperCase();
+    var c = normCodeJs(rawCode);
     if (!c) return;
-    var item = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === c; }});
+    var item = watchlist.find(function(x) {{ return normCodeJs(x.code) === c; }});
     var nm = item ? (item.name || c) : c;
-    watchlist = watchlist.filter(function(x) {{ return String(x.code || "").toUpperCase() !== c; }});
+    watchlist = watchlist.filter(function(x) {{ return normCodeJs(x.code) !== c; }});
+    delete wlGroupOverrides[c];
     if (!IS_SERVER_MODE) {{
-      localWlAdded = localWlAdded.filter(function(x) {{ return String(x.code || "").toUpperCase() !== c; }});
-      if (INITIAL_WATCHLIST.some(function(x) {{ return String(x.code || "").toUpperCase() === c; }})) {{
+      localWlAdded = localWlAdded.filter(function(x) {{ return normCodeJs(x.code) !== c; }});
+      if (INITIAL_WATCHLIST.some(function(x) {{ return normCodeJs(x.code) === c; }})) {{
         if (localWlRemoved.indexOf(c) < 0) localWlRemoved.push(c);
       }}
-      saveLocalWlDraft();
+      persistAllWatchlistState();
     }} else {{
       fetch("/api/watchlist", {{
         method: "POST",
@@ -4009,16 +4378,18 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       openGroupEditModal(code);
       return;
     }}
-    var targetGrp = (activeWlOwner && activeWlOwner !== "all") ? activeWlOwner : "自選股1";
+    var targetGrp = (activeWlOwner && activeWlOwner !== "all") ? activeWlOwner : (DEFAULT_OWNERS[0] || "自選股1");
+    if (DEFAULT_OWNERS.indexOf(targetGrp) < 0 && customOwners.indexOf(targetGrp) < 0) customOwners.push(targetGrp);
     var newItem = {{ code: code, name: name, market: market, en_keywords: "", group: targetGrp, groups: [targetGrp], is_local_added: !IS_SERVER_MODE }};
     watchlist.push(newItem);
+    wlGroupOverrides[code] = [targetGrp];
     if (!IS_SERVER_MODE) {{
       localWlRemoved = localWlRemoved.filter(function(c) {{ return c !== code; }});
-      if (!INITIAL_WATCHLIST.some(function(x) {{ return String(x.code || "").toUpperCase() === code; }})) {{
-        localWlAdded = localWlAdded.filter(function(x) {{ return String(x.code || "").toUpperCase() !== code; }});
+      if (!INITIAL_WATCHLIST.some(function(x) {{ return normCodeJs(x.code) === code; }})) {{
+        localWlAdded = localWlAdded.filter(function(x) {{ return normCodeJs(x.code) !== code; }});
         localWlAdded.push({{ code: code, name: name, market: market, en_keywords: "", group: targetGrp, groups: [targetGrp] }});
       }}
-      saveLocalWlDraft();
+      persistAllWatchlistState();
     }}
     ensureOverviewRowForWatchlistItem(newItem);
     renderWlOwnerTabs();
@@ -4057,6 +4428,28 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
 
+  var wlExportJsonBtn = document.getElementById("wl-export-json-btn");
+  if (wlExportJsonBtn) {{
+    wlExportJsonBtn.addEventListener("click", function() {{
+      var snap = {{
+        format: "tw_stock_radar_watchlist_backup_v2",
+        exported_at: new Date().toISOString(),
+        renames: groupRenameMap,
+        owners: customOwners,
+        groups: wlGroupOverrides,
+        added: localWlAdded,
+        removed: localWlRemoved,
+        order: watchlist.map(function(it) {{ return normCodeJs(it && it.code); }}).filter(Boolean),
+        watchlist: watchlist.map(function(it) {{
+          var gs = getEffectiveGroupsForWlItem(it);
+          return {{ code: normCodeJs(it.code), name: it.name || it.code, market: it.market || "TW", en_keywords: it.en_keywords || "", group: gs[0], groups: gs }};
+        }})
+      }};
+      var dStr = new Date().toISOString().slice(0, 10);
+      downloadFile("watchlist_backup_" + dStr + ".json", JSON.stringify(snap, null, 2), "application/json;charset=utf-8");
+      showWlStatus("✓ 已匯出完整備份檔 watchlist_backup_" + dStr + ".json（含全部分組、自訂更名與排序）！", "ok");
+    }});
+  }}
   document.getElementById("wl-export-yaml-btn").addEventListener("click", function() {{
     downloadFile("watchlist.yaml", wlToYaml(watchlist), "text/yaml;charset=utf-8");
     showWlStatus("已匯出 watchlist.yaml。", "ok");
@@ -4076,19 +4469,41 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       try {{
         var txt = String(reader.result || "").replace(/^\\uFEFF/, "").trim();
         var out = [];
+        var importedRenames = null, importedOwners = null, importedGroups = null;
         if (f.name.toLowerCase().endsWith(".json") || txt.startsWith("[") || txt.startsWith("{{")) {{
           var obj = JSON.parse(txt);
+          if (obj && typeof obj === "object" && !Array.isArray(obj)) {{
+            if (obj.renames && typeof obj.renames === "object") importedRenames = obj.renames;
+            if (Array.isArray(obj.owners)) importedOwners = obj.owners;
+            if (obj.groups && typeof obj.groups === "object") importedGroups = obj.groups;
+          }}
           var arr = Array.isArray(obj) ? obj : (obj.watchlist || []);
-          arr.forEach(function(r) {{ if (r && r.code) out.push({{ code: String(r.code).trim().toUpperCase(), name: String(r.name || "").trim(), market: (String(r.market || "TW").toUpperCase() === "TWO" ? "TWO" : "TW"), en_keywords: r.en_keywords || "" }}); }});
+          arr.forEach(function(r) {{
+            if (!r || !r.code) return;
+            var c = normCodeJs(r.code);
+            var gs = dedupeGroupListJs(Array.isArray(r.groups) && r.groups.length ? r.groups : [r.group || DEFAULT_OWNERS[0] || "自選股1"]);
+            if (!gs.length) gs = [DEFAULT_OWNERS[0] || "自選股1"];
+            out.push({{ code: c, name: String(r.name || "").trim(), market: (String(r.market || "TW").toUpperCase() === "TWO" ? "TWO" : "TW"), en_keywords: r.en_keywords || "", group: gs[0], groups: gs }});
+          }});
         }} else if (f.name.toLowerCase().endsWith(".yaml") || f.name.toLowerCase().endsWith(".yml") || txt.indexOf("watchlist:") >= 0) {{
           var cur = null;
           txt.split(/\\r?\\n/).forEach(function(raw) {{
             var ln = raw.trim();
             if (!ln || ln.startsWith("#") || ln === "watchlist:") return;
-            if (ln.startsWith("- ")) {{ if (cur && cur.code) out.push(cur); cur = {{ code: "", name: "", market: "TW", en_keywords: "" }}; ln = ln.slice(2).trim(); }}
+            if (ln.startsWith("- ")) {{ if (cur && cur.code) out.push(cur); cur = {{ code: "", name: "", market: "TW", en_keywords: "", group: DEFAULT_OWNERS[0] || "自選股1", groups: [] }}; ln = ln.slice(2).trim(); }}
             if (cur && ln.indexOf(":") > 0) {{
-              var i = ln.indexOf(":"); var k = ln.slice(0, i).trim(); var v = ln.slice(i + 1).trim().replace(/^["']|["']$/g, "");
-              if (k === "code") cur.code = v.toUpperCase(); else if (k === "name") cur.name = v; else if (k === "market") cur.market = v.toUpperCase() === "TWO" ? "TWO" : "TW"; else if (k === "en_keywords") cur.en_keywords = v;
+              var i = ln.indexOf(":"); var k = ln.slice(0, i).trim(); var v = ln.slice(i + 1).trim();
+              var vClean = v.replace(/^["']|["']$/g, "");
+              if (k === "code") cur.code = normCodeJs(vClean);
+              else if (k === "name") cur.name = vClean;
+              else if (k === "market") cur.market = vClean.toUpperCase() === "TWO" ? "TWO" : "TW";
+              else if (k === "en_keywords") cur.en_keywords = vClean;
+              else if (k === "group") {{ cur.group = vClean; if (!cur.groups.length) cur.groups = [vClean]; }}
+              else if (k === "groups") {{
+                var inner = v.replace(/^\\[|\\]$/g, "");
+                var gsY = inner.split(",").map(function(s) {{ return s.trim().replace(/^["']|["']$/g, ""); }}).filter(Boolean);
+                if (gsY.length) {{ cur.groups = gsY; cur.group = gsY[0]; }}
+              }}
             }}
           }});
           if (cur && cur.code) out.push(cur);
@@ -4097,17 +4512,58 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
             var ln = raw.trim(); if (!ln || ln.startsWith("#")) return;
             if (idx === 0 && (ln.toLowerCase().indexOf("code") >= 0 || ln.indexOf("代號") >= 0)) return;
             var p = ln.split(/[,;\\t]+/).map(function(s) {{ return s.trim().replace(/^"|"$/g, ""); }});
-            if (p[0]) out.push({{ code: p[0].toUpperCase().replace(/\\.TWO$|\\.TW$/i, ""), name: p[1] || "", market: (p[2] && (p[2].toUpperCase() === "TWO" || p[2] === "上櫃")) ? "TWO" : "TW", en_keywords: p[3] || "" }});
+            if (p[0]) {{
+              var gsC = p[4] ? p[4].split(/[|、/]/).map(function(s) {{ return s.trim(); }}).filter(Boolean) : [DEFAULT_OWNERS[0] || "自選股1"];
+              out.push({{ code: normCodeJs(p[0]), name: p[1] || "", market: (p[2] && (p[2].toUpperCase() === "TWO" || p[2] === "上櫃")) ? "TWO" : "TW", en_keywords: p[3] || "", group: gsC[0], groups: gsC }});
+            }}
           }});
         }}
         if (!out.length) throw new Error("未解析出有效股票代號");
-        // 自動補齊官方簡稱與上市櫃別
+        if (importedRenames) {{
+          groupRenameMap = Object.assign({{}}, groupRenameMap, importedRenames);
+          DEFAULT_OWNERS = dedupeGroupListJs(["自選股1", "自選股2", "自選股3", "自選股4", "自選股5"]);
+        }}
+        if (importedOwners) {{
+          importedOwners.forEach(function(o) {{
+            var m = mapGroupNameJs(o);
+            if (m && DEFAULT_OWNERS.indexOf(m) < 0 && customOwners.indexOf(m) < 0) customOwners.push(m);
+          }});
+        }}
+        // 自動補齊官方簡稱與上市櫃別，並完整寫入 localStorage 確保刷新 F5 不遺失
+        var initMap = {{}};
+        INITIAL_WATCHLIST.forEach(function(it) {{ initMap[normCodeJs(it.code)] = true; }});
+        var importedCodes = {{}};
+        wlGroupOverrides = {{}};
+        localWlAdded = [];
         watchlist = out.map(function(it) {{
-          var hit = lookupLocalDir(it.code);
-          return hit ? Object.assign({{}}, it, {{ name: hit.name, market: hit.market }}) : Object.assign({{}}, it, {{ name: it.name || it.code }});
+          var c = normCodeJs(it.code);
+          importedCodes[c] = true;
+          var hit = lookupLocalDir(c);
+          var rawGs = (importedGroups && importedGroups[c]) ? importedGroups[c] : (Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || DEFAULT_OWNERS[0] || "自選股1"]);
+          var gs = dedupeGroupListJs(rawGs);
+          if (!gs.length) gs = [DEFAULT_OWNERS[0] || "自選股1"];
+          gs.forEach(function(g) {{ if (DEFAULT_OWNERS.indexOf(g) < 0 && customOwners.indexOf(g) < 0) customOwners.push(g); }});
+          wlGroupOverrides[c] = gs.slice();
+          var merged = Object.assign({{}}, it, {{ code: c, name: hit ? hit.name : (it.name || c), market: hit ? hit.market : (it.market || "TW"), group: gs[0], groups: gs.slice(), is_local_added: (!IS_SERVER_MODE && !initMap[c]) }});
+          if (!IS_SERVER_MODE && !initMap[c]) {{
+            localWlAdded.push({{ code: c, name: merged.name, market: merged.market, en_keywords: merged.en_keywords || "", group: gs[0], groups: gs.slice() }});
+          }}
+          return merged;
         }});
+        if (!IS_SERVER_MODE) {{
+          localWlRemoved = Object.keys(initMap).filter(function(c) {{ return !importedCodes[c]; }});
+          localWlRemoved.forEach(function(c) {{ removeOverviewRowForCode(c); }});
+          watchlist.forEach(function(it) {{ ensureOverviewRowForWatchlistItem(it); }});
+          persistAllWatchlistState();
+          syncOverviewOrderFromWatchlist();
+          var toFetchImp = localWlAdded.map(function(it) {{ return it.code; }}).filter(function(c) {{ return !STOCK_SERIES[c]; }});
+          if (toFetchImp.length) queueFetchLocalStocks(toFetchImp, false);
+        }}
         renderWlTable();
-        showWlStatus("已匯入並自動對照官方簡稱共 " + watchlist.length + " 檔，請按儲存。", "ok");
+        renderWlOwnerTabs();
+        syncAllQuickAddButtons();
+        updateRefreshLiveBtnVisibility();
+        showWlStatus("✓ 已匯入並永久保存共 " + watchlist.length + " 檔（含全部分組與排序，重整 F5 不遺失）！", "ok");
       }} catch (err) {{ showWlStatus("匯入失敗：" + err.message, "warn"); }}
       wlFileInput.value = "";
     }};
@@ -5038,7 +5494,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (name && name.trim()) {{
           var clean = name.trim();
           if (customOwners.indexOf(clean) < 0) customOwners.push(clean);
-          try {{ localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners)); }} catch (err) {{}}
+          persistAllWatchlistState();
           activeWlOwner = clean;
           renderWlOwnerTabs();
           renderPortfolioBook();

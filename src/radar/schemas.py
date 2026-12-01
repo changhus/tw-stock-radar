@@ -478,6 +478,8 @@ class MarketCandidateRow(BaseModel):
     total_5d_lots: int = 0
     foreign_streak_days: int = 0
     trust_streak_days: int = 0
+    chips_windows: dict[str, list[int]] = Field(default_factory=dict)
+    chips_days: int = 0
     has_red_flag: bool = False
     is_disposal: bool = False
     is_notice: bool = False
@@ -508,6 +510,8 @@ class ScreenerPick(BaseModel):
     foreign_5d_lots: int = 0
     trust_5d_lots: int = 0
     total_5d_lots: int = 0
+    chips_windows: dict[str, list[int]] = Field(default_factory=dict)
+    chips_days: int = 0
     volume_lots: int = 0
     is_cyclical: bool = False
     is_inst_liquid: bool = False
@@ -524,6 +528,7 @@ class MarketScreenerResult(BaseModel):
     red_flag_excluded: int = 0
     add_picks: list[ScreenerPick] = Field(default_factory=list)
     hold_picks: list[ScreenerPick] = Field(default_factory=list)
+    watch_picks: list[ScreenerPick] = Field(default_factory=list)
     industry_top_picks: dict[str, list[ScreenerPick]] = Field(default_factory=dict)
     theme_counts: dict[str, int] = Field(default_factory=dict)
     disposal_list: list[RegulatoryAlertItem] = Field(default_factory=list)
