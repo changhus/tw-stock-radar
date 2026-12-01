@@ -351,6 +351,10 @@ def test_name_reverse_lookup_clickable_screener_and_sector_volume_bar_html() -> 
     assert "function renderChartDetailLoadingState(" in html
     # Reverse lookup by stock name & suggestion menu
     assert 'id="wl-suggest-menu"' in html
+    assert "function normalizeTwSearchTextJs(" in html
+    assert "POPULAR_TW_SEARCH_BOOST" in html
+    assert 'replace(/正二/g, "正2")' in html
+    assert 'replace(/臺/g, "台")' in html
     assert "function searchSecuritiesByQueryJs(" in html
     assert "function lookupByNameOrCodeJs(" in html
     assert "function syncPfNameReverseLookup()" in html

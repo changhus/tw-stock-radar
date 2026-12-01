@@ -2338,6 +2338,35 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return null;
   }}
 
+  function normalizeTwSearchTextJs(raw) {{
+    var s = String(raw || "").trim();
+    if (!s) return "";
+    // 全形英數轉半形
+    s = s.replace(/[！-～]/g, function(ch) {{ return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); }});
+    s = s.toUpperCase()
+      .replace(/[\\s*\\-‐‑–—·・()（）]/g, "")
+      .replace(/臺/g, "台")
+      .replace(/恆/g, "恒")
+      .replace(/證/g, "証")
+      .replace(/滙/g, "匯")
+      .replace(/正二/g, "正2")
+      .replace(/正三/g, "正3")
+      .replace(/反一/g, "反1")
+      .replace(/反二/g, "反2")
+      .replace(/五十/g, "50")
+      .replace(/二十/g, "20");
+    return s;
+  }}
+
+  var POPULAR_TW_SEARCH_BOOST = {{
+    "正2": ["00631L", "00675L", "00663L", "00685L", "00670L", "00647L", "00680L", "00633L"],
+    "台灣50正2": ["00631L"],
+    "反1": ["00632R", "00676R", "00664R", "00686R"],
+    "台灣50": ["0050", "006208", "00631L", "00632R"],
+    "高股息": ["0056", "00878", "00919", "00929", "00713"],
+    "美債": ["00679B", "00687B", "00937B", "00680L", "00688L"]
+  }};
+
   var _SEC_SEARCH_CACHE = null;
   function getAllSecurityEntriesJs() {{
     if (_SEC_SEARCH_CACHE) return _SEC_SEARCH_CACHE;
@@ -2347,13 +2376,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var nm = String(name || "").trim();
       if (!c || !nm) return;
       if (!map[c]) {{
+        var isEtnOrWarrant = (/^0[2-9]/.test(c) || (c.length >= 6 && /N$/i.test(nm)));
         map[c] = {{
           code: c,
           name: nm,
           market: (String(market || "TW").toUpperCase() === "TWO" ? "TWO" : "TW"),
           security_type: secType || (c.indexOf("00") === 0 ? (/^00\\d+B$/i.test(c) ? "bond_etf" : "etf") : "stock"),
           industry: ind || "",
-          normName: nm.toUpperCase().replace(/[\\s*\\-‐‑–—]/g, "")
+          isEtnOrWarrant: isEtnOrWarrant,
+          normName: normalizeTwSearchTextJs(nm)
         }};
       }} else {{
         if (!map[c].industry && ind) map[c].industry = ind;
@@ -2377,19 +2408,29 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var q = String(rawQuery || "").trim();
     if (!q) return [];
     var qUp = q.toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
-    var qNorm = qUp.replace(/[\\s*\\-‐‑–—]/g, "");
-    var lim = limit || 8;
+    var qNorm = normalizeTwSearchTextJs(qUp);
+    var lim = limit || 10;
+    var boostList = POPULAR_TW_SEARCH_BOOST[qNorm] || null;
     var list = getAllSecurityEntriesJs();
     var scored = [];
     for (var i = 0; i < list.length; i++) {{
       var it = list[i];
       var rank = 0;
-      if (it.code === qUp) rank = 100;
-      else if (it.name.toUpperCase() === qUp || it.normName === qNorm) rank = 95;
-      else if (it.name.toUpperCase().indexOf(qUp) === 0 || (qNorm && it.normName.indexOf(qNorm) === 0)) rank = 80;
-      else if (it.code.indexOf(qUp) === 0) rank = 70;
-      else if (it.name.toUpperCase().indexOf(qUp) >= 0 || (qNorm && it.normName.indexOf(qNorm) >= 0)) rank = 55;
-      if (rank > 0) scored.push({{ item: it, rank: rank }});
+      if (it.code === qUp) rank = 120;
+      else if (it.name.toUpperCase() === qUp || (qNorm && it.normName === qNorm)) rank = 105;
+      else if (it.name.toUpperCase().indexOf(qUp) === 0 || (qNorm && it.normName.indexOf(qNorm) === 0)) rank = 82;
+      else if (it.code.indexOf(qUp) === 0) rank = 72;
+      else if (it.name.toUpperCase().indexOf(qUp) >= 0 || (qNorm && it.normName.indexOf(qNorm) >= 0)) rank = 60;
+      if (boostList) {{
+        var bIdx = boostList.indexOf(it.code);
+        if (bIdx >= 0) rank = Math.max(rank, 110 - bIdx);
+      }}
+      if (rank > 0) {{
+        // 熱門個股與 00xxx ETF 優先於冷門 ETN / 權證
+        if (it.isEtnOrWarrant) rank -= 18;
+        else if (it.code.indexOf("00") === 0 && (qNorm.indexOf("正") >= 0 || qNorm.indexOf("反") >= 0 || qNorm.indexOf("債") >= 0 || qNorm.indexOf("股息") >= 0 || qNorm.indexOf("50") >= 0)) rank += 6;
+        scored.push({{ item: it, rank: rank }});
+      }}
     }}
     scored.sort(function(a, b) {{
       if (b.rank !== a.rank) return b.rank - a.rank;
@@ -2404,10 +2445,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (!q) return null;
     var byCode = lookupLocalDir(q);
     if (byCode) return byCode;
-    var hits = searchSecuritiesByQueryJs(q, 5);
+    var hits = searchSecuritiesByQueryJs(q, 10);
     if (!hits.length) return null;
     var qUp = q.toUpperCase();
-    var qNorm = qUp.replace(/[\\s*\\-‐‑–—]/g, "");
+    var qNorm = normalizeTwSearchTextJs(qUp);
     var exact = hits.find(function(h) {{ return h.name.toUpperCase() === qUp || h.normName === qNorm || h.code === qUp; }});
     return exact || hits[0];
   }}
@@ -3576,7 +3617,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (!wlSuggestEl) return;
     var q = String(query || "").trim();
     if (!q) {{ wlSuggestEl.style.display = "none"; wlSuggestEl.innerHTML = ""; return; }}
-    var matches = searchSecuritiesByQueryJs(q, 8);
+    var matches = searchSecuritiesByQueryJs(q, 10);
     if (!matches.length) {{ wlSuggestEl.style.display = "none"; wlSuggestEl.innerHTML = ""; return; }}
     wlSuggestEl.innerHTML = '<span class="small dim" style="align-self:center;">🔎 點選帶入：</span>' + matches.map(function(m) {{
       return '<button type="button" class="wl-suggest-item" data-sug-code="' + escHtml(m.code) + '" data-sug-name="' + escHtml(m.name) + '" data-sug-mkt="' + escHtml(m.market) + '">' +
@@ -3630,14 +3671,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     wlNameEl.addEventListener("input", function() {{
       var q = this.value.trim();
       if (!q) {{ renderWlSuggestions(""); return; }}
-      var matches = searchSecuritiesByQueryJs(q, 8);
-      var qUp = q.toUpperCase();
-      var qNorm = qUp.replace(/[\\s*\\-‐‑–—]/g, "");
-      var exact = matches.find(function(m) {{ return m.name.toUpperCase() === qUp || m.normName === qNorm; }});
-      if (exact) {{
-        if (wlCodeEl) wlCodeEl.value = exact.code;
-        if (wlMarketEl) wlMarketEl.value = exact.market;
-        showWlStatus("✓ 已由名稱反推代號：" + exact.code + " " + exact.name + "（" + exact.market + "）", "ok");
+      var matches = searchSecuritiesByQueryJs(q, 10);
+      var qNorm = normalizeTwSearchTextJs(q);
+      var exact = matches.find(function(m) {{ return m.normName === qNorm; }});
+      var topHit = exact || ((matches.length === 1 || POPULAR_TW_SEARCH_BOOST[qNorm]) ? matches[0] : null);
+      if (topHit) {{
+        if (wlCodeEl) wlCodeEl.value = topHit.code;
+        if (wlMarketEl) wlMarketEl.value = topHit.market;
+        showWlStatus("✓ 已由名稱反推代號：" + topHit.code + " " + topHit.name + "（" + topHit.market + "）" + (matches.length > 1 ? "｜可點上方切換其他候選" : ""), "ok");
       }}
       renderWlSuggestions(q);
     }});
@@ -3701,7 +3742,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
     var hit = lookupLocalDir(code);
     if (hit) {{
-      if (!name) name = hit.name;
+      name = hit.name;
       market = hit.market;
     }}
     var addedItem = {{ code: code, name: name || code, market: market, en_keywords: kw, group: grp, groups: [grp], is_local_added: !IS_SERVER_MODE }};
@@ -5301,7 +5342,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
     var hit = lookupLocalDir(code);
     if (hit) {{
-      if (!name) name = hit.name;
+      name = hit.name;
       market = hit.market;
     }}
 
