@@ -70,6 +70,17 @@ def evaluate_screener_risk_and_tags(
     """純離線確定性計算 02 全市場初篩標的之「風險等級」與「體質／防呆標籤」（與 01 看盤室語意對齊）。"""
     is_low_liq = (r.turnover_m < 100.0) and (r.volume_lots < 1000)
     smr = r.short_margin_ratio_pct
+    rev_crash = r.rev_yoy_pct is not None and r.rev_yoy_pct <= -40.0
+    rev_severe_drop = (
+        (r.rev_yoy_pct is not None and r.rev_yoy_pct <= -20.0)
+        or (r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct <= -15.0)
+    )
+    rev_moderate_drop = (
+        r.rev_yoy_pct is not None
+        and r.rev_yoy_pct <= -10.0
+        and not (r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 10.0)
+    )
+    rev_deteriorating = rev_severe_drop or rev_moderate_drop
 
     # 1. 風險等級判定 (low / medium / high)
     if (
@@ -77,6 +88,7 @@ def evaluate_screener_risk_and_tags(
         or r.has_red_flag
         or r.is_notice
         or r.pct_change <= -4.5
+        or rev_crash
         or (is_low_liq and r.total_5d_lots < 0)
         or (smr is not None and smr >= 25.0)
     ):
@@ -84,6 +96,7 @@ def evaluate_screener_risk_and_tags(
     elif (
         is_low_liq
         or is_cyclical
+        or rev_deteriorating
         or abs(r.pct_change) >= 5.5
         or r.total_5d_lots < 0
         or r.foreign_streak_days <= -3
@@ -139,8 +152,8 @@ def evaluate_screener_risk_and_tags(
             }
         )
 
-    # 4. 長投（景氣循環股嚴格要求殖利率>=5%且低風險，防低PE營建陷阱）
-    if risk_level != "high" and not is_low_liq:
+    # 4. 長投（嚴禁月營收大幅衰退股靠歷史低PE/高殖利率假象混入長投；景氣循環股亦須高殖利率>=5%）
+    if risk_level != "high" and not is_low_liq and not rev_deteriorating:
         if is_cyclical:
             if (
                 r.dividend_yield_pct is not None
@@ -153,7 +166,7 @@ def evaluate_screener_risk_and_tags(
                         "key": "long",
                         "short": "長投",
                         "label": "長期投資(循環嚴審)",
-                        "reason": f"景氣循環股嚴審通過：高殖利率 {r.dividend_yield_pct:.1f}% ≥ 5% 且籌碼穩健",
+                        "reason": f"景氣循環股嚴審通過：高殖利率 {r.dividend_yield_pct:.1f}% ≥ 5%、營收無明顯衰退且籌碼穩健",
                     }
                 )
         elif score >= 60.0 and (r.pe_ratio is not None and 0 < r.pe_ratio <= 25.0):
@@ -180,7 +193,19 @@ def evaluate_screener_risk_and_tags(
                     }
                 )
 
-    # 5. 防呆警訊標籤（低量 / 循環 / 籌弱）
+    # 5. 防呆警訊標籤（營收弱 / 低量 / 循環 / 籌弱）
+    if rev_deteriorating:
+        y_str = f"單月YoY {r.rev_yoy_pct:+.1f}%" if r.rev_yoy_pct is not None else ""
+        c_str = f"累計YoY {r.rev_cum_yoy_pct:+.1f}%" if r.rev_cum_yoy_pct is not None else ""
+        detail = "、".join(x for x in (y_str, c_str) if x)
+        tags.append(
+            {
+                "key": "revweak",
+                "short": "營收弱",
+                "label": "月營收衰退警示",
+                "reason": f"基本面營收衰退警示（{detail}）：低本益比與高殖利率恐屬歷史基期假象，禁發長投",
+            }
+        )
     if is_low_liq:
         tags.append(
             {
@@ -259,9 +284,14 @@ def screen_quality_trend_stocks(
         is_low_liq = (r.turnover_m < 100.0) and (r.volume_lots < 1000)
         matched_add_or_hold = False
 
-        # --- 軌道 A：趨勢強勢初篩候選（績優營收成長 + 三大法人近 5 日買超 + 合理本益比；循環股低PE與極端YoY防呆）---
-        rev_growth_ok = (r.rev_yoy_pct is not None and r.rev_yoy_pct >= 10.0) or (
-            r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 10.0
+        # --- 軌道 A：趨勢強勢初篩候選（績優營收成長 + 三大法人近 5 日買超 + 合理本益比；最新單月衰退>10%一票否決）---
+        rev_growth_ok = (
+            (r.rev_yoy_pct is not None and r.rev_yoy_pct >= 10.0)
+            or (
+                r.rev_cum_yoy_pct is not None
+                and r.rev_cum_yoy_pct >= 10.0
+                and (r.rev_yoy_pct is None or r.rev_yoy_pct >= -10.0)
+            )
         )
         chips_bull_ok = r.total_5d_lots > 0 and (r.foreign_5d_lots > 0 or r.trust_5d_lots > 0)
         if rev_growth_ok and chips_bull_ok and r.pe_ratio <= 28.0 and r.pct_change >= -2.5:
@@ -346,12 +376,14 @@ def screen_quality_trend_stocks(
                 )
             )
 
-        # --- 軌道 B：穩健續抱候選（價值低估 + 高殖利率保護 + 基本面不衰退 + 籌碼無大賣）---
+        # --- 軌道 B：穩健續抱候選（價值低估 + 高殖利率保護 + 單月與累計營收均無顯著衰退 + 籌碼無大賣）---
         value_ok = r.pe_ratio <= 18.0 and (
             (r.dividend_yield_pct is not None and r.dividend_yield_pct >= 3.8)
             or (r.pb_ratio is not None and r.pb_ratio <= 1.8)
         )
-        rev_not_bad = (r.rev_cum_yoy_pct is None) or (r.rev_cum_yoy_pct >= -5.0)
+        rev_cum_ok = (r.rev_cum_yoy_pct is None) or (r.rev_cum_yoy_pct >= -5.0)
+        rev_mo_ok = (r.rev_yoy_pct is None) or (r.rev_yoy_pct >= -15.0)
+        rev_not_bad = rev_cum_ok and rev_mo_ok
         chips_stable = r.total_5d_lots >= -500 and r.foreign_streak_days > -4
         if value_ok and rev_not_bad and chips_stable:
             matched_add_or_hold = True
@@ -382,6 +414,10 @@ def screen_quality_trend_stocks(
             if r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 5.0:
                 score += (2.5 if (is_cyc and r.rev_cum_yoy_pct > 200.0) else 5.0)
                 reasons.append(f"累計營收+{r.rev_cum_yoy_pct:.1f}%")
+            if r.rev_yoy_pct is not None and r.rev_yoy_pct < -5.0:
+                pen_rev = 6.0 if (r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 10.0) else 12.0
+                score -= pen_rev
+                reasons.append(f"單月營收YoY {r.rev_yoy_pct:+.1f}%(承壓)")
 
             if is_inst_liq:
                 score += 6.0
@@ -433,6 +469,12 @@ def screen_quality_trend_stocks(
             if r.rev_yoy_pct is not None and r.rev_yoy_pct > 0:
                 w_score += min(12.0, r.rev_yoy_pct * 0.4)
                 w_reasons.append(f"月營收YoY +{r.rev_yoy_pct:.1f}%")
+            elif r.rev_yoy_pct is not None and r.rev_yoy_pct <= -30.0:
+                w_score -= 18.0
+                w_reasons.append(f"月營收驟降 {r.rev_yoy_pct:+.1f}%")
+            elif r.rev_yoy_pct is not None and r.rev_yoy_pct <= -15.0:
+                w_score -= 12.0
+                w_reasons.append(f"月營收衰退 {r.rev_yoy_pct:+.1f}%")
             if r.total_5d_lots > 0:
                 w_score += 8.0
                 w_reasons.append(f"法人5日淨買{r.total_5d_lots:+d}張")
@@ -444,7 +486,7 @@ def screen_quality_trend_stocks(
                 w_reasons.append(f"殖利率 {r.dividend_yield_pct:.1f}%")
             if not w_reasons:
                 w_reasons.append(f"通過流動性與排雷 (PE {r.pe_ratio:.1f})")
-            final_score_c = round(min(w_score, 85.0), 1)
+            final_score_c = round(max(10.0, min(w_score, 85.0)), 1)
             r_lvl_c, s_tags_c = evaluate_screener_risk_and_tags(
                 r,
                 recommendation="趨勢觀察",

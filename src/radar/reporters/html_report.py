@@ -172,6 +172,7 @@ def _constitution_badges_html(tags: list[dict[str, str]], inline: bool = False) 
         "lowliq": "sig-lowliq",
         "cyc": "sig-cyc",
         "chweak": "sig-chweak",
+        "revweak": "sig-revweak",
     }
     pills: list[str] = []
     for t in tags:
@@ -655,26 +656,54 @@ def _render_backtest_section(backtest: Optional[BacktestReport]) -> str:
         else '<div class="small dim" style="margin-top:8px;">尚無訊號明細。</div>'
     )
 
+    has_eval = bool(primary and primary.evaluated_count > 0)
+    pending_n = primary.pending_count if primary else 0
+    details_open = " open" if has_eval else ""
+    details_summary = (
+        f"📋 展開檢視訊號驗真明細（已到期 {primary.evaluated_count} 筆 · 待到期 {pending_n} 筆）"
+        if primary
+        else "📋 展開檢視訊號明細"
+    )
+    guide_box = (
+        '<div class="sub-panel small" style="margin-bottom:10px;line-height:1.6;">'
+        '💡 <b>這個區塊做什麼用？</b>這是本系統的<b>「自我測謊成績單（公開驗真帳本）」</b>——每天收盤會自動鎖死當日喊出的建議，'
+        '待滿 <b>5 個交易日（T+5）</b> 與 <b>10 個交易日（T+10）</b> 後，自動以次日開盤進場、到期收盤出場並扣除台股稅費，'
+        '檢驗系統喊的話到底準不準、有沒有打敗大盤（絕不馬後炮）。'
+        + (
+            f'<br>⏳ 目前剛累積 <b>{backtest.unique_signal_days} 個交易日</b>，尚有 <b>{pending_n} 筆</b>待滿 5 個交易日後才會自動跳出勝率與報酬率；平時可先收合不佔版面。'
+            if not has_eval
+            else ""
+        )
+        + "</div>"
+    )
+
     return f"""
     <section class="panel" id="backtest">
       <div class="sec-head">
-        <h2>04 · T+5 / T+10 公開帳本真實績效回測（next_open 口徑）</h2>
+        <div>
+          <h2 style="margin:0;">04 · 系統準確度公開驗真帳本（T+5 / T+10 成績單）</h2>
+          <div class="small dim">次日開盤進場（next_open 口徑）· 自動扣台股手續費與證交稅對照加權指數</div>
+        </div>
         <span class="badge accent">累計 {backtest.ledger_records_total} 筆 · {backtest.unique_signal_days} 個交易日</span>
       </div>
+      {guide_box}
       {kpi_html}
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th class="l">視窗</th><th>總訊號</th><th>已到期</th><th>待到期</th><th>不可成交</th>
-              <th>毛報酬</th><th>扣成本淨報酬</th><th>同期大盤</th><th>淨超額報酬</th><th>勝率</th>
-            </tr>
-          </thead>
-          <tbody>{horizon_rows}</tbody>
-        </table>
-      </div>
-      {trade_table}
-      <ul class="bullet-list dim small" style="margin-top:10px;">{notes_li}</ul>
+      <details id="bt-details-wrap"{details_open} style="margin-top:8px;">
+        <summary style="cursor:pointer;font-weight:600;font-size:14.5px;color:var(--accent-hi);padding:4px 0;">{details_summary}</summary>
+        <div class="scroll" style="margin-top:8px;">
+          <table>
+            <thead>
+              <tr>
+                <th class="l">視窗</th><th>總訊號</th><th>已到期</th><th>待到期</th><th>不可成交</th>
+                <th>毛報酬</th><th>扣成本淨報酬</th><th>同期大盤</th><th>淨超額報酬</th><th>勝率</th>
+              </tr>
+            </thead>
+            <tbody>{horizon_rows}</tbody>
+          </table>
+        </div>
+        {trade_table}
+        <ul class="bullet-list dim small" style="margin-top:10px;">{notes_li}</ul>
+      </details>
     </section>
     """
 
@@ -1407,6 +1436,7 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .badge.sig-lowliq {{ color: #94a3b8; background: rgba(148,163,184,0.16); border-color: rgba(148,163,184,0.4); }}
 .badge.sig-cyc {{ color: #d97706; background: rgba(217,119,6,0.15); border-color: rgba(217,119,6,0.4); }}
 .badge.sig-chweak {{ color: #f59e0b; background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.4); }}
+.badge.sig-revweak {{ color: #fda4af; background: rgba(225,29,72,0.18); border-color: rgba(244,63,94,0.5); font-weight: 700; }}
 [data-theme="light"] .badge.sig-5add {{ color: #be123c; background: rgba(225,29,72,0.10); border-color: rgba(225,29,72,0.35); }}
 [data-theme="light"] .badge.sig-wkup {{ color: #c2410c; background: rgba(234,88,12,0.10); border-color: rgba(234,88,12,0.35); }}
 [data-theme="light"] .badge.sig-3esc {{ color: #ffffff; background: #dc2626; border-color: #b91c1c; }}
@@ -1417,6 +1447,14 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 [data-theme="light"] .badge.sig-lowliq {{ color: #475569; background: rgba(100,116,139,0.12); border-color: rgba(100,116,139,0.35); }}
 [data-theme="light"] .badge.sig-cyc {{ color: #92400e; background: rgba(180,83,9,0.10); border-color: rgba(180,83,9,0.35); }}
 [data-theme="light"] .badge.sig-chweak {{ color: #b45309; background: rgba(217,119,6,0.10); border-color: rgba(217,119,6,0.35); }}
+[data-theme="light"] .badge.sig-revweak {{ color: #be123c; background: rgba(225,29,72,0.11); border-color: rgba(225,29,72,0.4); }}
+.wl-grp-pill {{ display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 12px; margin: 1px 3px 1px 0; }}
+.wl-grp-x {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 13px; font-weight: 800; line-height: 1; padding: 0 2px; border-radius: 3px; opacity: 0.72; }}
+.wl-grp-x:hover {{ opacity: 1; background: rgba(239,68,68,0.22); color: var(--up); }}
+.wl-tab-chip {{ display: inline-flex; align-items: center; gap: 2px; }}
+.wl-tab-rename-ic {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 12px; padding: 0 3px; opacity: 0.65; border-radius: 4px; }}
+.wl-tab-rename-ic:hover {{ opacity: 1; background: rgba(255,255,255,0.22); }}
+#pf-tbody tr.pf-editing-row {{ background: var(--accent-soft); outline: 1.5px solid var(--accent-hi); }}
 .budget-guard-bar {{ padding: 10px 14px; border-radius: 10px; background: var(--sub); border: 1px solid var(--border); margin-bottom: 12px; }}
 .bgb-top {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }}
 .budget-track {{ height: 9px; border-radius: 999px; background: var(--chip); overflow: hidden; }}
@@ -1817,6 +1855,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="small dim" id="pf-mode-hint">輸入股票代號立即帶出官方簡稱與最新市價，並同步精算購入手續費、賣出手續費、證交稅與淨損益（支援匯入 YAML / CSV / JSON）。</div>
 
     <div class="pf-form-grid">
+      <label class="fld">購買者 / 帳戶<input type="text" id="pf-owner" list="wl-group-list" value="自選股1" placeholder="如 自選股1"></label>
       <label class="fld">股票代號<input type="text" id="pf-code" placeholder="如 2308 或 2412"></label>
       <label class="fld">官方簡稱（自動帶出）<input type="text" id="pf-name" placeholder="自動帶出"></label>
       <label class="fld">市場別<select id="pf-market"><option value="TW">上市 TW</option><option value="TWO">上櫃 TWO</option><option value="US">美股 US</option></select></label>
@@ -1828,7 +1867,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <label class="fld">購入手續費 (留空自動算)<input type="number" step="1" id="pf-buyfee" placeholder="自動試算"></label>
       <label class="fld" style="grid-column: span 2;">備註（選填）<input type="text" id="pf-note" placeholder="例如：核心長期存股 / 分批第一筆"></label>
       <label class="fld" style="display:flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer;align-self:end;padding-bottom:6px;"><input type="checkbox" id="pf-is-gift" style="width:auto;margin:0;"><span>🎁 贈與 / 0現金成本</span></label>
-      <div style="display:flex;align-items:flex-end;"><button type="button" class="btn primary" id="pf-add-btn" style="width:100%;">＋ 新增持股</button></div>
+      <div style="display:flex;align-items:flex-end;gap:6px;">
+        <button type="button" class="btn primary" id="pf-add-btn" style="flex:1;">＋ 新增持股</button>
+        <button type="button" class="btn" id="pf-cancel-edit-btn" style="display:none;" title="取消目前編輯狀態">取消</button>
+      </div>
     </div>
     <div class="sub-panel small mono" id="pf-live-preview" style="margin-bottom:10px;">
       即時試算預覽：輸入代號、購入價格與股數後，立即同步比對最新市價並顯示賣出手續費、證交稅與淨損益。
@@ -1896,6 +1938,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var LS_THEME_KEY = "tw_stock_radar_theme_v1";
   var LS_WL_ORDER_KEY = "tw_stock_radar_wl_order_v1";
   var LS_BUDGET_KEY = "tw_stock_radar_budget_v1";
+  var LS_GROUP_RENAMES_KEY = "tw_stock_radar_grp_renames_v1";
 
   var watchlist = JSON.parse(JSON.stringify(INITIAL_WATCHLIST));
   var holdings = JSON.parse(JSON.stringify(INITIAL_HOLDINGS));
@@ -1903,6 +1946,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var cashDividends = JSON.parse(JSON.stringify(INITIAL_DIVIDENDS));
   var DEFAULT_OWNERS = ["自選股1", "自選股2", "自選股3", "自選股4", "自選股5"];
   var customOwners = [];
+  var groupRenameMap = {{}};
   var wlGroupOverrides = {{}};
   var localWlAdded = [];
   var localWlRemoved = [];
@@ -1910,12 +1954,44 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var activePfOwner = "all";
   var IS_SERVER_MODE = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost");
 
+  function mapGroupNameJs(g) {{
+    var s = String(g || "").trim();
+    if (!s) return DEFAULT_OWNERS[0] || "自選股1";
+    var cur = s, guard = 0;
+    while (groupRenameMap[cur] && guard < 8) {{ cur = groupRenameMap[cur]; guard++; }}
+    return cur;
+  }}
+
+  function dedupeGroupListJs(arr) {{
+    var out = [];
+    (arr || []).forEach(function(g) {{
+      var m = mapGroupNameJs(g);
+      if (m && out.indexOf(m) < 0) out.push(m);
+    }});
+    return out;
+  }}
+
   // 靜態檔案模式下，自動還原瀏覽器 localStorage 中的個人分組、自選增減、持股、已實現與配息草稿
   try {{
+    var savedRenames = JSON.parse(localStorage.getItem(LS_GROUP_RENAMES_KEY) || "{{}}");
+    if (savedRenames && typeof savedRenames === "object" && !Array.isArray(savedRenames)) {{
+      groupRenameMap = savedRenames;
+      DEFAULT_OWNERS = dedupeGroupListJs(DEFAULT_OWNERS);
+    }}
     var savedOwners = JSON.parse(localStorage.getItem(LS_OWNERS_KEY) || "[]");
-    if (Array.isArray(savedOwners)) customOwners = savedOwners.filter(function(x) {{ return typeof x === "string" && x.trim(); }});
+    if (Array.isArray(savedOwners)) customOwners = dedupeGroupListJs(savedOwners.filter(function(x) {{ return typeof x === "string" && x.trim(); }}));
     var savedGrp = JSON.parse(localStorage.getItem(LS_WL_GROUPS_KEY) || "{{}}");
-    if (savedGrp && typeof savedGrp === "object" && !Array.isArray(savedGrp)) wlGroupOverrides = savedGrp;
+    if (savedGrp && typeof savedGrp === "object" && !Array.isArray(savedGrp)) {{
+      Object.keys(savedGrp).forEach(function(k) {{
+        var mapped = dedupeGroupListJs(savedGrp[k]);
+        if (mapped.length) wlGroupOverrides[k] = mapped;
+      }});
+    }}
+    watchlist.forEach(function(it) {{
+      var gs = dedupeGroupListJs(Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"]);
+      it.groups = gs.length ? gs : [DEFAULT_OWNERS[0]];
+      it.group = it.groups[0];
+    }});
     if (!IS_SERVER_MODE) {{
       var savedAdded = JSON.parse(localStorage.getItem(LS_WL_ADDED_KEY) || "[]");
       if (Array.isArray(savedAdded)) {{
@@ -1929,8 +2005,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         }}
         localWlAdded.forEach(function(it) {{
           var c = String(it.code).toUpperCase();
+          var grps = dedupeGroupListJs(Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || "自選股1"]);
+          if (!grps.length) grps = [DEFAULT_OWNERS[0]];
+          it.groups = grps; it.group = grps[0];
           if (!watchlist.some(function(x) {{ return String(x.code || "").toUpperCase() === c; }})) {{
-            var grps = Array.isArray(it.groups) && it.groups.length ? it.groups.slice() : [it.group || "自選股1"];
             watchlist.push({{ code: c, name: it.name || c, market: it.market || "TW", en_keywords: it.en_keywords || "", group: grps[0], groups: grps, is_local_added: true }});
           }}
         }});
@@ -1949,18 +2027,21 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         holdings = cachedH.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
       }}
     }}
+    holdings.forEach(function(l) {{ if (l && l.owner) l.owner = mapGroupNameJs(l.owner); }});
     if (!realizedTrades.length) {{
       var cachedRz = JSON.parse(localStorage.getItem(LS_REALIZED_KEY) || "[]");
       if (Array.isArray(cachedRz) && cachedRz.length) {{
         realizedTrades = cachedRz.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
       }}
     }}
+    realizedTrades.forEach(function(t) {{ if (t && t.owner) t.owner = mapGroupNameJs(t.owner); }});
     if (!cashDividends.length) {{
       var cachedDv = JSON.parse(localStorage.getItem(LS_DIVIDENDS_KEY) || "[]");
       if (Array.isArray(cachedDv) && cachedDv.length) {{
         cashDividends = cachedDv.filter(function(x) {{ return x && typeof x === "object" && x.code; }});
       }}
     }}
+    cashDividends.forEach(function(d) {{ if (d && d.owner) d.owner = mapGroupNameJs(d.owner); }});
   }} catch (e) {{}}
 
   var dateEl = document.getElementById("pf-date");
@@ -2581,17 +2662,138 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return indices;
   }}
 
+  function syncGroupDatalist() {{
+    var dl = document.getElementById("wl-group-list");
+    if (!dl) return;
+    var owners = (typeof getAllOwners === "function") ? getAllOwners() : DEFAULT_OWNERS;
+    dl.innerHTML = owners.map(function(o) {{ return '<option value="' + escHtml(o) + '"></option>'; }}).join("");
+  }}
+
+  function renameWatchlistGroup(oldName, newName) {{
+    var oldG = String(oldName || "").trim();
+    var newG = String(newName || "").trim();
+    if (!oldG || !newG || oldG === newG) return false;
+    if (newG === "all" || newG === "全部") {{ showToast("分組名稱不可為「全部」"); return false; }}
+    var owners = (typeof getAllOwners === "function") ? getAllOwners() : DEFAULT_OWNERS;
+    if (owners.indexOf(newG) >= 0) {{
+      showToast("分組「" + newG + "」已存在，請改用其他名稱");
+      return false;
+    }}
+    // 更新更名對照表（支援多次更名，重新整理後也能將雲端預設名稱自動對應成新名稱）
+    Object.keys(groupRenameMap).forEach(function(k) {{
+      if (groupRenameMap[k] === oldG) groupRenameMap[k] = newG;
+    }});
+    groupRenameMap[oldG] = newG;
+    DEFAULT_OWNERS = DEFAULT_OWNERS.map(function(o) {{ return o === oldG ? newG : o; }});
+    customOwners = customOwners.map(function(o) {{ return o === oldG ? newG : o; }});
+    watchlist.forEach(function(it) {{
+      var gs = getEffectiveGroupsForWlItem(it).map(function(g) {{ return g === oldG ? newG : g; }});
+      var ded = []; gs.forEach(function(g) {{ if (g && ded.indexOf(g) < 0) ded.push(g); }});
+      it.groups = ded.length ? ded : [newG];
+      it.group = it.groups[0];
+    }});
+    Object.keys(wlGroupOverrides).forEach(function(c) {{
+      var arr = Array.isArray(wlGroupOverrides[c]) ? wlGroupOverrides[c] : [wlGroupOverrides[c]];
+      var ded = [];
+      arr.forEach(function(g) {{
+        var ng = (g === oldG) ? newG : g;
+        if (ng && ded.indexOf(ng) < 0) ded.push(ng);
+      }});
+      if (ded.length) wlGroupOverrides[c] = ded;
+    }});
+    localWlAdded.forEach(function(it) {{
+      var gs = (Array.isArray(it.groups) && it.groups.length ? it.groups : [it.group || oldG]).map(function(g) {{ return g === oldG ? newG : g; }});
+      it.groups = gs; it.group = gs[0];
+    }});
+    holdings.forEach(function(l) {{ if (l && l.owner === oldG) l.owner = newG; }});
+    realizedTrades.forEach(function(t) {{ if (t && t.owner === oldG) t.owner = newG; }});
+    cashDividends.forEach(function(d) {{ if (d && d.owner === oldG) d.owner = newG; }});
+    if (activeWlOwner === oldG) activeWlOwner = newG;
+    if (activeWlModalGrp === oldG) activeWlModalGrp = newG;
+    if (activePfOwner === oldG) activePfOwner = newG;
+    var gInp = document.getElementById("wl-group");
+    if (gInp && gInp.value === oldG) gInp.value = newG;
+    var pfOwn = document.getElementById("pf-owner");
+    if (pfOwn && pfOwn.value === oldG) pfOwn.value = newG;
+
+    try {{
+      localStorage.setItem(LS_GROUP_RENAMES_KEY, JSON.stringify(groupRenameMap));
+      localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners));
+      localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides));
+      saveLocalWlDraft();
+      saveLocalDraft();
+      saveBookDrafts();
+    }} catch (e) {{}}
+    syncGroupDatalist();
+    renderWlTable();
+    renderWlOwnerTabs();
+    syncAllQuickAddButtons();
+    if (typeof renderPortfolioBook === "function") renderPortfolioBook();
+    showWlStatus("✓ 已將分組「" + oldG + "」更名為「" + newG + "」並永久記憶！", "ok");
+    showToast("✓ 分組已更名：「" + oldG + "」→「" + newG + "」");
+    return true;
+  }}
+
+  function promptRenameWatchlistGroup(oldName) {{
+    var target = String(oldName || "").trim();
+    if (!target || target === "all") {{
+      showToast("請先點選要更名的分組標籤（非「全部」）");
+      return;
+    }}
+    var next = prompt("請輸入分組「" + target + "」的新名稱（將同步更新自選股標籤與帳本分組）：", target);
+    if (next !== null && next.trim() && next.trim() !== target) {{
+      renameWatchlistGroup(target, next.trim());
+    }}
+  }}
+
+  function removeStockFromSingleGroup(code, grp) {{
+    var c = String(code || "").trim().toUpperCase();
+    var targetG = String(grp || "").trim();
+    if (!c || !targetG) return;
+    var item = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === c; }});
+    if (!item) return;
+    var curGrps = getEffectiveGroupsForWlItem(item);
+    var nextGrps = curGrps.filter(function(g) {{ return g !== targetG; }});
+    if (!nextGrps.length) {{
+      if (!confirm(c + " " + (item.name || "") + " 目前僅屬於「" + targetG + "」這一個分組，確定將它從整個自選清單移除嗎？")) return;
+      removeStockFromWatchlist(c);
+      saveCustomWatchlistOrder();
+      renderWlTable();
+      showWlStatus("已將 " + c + " " + (item.name || "") + " 移出自選清單。", "warn");
+      return;
+    }}
+    item.groups = nextGrps.slice();
+    item.group = nextGrps[0];
+    wlGroupOverrides[c] = nextGrps.slice();
+    localWlAdded.forEach(function(it) {{
+      if (String(it.code || "").toUpperCase() === c) {{ it.groups = nextGrps.slice(); it.group = nextGrps[0]; }}
+    }});
+    try {{
+      localStorage.setItem(LS_WL_GROUPS_KEY, JSON.stringify(wlGroupOverrides));
+      saveLocalWlDraft();
+    }} catch (e) {{}}
+    renderWlTable();
+    renderWlOwnerTabs();
+    syncAllQuickAddButtons();
+    showWlStatus("✓ 已將 " + c + " 從「" + targetG + "」移除（仍保留於：" + nextGrps.join("、") + "）", "ok");
+    showToast("✓ 已將 " + c + " 從「" + targetG + "」移除");
+  }}
+
   function renderWlModalGroupTabs() {{
     var host = document.getElementById("wl-modal-group-tabs");
     var sel = document.getElementById("wl-batch-target-grp");
     var owners = (typeof getAllOwners === "function") ? getAllOwners() : DEFAULT_OWNERS;
+    syncGroupDatalist();
     if (host) {{
       var html = '<button type="button" class="btn ' + (activeWlModalGrp === "all" ? "primary" : "") + '" data-wlm-grp="all">📋 全部 (' + watchlist.length + ')</button>';
       owners.forEach(function(o) {{
         var cnt = 0;
         watchlist.forEach(function(it) {{ if (getEffectiveGroupsForWlItem(it).indexOf(o) >= 0) cnt++; }});
-        html += '<button type="button" class="btn ' + (activeWlModalGrp === o ? "primary" : "") + '" data-wlm-grp="' + escHtml(o) + '">🏷️ ' + escHtml(o) + ' (' + cnt + ')</button>';
+        var isAct = (activeWlModalGrp === o);
+        html += '<span class="wl-tab-chip"><button type="button" class="btn ' + (isAct ? "primary" : "") + '" data-wlm-grp="' + escHtml(o) + '" title="點擊篩選；雙擊或點右側 ✏️ 可自由更名">🏷️ ' + escHtml(o) + ' (' + cnt + ')' +
+          '<span class="wl-tab-rename-ic" data-wlm-rename="' + escHtml(o) + '" title="更名「' + escHtml(o) + '」">✏️</span></button></span>';
       }});
+      html += '<button type="button" class="btn" id="wlm-add-grp-btn" title="新增自訂分組標籤">＋ 新分組</button>';
       host.innerHTML = html;
     }}
     if (sel) {{
@@ -2617,7 +2819,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var it = watchlist[realIdx];
       var code = String(it.code || "").toUpperCase();
       var grps = getEffectiveGroupsForWlItem(it);
-      var grpHtml = grps.map(function(g) {{ return '<span class="badge accent" style="padding:1px 6px;font-size:12px;">' + escHtml(g) + '</span>'; }}).join(" ");
+      var grpHtml = grps.map(function(g) {{
+        return '<span class="badge accent wl-grp-pill">' + escHtml(g) +
+          '<button type="button" class="wl-grp-x" data-wl-rm-code="' + escHtml(code) + '" data-wl-rm-grp="' + escHtml(g) + '" title="從「' + escHtml(g) + '」快速移除 ' + escHtml(code) + '">×</button></span>';
+      }}).join("");
       var indLbl = getItemIndustryLabel(it);
       var isChk = !!wlModalChecked[code];
       return '<tr draggable="true" data-wl-idx="' + realIdx + '" data-wl-vis="' + visPos + '" data-wl-code="' + escHtml(code) + '">' +
@@ -2662,6 +2867,27 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var wlModalGrpTabs = document.getElementById("wl-modal-group-tabs");
   if (wlModalGrpTabs) {{
     wlModalGrpTabs.addEventListener("click", function(e) {{
+      var renIc = e.target.closest("[data-wlm-rename]");
+      if (renIc) {{
+        e.stopPropagation();
+        promptRenameWatchlistGroup(renIc.getAttribute("data-wlm-rename"));
+        return;
+      }}
+      if (e.target.closest("#wlm-add-grp-btn")) {{
+        var nm = prompt("請輸入新分組名稱（例：核心權值、波段觀察、高息存股）：");
+        if (nm && nm.trim()) {{
+          var clean = nm.trim();
+          if (DEFAULT_OWNERS.indexOf(clean) < 0 && customOwners.indexOf(clean) < 0) customOwners.push(clean);
+          try {{ localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners)); }} catch (err) {{}}
+          activeWlModalGrp = clean;
+          var gInp0 = document.getElementById("wl-group");
+          if (gInp0) gInp0.value = clean;
+          renderWlTable();
+          renderWlOwnerTabs();
+          showWlStatus("✓ 已新增分組「" + clean + "」", "ok");
+        }}
+        return;
+      }}
       var b = e.target.closest("button[data-wlm-grp]");
       if (!b) return;
       activeWlModalGrp = b.getAttribute("data-wlm-grp") || "all";
@@ -2669,6 +2895,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var gInp = document.getElementById("wl-group");
       if (gInp && activeWlModalGrp !== "all") gInp.value = activeWlModalGrp;
       renderWlTable();
+    }});
+    wlModalGrpTabs.addEventListener("dblclick", function(e) {{
+      var b = e.target.closest("button[data-wlm-grp]");
+      if (!b) return;
+      var g = b.getAttribute("data-wlm-grp");
+      if (g && g !== "all") promptRenameWatchlistGroup(g);
     }});
   }}
 
@@ -2860,6 +3092,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }});
 
   document.getElementById("wl-tbody").addEventListener("click", function(e) {{
+    var rmGrpBtn = e.target.closest("button.wl-grp-x[data-wl-rm-code]");
+    if (rmGrpBtn) {{
+      e.stopPropagation();
+      removeStockFromSingleGroup(rmGrpBtn.getAttribute("data-wl-rm-code"), rmGrpBtn.getAttribute("data-wl-rm-grp"));
+      return;
+    }}
     var chk = e.target.closest("input.wl-row-chk[data-chk-code]");
     if (chk) {{
       wlModalChecked[chk.getAttribute("data-chk-code")] = chk.checked;
@@ -3308,6 +3546,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var isInstLiq = (estTm >= 500 || effVol >= 5000);
     var isLowLiq = (effVol > 0 || estTm > 0) && (estTm < 100 && effVol < 1000);
     var chWeak = (inst1m !== null && inst1m > 0 && inst5d !== null && inst5d < 0);
+    var revYoyJs = (cand && cand.yoy !== null && cand.yoy !== undefined) ? Number(cand.yoy) : ((packOpt && packOpt.rev_yoy !== null && packOpt.rev_yoy !== undefined) ? Number(packOpt.rev_yoy) : null);
+    var revCumJs = (cand && cand.cyoy !== null && cand.cyoy !== undefined) ? Number(cand.cyoy) : null;
+    var revWeakJs = (!isEtf) && (
+      (revYoyJs !== null && revYoyJs <= -20) ||
+      (revCumJs !== null && revCumJs <= -15) ||
+      (revYoyJs !== null && revYoyJs <= -10 && !(revCumJs !== null && revCumJs >= 10))
+    );
 
     var escReasons = [];
     var rallyShield = (pct1d >= 2.0 && pct3d >= 0.0 && !hasDisp);
@@ -3325,7 +3570,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       return tags;
     }}
 
-    if (!hasDisp && riskLvl !== "high" && sc >= 60 && rr !== null && rr >= 1.5 && isInstLiq && !chWeak) {{
+    if (!hasDisp && riskLvl !== "high" && sc >= 60 && rr !== null && rr >= 1.5 && isInstLiq && !chWeak && !revWeakJs) {{
       tags.push({{ key: "gold", short: "黃金買", label: "黃金安全買點", reason: "三道安全閥全過：綜合分 " + sc.toFixed(1) + " ≥ 60、風報比 " + rr.toFixed(2) + "x ≥ 1.5x、機構級流動性（估" + Math.round(estTm) + "百萬 / " + Math.round(effVol) + "張）" }});
     }}
 
@@ -3355,7 +3600,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       tags.push({{ key: "wkup", short: "周上", label: "1周往上", reason: "1周往上：" + wkD }});
     }}
 
-    if (!hasDisp && riskLvl !== "high") {{
+    if (!hasDisp && riskLvl !== "high" && (isEtf || !revWeakJs)) {{
       if (isEtf) {{
         if (riskLvl === "low" && (sc >= 52 || cNow >= ma60)) {{
           tags.push({{ key: "long", short: "長投", label: "長期投資", reason: "長期投資：ETF 分散穩健且低風險（綜合分 " + sc.toFixed(1) + "）" }});
@@ -3387,6 +3632,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
     if (chWeak) {{
       tags.push({{ key: "chweak", short: "籌弱", label: "籌碼短線轉弱", reason: "籌碼背離警訊：近1月法人仍淨買超(" + inst1m + "張)，但近5日已轉為淨賣超(" + inst5d + "張)，提防拉高出貨" }});
+    }}
+    if (revWeakJs) {{
+      tags.push({{ key: "revweak", short: "營收弱", label: "月營收衰退警示", reason: "基本面月營收顯著衰退(" + (revYoyJs !== null ? (revYoyJs.toFixed(1) + "%") : "") + ")：低本益比與高殖利率恐屬歷史假象，禁發長投與黃金買" }});
     }}
     return tags;
   }}
@@ -4063,6 +4311,60 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return imported;
   }}
 
+  var pfEditingIdx = -1;
+
+  function resetPfEditForm() {{
+    pfEditingIdx = -1;
+    var ownEl = document.getElementById("pf-owner");
+    if (ownEl) ownEl.value = (activePfOwner && activePfOwner !== "all") ? activePfOwner : (DEFAULT_OWNERS[0] || "自選股1");
+    document.getElementById("pf-code").value = "";
+    document.getElementById("pf-name").value = "";
+    document.getElementById("pf-market").value = "TW";
+    document.getElementById("pf-type").value = "stock";
+    document.getElementById("pf-date").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("pf-price").value = "";
+    document.getElementById("pf-shares").value = "1000";
+    document.getElementById("pf-disc").value = String(DEFAULT_DISC);
+    document.getElementById("pf-buyfee").value = "";
+    document.getElementById("pf-note").value = "";
+    var isGiftEl = document.getElementById("pf-is-gift");
+    if (isGiftEl) isGiftEl.checked = false;
+    var addBtn = document.getElementById("pf-add-btn");
+    if (addBtn) addBtn.textContent = "＋ 新增持股";
+    var cancelBtn = document.getElementById("pf-cancel-edit-btn");
+    if (cancelBtn) cancelBtn.style.display = "none";
+    updatePfPreview();
+  }}
+
+  function startEditHoldingLot(idx) {{
+    if (isNaN(idx) || !holdings[idx]) return;
+    var l = holdings[idx];
+    pfEditingIdx = idx;
+    var ownEl = document.getElementById("pf-owner");
+    if (ownEl) ownEl.value = l.owner || DEFAULT_OWNERS[0] || "自選股1";
+    document.getElementById("pf-code").value = l.code || "";
+    document.getElementById("pf-name").value = l.name || "";
+    document.getElementById("pf-market").value = l.market || "TW";
+    document.getElementById("pf-type").value = l.security_type || "stock";
+    document.getElementById("pf-date").value = (l.buy_date || "").slice(0, 10);
+    document.getElementById("pf-price").value = l.buy_price !== undefined ? String(l.buy_price) : "";
+    document.getElementById("pf-shares").value = l.shares !== undefined ? String(l.shares) : "1000";
+    document.getElementById("pf-disc").value = (l.fee_discount !== undefined && l.fee_discount !== null) ? String(l.fee_discount) : String(DEFAULT_DISC);
+    document.getElementById("pf-buyfee").value = (l.buy_fee !== null && l.buy_fee !== undefined && l.buy_fee !== "") ? String(l.buy_fee) : "";
+    document.getElementById("pf-note").value = l.note || "";
+    var isGiftEl = document.getElementById("pf-is-gift");
+    if (isGiftEl) isGiftEl.checked = !!l.is_gift;
+    var addBtn = document.getElementById("pf-add-btn");
+    if (addBtn) addBtn.textContent = "💾 儲存修改";
+    var cancelBtn = document.getElementById("pf-cancel-edit-btn");
+    if (cancelBtn) cancelBtn.style.display = "";
+    renderPfTable();
+    updatePfPreview();
+    showPfStatus("✏️ 正在編輯第 " + (idx + 1) + " 筆持股（" + (l.code || "") + " " + (l.name || "") + "），修改完成後請點「💾 儲存修改」。", "ok");
+    var codeEl = document.getElementById("pf-price");
+    if (codeEl && codeEl.focus) codeEl.focus();
+  }}
+
   function renderPfTable() {{
     var tbody = document.getElementById("pf-tbody");
     if (!holdings.length) {{
@@ -4075,8 +4377,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         ? ((ev.sellFee + ev.sellTax).toLocaleString() + '<div class="small dim">' + ev.sellFee + '+' + ev.sellTax + '</div>')
         : '<span class="dim">–</span>';
       var giftTag = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 4px;font-size:10.5px;">🎁贈與</span>' : '';
-      return '<tr>' +
-        '<td class="l mono">' + esc(l.buy_date) + '</td>' +
+      var rowCls = (idx === pfEditingIdx) ? ' class="pf-editing-row"' : '';
+      return '<tr' + rowCls + '>' +
+        '<td class="l mono">' + esc(l.buy_date) + (l.owner ? '<div class="small dim">' + esc(l.owner) + '</div>' : '') + '</td>' +
         '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim">' + esc(ev.code) + '.' + esc(ev.market) + '</span>' + giftTag + '</td>' +
         '<td class="mono">' + ev.shares.toLocaleString() + '</td>' +
         '<td class="mono">' + ev.buyPrice.toFixed(2) + '<div class="small dim" title="理論兩平 ' + ev.breakeven.toFixed(2) + '">保本 ' + ev.breakevenTick.toFixed(2) + '</div></td>' +
@@ -4085,7 +4388,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '<td class="mono dim">' + exitTxt + '</td>' +
         '<td class="mono"><b>' + fmtSignedHtml(ev.pnl, false) + '</b></td>' +
         '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b></td>' +
-        '<td><button type="button" class="btn danger" data-pf-del="' + idx + '">移除</button></td>' +
+        '<td style="white-space:nowrap;"><button type="button" class="btn wl-sort-btn" data-pf-edit="' + idx + '" title="編輯此筆持股紀錄">編輯</button> <button type="button" class="btn danger wl-sort-btn" data-pf-del="' + idx + '">移除</button></td>' +
         '</tr>';
     }}).join("");
   }}
@@ -4093,6 +4396,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var pfModal = document.getElementById("pf-modal");
   function openPfModal() {{
     normalizeLotNames(holdings);
+    resetPfEditForm();
     renderPfTable();
     updatePfPreview();
     pfModal.classList.add("open");
@@ -4103,10 +4407,20 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
   document.getElementById("open-pf-btn").addEventListener("click", openPfModal);
-  document.getElementById("close-pf-btn").addEventListener("click", function() {{ pfModal.classList.remove("open"); }});
-  pfModal.addEventListener("click", function(e) {{ if (e.target === pfModal) pfModal.classList.remove("open"); }});
+  document.getElementById("close-pf-btn").addEventListener("click", function() {{ resetPfEditForm(); pfModal.classList.remove("open"); }});
+  pfModal.addEventListener("click", function(e) {{ if (e.target === pfModal) {{ resetPfEditForm(); pfModal.classList.remove("open"); }} }});
+  var pfCancelEditBtn = document.getElementById("pf-cancel-edit-btn");
+  if (pfCancelEditBtn) {{
+    pfCancelEditBtn.addEventListener("click", function() {{
+      resetPfEditForm();
+      renderPfTable();
+      showPfStatus("已取消編輯。", "warn");
+    }});
+  }}
 
   document.getElementById("pf-add-btn").addEventListener("click", function() {{
+    var ownEl = document.getElementById("pf-owner");
+    var owner = (ownEl && ownEl.value.trim()) ? ownEl.value.trim() : (DEFAULT_OWNERS[0] || "自選股1");
     var code = document.getElementById("pf-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
     var name = document.getElementById("pf-name").value.trim();
     var market = document.getElementById("pf-market").value;
@@ -4131,8 +4445,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       market = hit.market;
     }}
 
-    holdings.push({{
-      lot_id: "L_" + Date.now().toString(36),
+    var isEdit = (pfEditingIdx >= 0 && pfEditingIdx < holdings.length);
+    var lotObj = {{
+      lot_id: isEdit ? (holdings[pfEditingIdx].lot_id || ("L_" + Date.now().toString(36))) : ("L_" + Date.now().toString(36)),
+      owner: owner,
       code: code,
       name: name || code,
       market: market,
@@ -4144,27 +4460,40 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
       is_gift: isGift,
       note: note
-    }});
+    }};
+    if (isEdit) {{
+      holdings[pfEditingIdx] = lotObj;
+    }} else {{
+      holdings.push(lotObj);
+    }}
     saveLocalDraft();
-    document.getElementById("pf-code").value = "";
-    document.getElementById("pf-name").value = "";
-    document.getElementById("pf-price").value = "";
-    document.getElementById("pf-buyfee").value = "";
-    document.getElementById("pf-note").value = "";
-    if (isGiftEl) isGiftEl.checked = false;
+    resetPfEditForm();
     renderPfTable();
     renderMainPortfolioSection();
     updatePfPreview();
     fetchLiveQuoteIfNeeded(code, market, function() {{ renderPfTable(); renderMainPortfolioSection(); }});
-    showPfStatus("✓ 已新增 " + (name || code) + " (" + code + ") 並立即更新損益！請按「儲存」寫入 config/holdings.yaml。", "ok");
+    showPfStatus(
+      isEdit
+        ? ("✓ 已更新持股紀錄：" + (name || code) + " (" + code + ") 並即時重算損益與保本掛單！")
+        : ("✓ 已新增 " + (name || code) + " (" + code + ") 並立即更新損益！請按「儲存」寫入 config/holdings.yaml。"),
+      "ok"
+    );
   }});
 
   document.getElementById("pf-tbody").addEventListener("click", function(e) {{
+    var editBtn = e.target.closest("button[data-pf-edit]");
+    if (editBtn) {{
+      var eIdx = parseInt(editBtn.getAttribute("data-pf-edit"), 10);
+      if (!isNaN(eIdx)) startEditHoldingLot(eIdx);
+      return;
+    }}
     var b = e.target.closest("button[data-pf-del]");
     if (!b) return;
     var idx = parseInt(b.getAttribute("data-pf-del"), 10);
     if (!isNaN(idx)) {{
       holdings.splice(idx, 1);
+      if (pfEditingIdx === idx) resetPfEditForm();
+      else if (pfEditingIdx > idx) pfEditingIdx--;
       saveLocalDraft();
       renderPfTable();
       renderMainPortfolioSection();
@@ -4257,18 +4586,18 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   function getItemGroups(code, fallbackAttr) {{
     var c = String(code || "").trim().toUpperCase();
     var ov = wlGroupOverrides[c] || wlGroupOverrides[code];
-    if (Array.isArray(ov) && ov.length) return ov.slice();
-    if (typeof ov === "string" && ov.trim()) return [ov.trim()];
+    if (Array.isArray(ov) && ov.length) return dedupeGroupListJs(ov);
+    if (typeof ov === "string" && ov.trim()) return dedupeGroupListJs([ov.trim()]);
     if (fallbackAttr) {{
       var arr = String(fallbackAttr).split("|").map(function(s) {{ return s.trim(); }}).filter(Boolean);
-      if (arr.length) return arr;
+      if (arr.length) return dedupeGroupListJs(arr);
     }}
     var it = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === c; }});
     if (it) {{
-      if (Array.isArray(it.groups) && it.groups.length) return it.groups.slice();
-      if (it.group && String(it.group).trim()) return [String(it.group).trim()];
+      if (Array.isArray(it.groups) && it.groups.length) return dedupeGroupListJs(it.groups);
+      if (it.group && String(it.group).trim()) return dedupeGroupListJs([String(it.group).trim()]);
     }}
-    return ["自選股1"];
+    return [DEFAULT_OWNERS[0] || "自選股1"];
   }}
 
   function getAllOwners() {{
@@ -4387,7 +4716,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         var grps = getItemGroups(code, tr.getAttribute("data-wl-groups"));
         if (grps.indexOf(o) >= 0) cnt++;
       }});
-      html += '<button type="button" class="btn ' + (activeWlOwner === o ? "primary" : "") + '" data-wl-owner="' + escHtml(o) + '">🏷️ ' + escHtml(o) + ' (' + cnt + ')</button>';
+      html += '<button type="button" class="btn ' + (activeWlOwner === o ? "primary" : "") + '" data-wl-owner="' + escHtml(o) + '" title="點擊篩選；點右側 ✏️ 可自由更名">🏷️ ' + escHtml(o) + ' (' + cnt + ')<span class="wl-tab-rename-ic" data-wl-owner-rename="' + escHtml(o) + '" title="自由更名「' + escHtml(o) + '」">✏️</span></button>';
     }});
     html += '<button type="button" class="btn" id="wl-add-owner-btn">＋ 新增分組</button>';
     html += '<button type="button" class="btn primary" id="wl-assign-btn">⚡ 批次加入／分組</button>';
@@ -4697,6 +5026,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var wlTabsEl = document.getElementById("wl-owner-tabs");
   if (wlTabsEl) {{
     wlTabsEl.addEventListener("click", function(e) {{
+      var renBtn = e.target.closest("[data-wl-owner-rename]");
+      if (renBtn) {{
+        e.stopPropagation();
+        promptRenameWatchlistGroup(renBtn.getAttribute("data-wl-owner-rename"));
+        return;
+      }}
       var addBtn = e.target.closest("#wl-add-owner-btn");
       if (addBtn) {{
         var name = prompt("請輸入新分組名稱（例：朋友ETF、半導體權值、期望買進、自選股6）：");
@@ -5287,7 +5622,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var clsMap = {{
       "gold": "sig-gold", "5add": "sig-5add", "wkup": "sig-wkup",
       "3esc": "sig-3esc", "long": "sig-long", "wait": "sig-wait",
-      "knife": "sig-knife", "lowliq": "sig-lowliq", "cyc": "sig-cyc", "chweak": "sig-chweak"
+      "knife": "sig-knife", "lowliq": "sig-lowliq", "cyc": "sig-cyc",
+      "chweak": "sig-chweak", "revweak": "sig-revweak"
     }};
     var html = "";
     tags.forEach(function(t) {{
@@ -5378,7 +5714,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (key === "action") {{
       var actMap = {{ "分批低接": 5, "建議加碼": 5, "續抱": 4, "觀望": 3, "減碼": 2, "避開": 1 }};
       var riskMap = {{ "low": 3, "medium": 2, "high": 1 }};
-      var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "3esc": -8, "knife": -10 }};
+      var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "revweak": -5, "3esc": -8, "knife": -10 }};
       var aStr = (m && m.action) || (pack && pack.action) || "";
       var rStr = (m && m.risk_level) || (pack && pack.risk_level) || "";
       if (!aStr) return null;

@@ -267,8 +267,14 @@ def compute_factor_scores(
             val_score += 12.0
         elif revenue.yoy_pct >= 5.0:
             val_score += 6.0
+        elif revenue.yoy_pct <= -30.0:
+            val_score -= 22.0
         elif revenue.yoy_pct <= -15.0:
-            val_score -= 12.0
+            val_score -= 14.0
+        elif revenue.yoy_pct <= -5.0:
+            val_score -= 6.0
+    if revenue is not None and revenue.cum_yoy_pct is not None and revenue.cum_yoy_pct <= -10.0:
+        val_score -= 8.0
     val_score = float(np.clip(val_score, 5.0, 100.0))
 
     composite = round(mom * 0.30 + stab * 0.20 + chips_score * 0.25 + val_score * 0.25, 1)
@@ -815,7 +821,19 @@ def compute_constitution_signals(
             )
         return tags
 
-    # 1.5 黃金買點（三道硬性安全閥全數過關：綜合分>=60 + 風報比>=1.5x + 日成交額>=5億或量>=5000張 + 非籌碼鈍化）
+    # 1.5 黃金買點（三道硬性安全閥全數過關：綜合分>=60 + 風報比>=1.5x + 日成交額>=5億或量>=5000張 + 非籌碼鈍化 + 營收未大幅衰退）
+    rev_yoy_val = revenue.yoy_pct if (revenue is not None) else None
+    rev_cum_val = revenue.cum_yoy_pct if (revenue is not None) else None
+    rev_severe_drop = (
+        (rev_yoy_val is not None and rev_yoy_val <= -20.0)
+        or (rev_cum_val is not None and rev_cum_val <= -15.0)
+    )
+    rev_moderate_drop = (
+        rev_yoy_val is not None
+        and rev_yoy_val <= -10.0
+        and not (rev_cum_val is not None and rev_cum_val >= 10.0)
+    )
+    rev_deteriorating = rev_severe_drop or rev_moderate_drop
     if (
         not risk.red_flag_capped
         and risk.risk_level != "high"
@@ -824,6 +842,7 @@ def compute_constitution_signals(
         and rr >= 1.5
         and passes_inst_liq
         and not chips_stalling
+        and not rev_deteriorating
     ):
         tags.append(
             {
@@ -886,8 +905,8 @@ def compute_constitution_signals(
                 }
             )
 
-    # 4. 長投（長期投資）：景氣循環／營建入帳股須高殖利率>=5%且低風險高穩定，防止低PE陷阱誤標長投
-    if not risk.red_flag_capped and risk.risk_level != "high":
+    # 4. 長投（長期投資）：月營收顯著衰退股禁發長投；景氣循環／營建入帳股須高殖利率>=5%且低風險高穩定
+    if not risk.red_flag_capped and risk.risk_level != "high" and (is_etf or not rev_deteriorating):
         if is_etf:
             if risk.risk_level == "low" and (adj_score >= 52.0 or (tech.ma60 is not None and tech.ma60 > 0 and tech.close >= tech.ma60)):
                 tags.append(
@@ -982,6 +1001,18 @@ def compute_constitution_signals(
                 "short": "籌弱",
                 "label": "籌碼鈍化",
                 "reason": "籌碼鈍化警示：近 1 個月法人雖累計買超，但近 5 日已轉賣或外資連賣，慎防買在拉抬尾聲",
+            }
+        )
+    if rev_deteriorating:
+        y_str = f"單月YoY {rev_yoy_val:+.1f}%" if rev_yoy_val is not None else ""
+        c_str = f"累計YoY {rev_cum_val:+.1f}%" if rev_cum_val is not None else ""
+        detail = "、".join(x for x in (y_str, c_str) if x)
+        tags.append(
+            {
+                "key": "revweak",
+                "short": "營收弱",
+                "label": "月營收衰退警示",
+                "reason": f"基本面營收衰退警示（{detail}）：低PE/高殖利率恐屬歷史基期假象，禁發長投與黃金買",
             }
         )
 

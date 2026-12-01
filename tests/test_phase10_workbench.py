@@ -580,4 +580,146 @@ def test_market_snapshot_prefers_newer_twse_csv_over_stale_openapi() -> None:
     assert FullMarketSnapshotFetcher._max_roc_date([{"Date": "1151130"}]) > FullMarketSnapshotFetcher._max_roc_date([{"Date": "1151127"}])
 
 
+def test_revenue_collapse_blocked_from_hold_and_long_term_tags() -> None:
+    """Gate 7 P0 Regression: reproduce Screenshot 4 — stocks with -28% to -358% monthly YoY MUST NOT get 穩健續抱 or 長投."""
+    from radar.engines.scoring import compute_constitution_signals
+    from radar.engines.screener import evaluate_screener_risk_and_tags
+    from radar.schemas import MonthlyRevenueSnapshot
+
+    rows = [
+        # Exact Screenshot 4 bad actors: low PE / high trailing DY, but collapsing monthly revenue
+        MarketCandidateRow(
+            code="5864", name="致和證券", market="TWO", industry="其他業",
+            close=24.35, pct_change=4.73, volume_lots=2300, turnover_m=56.0,
+            pe_ratio=2.2, pb_ratio=0.95, dividend_yield_pct=6.6, rev_yoy_pct=-358.24, rev_cum_yoy_pct=12.0,
+            foreign_5d_lots=955, trust_5d_lots=0, total_5d_lots=955,
+        ),
+        MarketCandidateRow(
+            code="2883", name="凱基金", market="TW", industry="金融保險業",
+            close=30.65, pct_change=2.34, volume_lots=86000, turnover_m=2657.0,
+            pe_ratio=11.1, pb_ratio=1.10, dividend_yield_pct=3.3, rev_yoy_pct=-77.49, rev_cum_yoy_pct=133.2,
+            foreign_5d_lots=-15836, trust_5d_lots=9350, total_5d_lots=992,
+        ),
+        MarketCandidateRow(
+            code="2501", name="國建", market="TW", industry="建材營造業",
+            close=21.25, pct_change=-1.39, volume_lots=2350, turnover_m=50.0,
+            pe_ratio=5.7, pb_ratio=0.72, dividend_yield_pct=5.6, rev_yoy_pct=-52.76, rev_cum_yoy_pct=8.0,
+            foreign_5d_lots=1549, trust_5d_lots=0, total_5d_lots=1549,
+        ),
+        MarketCandidateRow(
+            code="2851", name="中再保", market="TW", industry="金融保險業",
+            close=41.80, pct_change=1.83, volume_lots=2600, turnover_m=109.0,
+            pe_ratio=3.9, pb_ratio=1.23, dividend_yield_pct=5.4, rev_yoy_pct=-47.89, rev_cum_yoy_pct=5.0,
+            foreign_5d_lots=1146, trust_5d_lots=-126, total_5d_lots=1020,
+        ),
+        MarketCandidateRow(
+            code="6121", name="新普", market="TWO", industry="電腦及週邊設備業",
+            close=281.50, pct_change=-0.71, volume_lots=1225, turnover_m=345.0,
+            pe_ratio=8.8, pb_ratio=1.27, dividend_yield_pct=7.7, rev_yoy_pct=-28.82, rev_cum_yoy_pct=-2.0,
+            foreign_5d_lots=-292, trust_5d_lots=-100, total_5d_lots=-392,
+        ),
+        # Healthy value control: modest positive YoY + low PE + solid DY -> MUST still qualify for 穩健續抱 & 長投
+        MarketCandidateRow(
+            code="2412", name="中華電", market="TW", industry="通信網路業",
+            close=125.0, pct_change=0.8, volume_lots=12000, turnover_m=1500.0,
+            pe_ratio=16.5, pb_ratio=2.1, dividend_yield_pct=4.5, rev_yoy_pct=4.2, rev_cum_yoy_pct=3.5,
+            foreign_5d_lots=2000, trust_5d_lots=500, total_5d_lots=2500,
+        ),
+    ]
+    scr = screen_quality_trend_stocks(rows, min_turnover_m=50.0)
+    add_codes = {p.code for p in scr.add_picks}
+    hold_codes = {p.code for p in scr.hold_picks}
+    for bad in ("5864", "2883", "2501", "2851", "6121"):
+        assert bad not in add_codes, f"{bad} with collapsing monthly YoY must NOT enter add_picks"
+        assert bad not in hold_codes, f"{bad} with collapsing monthly YoY must NOT enter hold_picks (穩健續抱)"
+    assert "2412" in hold_codes
+
+    # Direct evaluate_screener_risk_and_tags checks
+    for bad_row in rows[:5]:
+        r_lvl, s_tags = evaluate_screener_risk_and_tags(
+            bad_row, recommendation="趨勢觀察", score=70.0, is_cyclical=(bad_row.code == "2501"), is_inst_liquid=True,
+        )
+        shorts = [t["short"] for t in s_tags]
+        assert "長投" not in shorts, f"{bad_row.code} must NOT receive 長投 when YoY={bad_row.rev_yoy_pct}%"
+        assert "營收弱" in shorts, f"{bad_row.code} must receive 營收弱 warning"
+        assert r_lvl != "low", f"{bad_row.code} must NOT be low risk when YoY={bad_row.rev_yoy_pct}%"
+        if bad_row.rev_yoy_pct <= -40.0:
+            assert r_lvl == "high", f"{bad_row.code} with YoY={bad_row.rev_yoy_pct}% must escalate to high risk"
+
+    # Control 2412 still gets low risk + 長投
+    r_ctrl, t_ctrl = evaluate_screener_risk_and_tags(
+        rows[5], recommendation="建議續抱", score=78.0, is_cyclical=False, is_inst_liquid=True,
+    )
+    assert r_ctrl == "low"
+    assert "長投" in [t["short"] for t in t_ctrl]
+    assert "營收弱" not in [t["short"] for t in t_ctrl]
+
+    # Section 01 scoring.py parity check: collapsing revenue blocks 長投 & 黃金買 and lowers value factor
+    dates = pd.bdate_range(end="2026-11-30", periods=70)
+    xs = np.linspace(90.0, 100.0, 70)
+    df = pd.DataFrame({"Open": xs * 0.996, "High": xs * 1.01, "Low": xs * 0.99, "Close": xs, "Volume": np.full(70, 10_000_000.0)}, index=dates)
+    tech = compute_technicals(df)
+    val = ValuationSnapshot(code="2851", pe_ratio=6.0, pb_ratio=1.2, dividend_yield_pct=5.4)
+    rev_good = MonthlyRevenueSnapshot(code="2851", company_name="測試", market="TW", year_month="2026-10", revenue_k=1e6, yoy_pct=15.0, cum_yoy_pct=12.0)
+    rev_bad = MonthlyRevenueSnapshot(code="2851", company_name="測試", market="TW", year_month="2026-10", revenue_k=1e6, yoy_pct=-47.9, cum_yoy_pct=5.0)
+    f_good = compute_factor_scores(df, tech, valuation=val, revenue=rev_good)
+    f_bad = compute_factor_scores(df, tech, valuation=val, revenue=rev_bad)
+    assert f_bad.value < f_good.value - 20.0
+    low_r = RiskAssessment(risk_score=18.0, risk_level="low", risk_penalty=0.0, red_flags=[], risk_flags=[], red_flag_capped=False, adjusted_score=70.0)
+    tags_01 = compute_constitution_signals(
+        tech=tech, factors=f_bad, risk=low_r, valuation=val, revenue=rev_bad,
+        tf_metrics={"3d": {"pct_change": 1.0}, "5d": {"pct_change": 2.5}}, code="2851", rr=2.0, turnover_m=1000.0,
+    )
+    shorts_01 = [t["short"] for t in tags_01]
+    assert "長投" not in shorts_01
+    assert "黃金買" not in shorts_01
+    assert "營收弱" in shorts_01
+
+
+def test_group_rename_quick_x_holding_edit_and_section04_guide_html() -> None:
+    """Verify UI controls for free group renaming, quick X removal, holding lot edit, and Section 04 explainer."""
+    from radar.schemas import BacktestHorizonSummary, BacktestReport
+
+    bt = BacktestReport(
+        generated_at="2026-12-01 10:00:00",
+        ledger_records_total=60,
+        unique_signal_days=2,
+        horizons={
+            "5": BacktestHorizonSummary(horizon=5, total_signals=60, evaluated_count=0, pending_count=37),
+            "10": BacktestHorizonSummary(horizon=10, total_signals=60, evaluated_count=0, pending_count=37),
+        },
+        notes=["測試註記"],
+    )
+    html_text = render_html_report(
+        records=[],
+        backtest=bt,
+        generated_at="2026-12-01 10:30:00",
+        model_id="test",
+        elapsed_sec=1.0,
+    )
+    for token in [
+        "tw_stock_radar_grp_renames_v1",
+        "function renameWatchlistGroup(",
+        "function promptRenameWatchlistGroup(",
+        "function removeStockFromSingleGroup(",
+        "data-wlm-rename=",
+        "data-wl-owner-rename=",
+        'class="wl-grp-x"',
+        "data-wl-rm-code=",
+        "data-wl-rm-grp=",
+        'id="pf-owner"',
+        'id="pf-cancel-edit-btn"',
+        "function startEditHoldingLot(",
+        "function resetPfEditForm(",
+        "data-pf-edit=",
+        "自我測謊成績單",
+        'id="bt-details-wrap"',
+        ".badge.sig-revweak",
+        '"revweak": "sig-revweak"',
+    ]:
+        assert token in html_text, f"Missing expected UX/Safety token: {token}"
+    assert "\x08" not in html_text
+
+
+
 
