@@ -278,8 +278,9 @@ def test_notify_quiet_hours_blocks_441am_and_workflow_uses_offpeak_daytime_cron(
 
     wf_path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "daily_radar.yml"
     wf_txt = wf_path.read_text(encoding="utf-8")
-    assert 'cron: "17 0 * * 1-5"' in wf_txt
+    assert 'cron: "17 0 * * 1-5"' not in wf_txt
     assert 'cron: "17 8 * * 1-5"' in wf_txt
+    assert wf_txt.count("- cron:") == 1
     assert 'export RADAR_NOTIFY_ENABLED="false"' in wf_txt
     assert 'if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.send_notify }}" = "true" ]; then' not in wf_txt
 
