@@ -398,7 +398,7 @@ def _render_screener_section(
             f'<td class="mono">{pe_txt} / {pb_txt}</td>'
             f'<td class="mono">{dy_txt}</td>'
             f'<td class="mono">{yoy_html}</td>'
-            f'<td class="mono">{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</td>'
+            f'<td class="mono"><div>{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</div><div class="small dim" style="font-size:11px;">合計 {_fmt_lots(p.foreign_5d_lots + p.trust_5d_lots)}張</div></td>'
             f'<td class="mono"><b>{p.score:.1f}</b></td>'
             f'<td class="l small">{_esc(reasons_txt)}</td>'
             f'<td class="no-print"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">＋ 加自選</button></td>'
@@ -2704,36 +2704,106 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return best >= 3 ? "high" : (best === 2 ? "medium" : "low");
   }}
 
-  function getScrPickRiskAndTagsJs(p) {{
+  function computeDynamicScrScoreJs(p, days, ch) {{
+    var baseScore = Number((p && p.score) || 0);
+    var d = parseInt(days, 10) || 5;
+    if (d === 5 || !ch || !ch.exact || ch.f === null || ch.t === null) return baseScore;
+    var f5 = Number(p.foreign_5d_lots || 0), t5 = Number(p.trust_5d_lots || 0);
+    var fN = Number(ch.f || 0), tN = Number(ch.t || 0), netN = fN + tN;
+    var isAdd = (p.recommendation === "建議加碼");
+    var oldPts = 0, newPts = 0;
+    if (isAdd) {{
+      oldPts = (f5 > 0 && t5 > 0) ? 14 : ((t5 > 0) ? 10 : ((f5 > 0) ? 7 : 0));
+      if (fN > 0 && tN > 0) newPts = 14;
+      else if (netN > 0 && tN > 0) newPts = 10;
+      else if (netN > 0 && fN > 0) newPts = 7;
+      else if (netN < 0) newPts = -8;
+    }} else {{
+      oldPts = ((f5 + t5) > 0) ? 8 : 0;
+      if (fN > 0 && tN > 0) newPts = 11;
+      else if (netN > 0) newPts = 8;
+      else if (netN < 0) newPts = -6;
+    }}
+    return Math.round(Math.max(10.0, Math.min(100.0, baseScore - oldPts + newPts)) * 10) / 10;
+  }}
+
+  function fmtSignIntJs(v) {{
+    var n = Math.round(Number(v || 0));
+    return (n > 0 ? "+" : "") + n;
+  }}
+
+  function getDynamicScrReasonsJs(p, days, ch) {{
+    var raw = Array.isArray(p && p.reasons) ? p.reasons.slice() : [];
+    var d = parseInt(days, 10) || 5;
+    if (d === 5 || !ch || !ch.exact || ch.f === null || ch.t === null) return raw.join("；");
+    var fN = Math.round(Number(ch.f || 0)), tN = Math.round(Number(ch.t || 0)), netN = fN + tN;
+    var chipStr = "";
+    if (fN > 0 && tN > 0) chipStr = "近" + d + "日土洋同買(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
+    else if (netN > 0 && tN > 0) chipStr = "近" + d + "日投信主買(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
+    else if (netN > 0) chipStr = "近" + d + "日外資主買(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
+    else if (netN < 0) chipStr = "近" + d + "日法人淨賣(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
+    else chipStr = "近" + d + "日法人中性(0張)";
+    var replaced = false;
+    var out = raw.map(function(item) {{
+      var s = String(item || "");
+      if (/(土洋同買|外資5日買超|投信5日買超|法人5日淨買)/.test(s)) {{
+        replaced = true;
+        return chipStr;
+      }}
+      return s;
+    }});
+    if (!replaced && chipStr) out.push(chipStr);
+    return out.join("；");
+  }}
+
+  function getScrPickRiskAndTagsJs(p, daysOpt, chOpt) {{
     if (!p) return {{ risk: "medium", tags: [] }};
     var codeU = String(p.code || "").toUpperCase();
     var pack = (typeof STOCK_SERIES === "object" && STOCK_SERIES && STOCK_SERIES[codeU]) ? STOCK_SERIES[codeU] : null;
+    var mergedRisk, tags;
     if (pack) {{
       var m1 = (pack.tf && pack.tf["1m"]) ? pack.tf["1m"] : null;
       var sec1Risk = (m1 && m1.risk_level) || pack.risk_level || "medium";
-      var mergedRisk = mergeConservativeRiskJs(sec1Risk, p.risk_level || "low");
-      var tags = Array.isArray(pack.sig_tags) ? pack.sig_tags : (Array.isArray(p.sig_tags) ? p.sig_tags : []);
+      mergedRisk = mergeConservativeRiskJs(sec1Risk, p.risk_level || "low");
+      tags = (Array.isArray(pack.sig_tags) ? pack.sig_tags : (Array.isArray(p.sig_tags) ? p.sig_tags : [])).slice();
       if (tags.some(function(t) {{ return t && (t.key === "knife" || t.key === "3esc"); }})) {{
         mergedRisk = mergeConservativeRiskJs(mergedRisk, "medium");
       }}
-      return {{
-        risk: mergedRisk,
-        tags: tags
-      }};
+    }} else {{
+      mergedRisk = p.risk_level || "medium";
+      tags = (Array.isArray(p.sig_tags) ? p.sig_tags : []).slice();
+    }}
+    var d = parseInt(daysOpt || activeScrChipsDays, 10) || 5;
+    var ch = chOpt || getScrChipsForDaysJs(p, d);
+    if (d !== 5 && ch && ch.exact && ch.f !== null && ch.t !== null) {{
+      var netN = Number(ch.f || 0) + Number(ch.t || 0);
+      if (netN < 0) {{
+        tags = tags.filter(function(t) {{ return t && t.key !== "5add" && t.key !== "chweak"; }});
+        tags.push({{
+          key: "chweak",
+          short: d + "日籌弱",
+          label: "近" + d + "日法人賣超",
+          reason: "近" + d + "日外資(" + fmtSignIntJs(ch.f) + "張)＋投信(" + fmtSignIntJs(ch.t) + "張)合計淨賣超 " + fmtSignIntJs(netN) + " 張"
+        }});
+        mergedRisk = mergeConservativeRiskJs(mergedRisk, "medium");
+      }} else if (netN > 0 && !pack) {{
+        tags = tags.filter(function(t) {{ return t && t.key !== "chweak"; }});
+      }}
     }}
     return {{
-      risk: p.risk_level || "medium",
-      tags: Array.isArray(p.sig_tags) ? p.sig_tags : []
+      risk: mergedRisk,
+      tags: tags
     }};
   }}
 
   function getScrSortVal(p, key) {{
     if (!p) return null;
+    var chCur = getScrChipsForDaysJs(p, activeScrChipsDays);
     if (key === "rec") {{
       var recW = p.recommendation === "建議加碼" ? 3 : (p.recommendation === "建議續抱" ? 2 : 1);
       var riskMap = {{ "low": 3, "medium": 2, "high": 1 }};
       var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "revweak": -5, "cyc": -1, "3esc": -8, "knife": -10 }};
-      var rt = getScrPickRiskAndTagsJs(p);
+      var rt = getScrPickRiskAndTagsJs(p, activeScrChipsDays, chCur);
       var boost = 0;
       (rt.tags || []).forEach(function(t) {{ boost += (sigW[t && t.key] || 0); }});
       return recW * 100 + (riskMap[rt.risk] || 2) * 10 + boost;
@@ -2747,10 +2817,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (key === "dy") return (p.dividend_yield_pct !== null && p.dividend_yield_pct !== undefined) ? Number(p.dividend_yield_pct) : null;
     if (key === "yoy") return (p.rev_yoy_pct !== null && p.rev_yoy_pct !== undefined) ? Number(p.rev_yoy_pct) : null;
     if (key === "chips") {{
-      var ch = getScrChipsForDaysJs(p, activeScrChipsDays);
-      return (ch && ch.exact && ch.f !== null && ch.t !== null) ? (Number(ch.f) + Number(ch.t)) : null;
+      return (chCur && chCur.exact && chCur.f !== null && chCur.t !== null) ? (Number(chCur.f) + Number(chCur.t)) : null;
     }}
-    if (key === "score") return Number(p.score || 0);
+    if (key === "score") return computeDynamicScrScoreJs(p, activeScrChipsDays, chCur);
     if (key === "reasons") return Array.isArray(p.reasons) ? p.reasons.length : 0;
     return null;
   }}
@@ -2796,7 +2865,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       filtered = filtered.slice().sort(function(a, b) {{
         var d = compareSortVals(getScrSortVal(a, scrSortKey), getScrSortVal(b, scrSortKey), scrSortDir);
         if (d !== 0) return d;
-        return Number(b.score || 0) - Number(a.score || 0);
+        return computeDynamicScrScoreJs(b, activeScrChipsDays, getScrChipsForDaysJs(b, activeScrChipsDays))
+             - computeDynamicScrScoreJs(a, activeScrChipsDays, getScrChipsForDaysJs(a, activeScrChipsDays));
       }});
     }}
     updateScrSortHeaders();
@@ -2823,7 +2893,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var chipsCellHtml = "";
       if (ch && ch.exact && ch.f !== null && ch.t !== null) {{
         exactCnt++;
-        chipsCellHtml = fmtSignedHtml(ch.f, false) + " / " + fmtSignedHtml(ch.t, false);
+        var netSum = Number(ch.f || 0) + Number(ch.t || 0);
+        chipsCellHtml = '<div>' + fmtSignedHtml(ch.f, false) + ' / ' + fmtSignedHtml(ch.t, false) + '</div>' +
+          '<div class="small dim" style="font-size:11px;">合計 ' + fmtSignedHtml(netSum, false) + '張</div>';
       }} else if (ch && ch.pending) {{
         missingToHydrate.push(p.code);
         chipsCellHtml = '<span class="dim small">⏳ 計算' + activeScrChipsDays + '日…</span>';
@@ -2832,8 +2904,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         chipsCellHtml = '<span class="dim small" title="目前可用籌碼僅 ' + availD + ' 個交易日，未滿 ' + activeScrChipsDays + ' 日不予估算">不足' + activeScrChipsDays + '日(' + availD + '日)</span>';
       }}
       var tags = (p.theme_tags && p.theme_tags.length) ? p.theme_tags.slice(0, 2).map(function(t) {{ return '<span class="badge accent">' + escHtml(t) + '</span>'; }}).join(" ") : "";
-      var reasonsTxt = Array.isArray(p.reasons) ? p.reasons.join("；") : "";
-      var rt = getScrPickRiskAndTagsJs(p);
+      var dynScore = computeDynamicScrScoreJs(p, activeScrChipsDays, ch);
+      var reasonsTxt = getDynamicScrReasonsJs(p, activeScrChipsDays, ch);
+      var rt = getScrPickRiskAndTagsJs(p, activeScrChipsDays, ch);
       var rBadgeHtml = (typeof riskBadgeJs === "function") ? riskBadgeJs(rt.risk) : ('<span class="badge">' + escHtml(rt.risk) + '</span>');
       var sTagsHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(rt.tags) : "";
       return '<tr data-scr-cat="' + catKey + '">' +
@@ -2847,7 +2920,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '<td class="mono">' + dyTxt + '</td>' +
         '<td class="mono">' + yoyHtml + '</td>' +
         '<td class="mono">' + chipsCellHtml + '</td>' +
-        '<td class="mono"><b>' + Number(p.score || 0).toFixed(1) + '</b></td>' +
+        '<td class="mono"><b>' + Number(dynScore).toFixed(1) + '</b></td>' +
         '<td class="l small">' + escHtml(reasonsTxt) + '</td>' +
         '<td class="no-print"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(p.code) + '" data-name="' + escHtml(p.name) + '" data-market="' + escHtml(p.market) + '">＋ 加自選</button></td>' +
         '</tr>';
@@ -2856,7 +2929,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (missingToHydrate.length) {{
         scrChipsStatus.textContent = "⏳ 正在即時向官方 FinMind 補算 " + missingToHydrate.length + " 檔近 " + activeScrChipsDays + " 日籌碼（已完成 " + exactCnt + "/" + filtered.length + " 檔）";
       }} else {{
-        scrChipsStatus.textContent = "✓ 已精算 " + exactCnt + " / " + filtered.length + " 檔近 " + activeScrChipsDays + " 個交易日外資／投信淨買賣超（點擊表頭可即時排序）";
+        var sortHint = (scrSortKey === "chips") ? ("，並已整表依近 " + activeScrChipsDays + " 日外＋投合計" + (scrSortDir < 0 ? "遞減" : "遞增") + "排序") : "（點擊表頭可即時排序）";
+        scrChipsStatus.textContent = "✓ 已精算 " + exactCnt + " / " + filtered.length + " 檔近 " + activeScrChipsDays + " 日籌碼並連動評分與依據" + sortHint;
       }}
     }}
     if (missingToHydrate.length) queueHydrateScreenerChips(missingToHydrate);
@@ -2870,6 +2944,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var d = parseInt(b.getAttribute("data-scr-chips-days"), 10);
       if (!d || SCR_CHIPS_WINDOWS_LIST.indexOf(d) < 0) return;
       activeScrChipsDays = d;
+      // 點選任一日數立即整表遞減連動排序（依該日數外資+投信合計由大到小）並同步重算評分、篩選依據與籌碼標籤
+      scrSortKey = "chips";
+      scrSortDir = -1;
       scrChipsBar.querySelectorAll("button[data-scr-chips-days]").forEach(function(btn) {{
         btn.classList.toggle("primary", btn === b);
       }});

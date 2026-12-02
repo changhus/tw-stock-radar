@@ -245,6 +245,12 @@ def test_html_renders_13_chips_windows_and_bulletproof_watchlist_persistence() -
     for d in SCREENER_CHIPS_WINDOWS:
         assert f'data-scr-chips-days="{d}"' in html
     assert "function getScrChipsForDaysJs(" in html
+    assert "function computeDynamicScrScoreJs(" in html
+    assert "function getDynamicScrReasonsJs(" in html
+    assert 'scrSortKey = "chips";' in html
+    assert "scrSortDir = -1;" in html
+    assert 'd + "日籌弱"' in html
+    assert "合計 " in html
     assert "function computeChipsWindowsFromDailyJs(" in html
     assert "function queueHydrateScreenerChips(" in html
 
