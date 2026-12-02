@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+"""Pure offline deterministic exporter for the tw_stock_radar -> DSA bridge contract.
+
+Strict red line compliance: NO network imports, NO fabrication of missing numbers,
+atomic file writes only.
+"""
+
+import json
+import os
+from pathlib import Path
+from typing import Iterable
+
+from radar.schemas import (
+    MarketScreenerResult,
+    RadarDsaBridgeExportV1,
+    RadarDsaBridgePick,
+    ScreenerPick,
+)
+
+
+def _canonical_tw_code(code: str, market: str) -> str:
+    clean = str(code or "").strip().upper()
+    if clean.endswith((".TW", ".TWO")):
+        return clean
+    suffix = "TWO" if str(market or "").strip().upper() == "TWO" else "TW"
+    return f"{clean}.{suffix}"
+
+
+def _convert_picks(
+    picks: Iterable[ScreenerPick],
+    *,
+    disposal_set: set[str],
+    notice_set: set[str],
+) -> list[RadarDsaBridgePick]:
+    seen: set[str] = set()
+    rows: list[RadarDsaBridgePick] = []
+    for raw in picks:
+        code = str(raw.code or "").strip().upper()
+        if not code:
+            continue
+        stock_code = _canonical_tw_code(code, raw.market)
+        if stock_code in seen:
+            continue
+        seen.add(stock_code)
+        rows.append(
+            RadarDsaBridgePick(
+                rank=len(rows) + 1,
+                stock_code=stock_code,
+                code=code,
+                name=raw.name,
+                market=raw.market,
+                industry=raw.industry,
+                recommendation=raw.recommendation,
+                score=round(float(raw.score), 2),
+                close=raw.close,
+                pct_change=raw.pct_change,
+                turnover_m=raw.turnover_m,
+                volume_lots=int(raw.volume_lots or 0),
+                pe_ratio=raw.pe_ratio,
+                pb_ratio=raw.pb_ratio,
+                dividend_yield_pct=raw.dividend_yield_pct,
+                rev_yoy_pct=raw.rev_yoy_pct,
+                rev_cum_yoy_pct=raw.rev_cum_yoy_pct,
+                foreign_5d_lots=int(raw.foreign_5d_lots or 0),
+                trust_5d_lots=int(raw.trust_5d_lots or 0),
+                total_5d_lots=int(raw.total_5d_lots or 0),
+                is_cyclical=bool(raw.is_cyclical),
+                is_inst_liquid=bool(raw.is_inst_liquid),
+                risk_level=raw.risk_level,
+                sig_tags=list(raw.sig_tags or []),
+                theme_tags=list(raw.theme_tags or []),
+                reasons=list(raw.reasons or []),
+                is_disposal=(code in disposal_set or stock_code in disposal_set),
+                is_notice=(code in notice_set or stock_code in notice_set),
+            )
+        )
+    return rows
+
+
+def build_dsa_bridge_export(
+    screener: MarketScreenerResult,
+    *,
+    trade_date: str = "",
+    scope: str = "all",
+) -> RadarDsaBridgeExportV1:
+    """Build deterministic v1 bridge payload from a MarketScreenerResult."""
+    disposal_codes = sorted(
+        {
+            _canonical_tw_code(a.code, a.market)
+            for a in (screener.disposal_list or [])
+            if getattr(a, "is_active", True) and a.code
+        }
+    )
+    notice_codes = sorted(
+        {
+            _canonical_tw_code(a.code, a.market)
+            for a in (screener.notice_list or [])
+            if getattr(a, "is_active", True) and a.code
+        }
+    )
+    disposal_set = set(disposal_codes) | {c.rsplit(".", 1)[0] for c in disposal_codes}
+    notice_set = set(notice_codes) | {c.rsplit(".", 1)[0] for c in notice_codes}
+
+    curated_all = list(screener.add_picks or []) + list(screener.hold_picks or []) + list(screener.watch_picks or [])
+    picks = _convert_picks(curated_all, disposal_set=disposal_set, notice_set=notice_set)
+
+    industry_top: dict[str, list[RadarDsaBridgePick]] = {}
+    for ind_name, ind_list in (screener.industry_top_picks or {}).items():
+        if ind_name and ind_list:
+            industry_top[ind_name] = _convert_picks(
+                ind_list,
+                disposal_set=disposal_set,
+                notice_set=notice_set,
+            )
+
+    inferred_date = trade_date or (str(screener.generated_at or "")[:10])
+    return RadarDsaBridgeExportV1(
+        generated_at=screener.generated_at,
+        trade_date=inferred_date,
+        scope=scope,
+        universe_scanned=int(screener.universe_scanned or 0),
+        passed_liquidity=int(screener.passed_liquidity or 0),
+        red_flag_excluded=int(screener.red_flag_excluded or 0),
+        picks=picks,
+        industry_top_picks=industry_top,
+        disposal_codes=disposal_codes,
+        notice_codes=notice_codes,
+        notes=list(screener.notes or []),
+    )
+
+
+def write_dsa_bridge_export(export_path: Path, payload: RadarDsaBridgeExportV1) -> Path:
+    """Atomically write the bridge JSON snapshot to disk."""
+    export_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = export_path.with_suffix(".tmp")
+    tmp_path.write_text(
+        json.dumps(payload.model_dump(), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    os.replace(tmp_path, export_path)
+    return export_path

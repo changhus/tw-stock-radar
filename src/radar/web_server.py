@@ -122,6 +122,18 @@ def start_web_console(project_root: Path, open_browser: bool = True) -> None:
                     self._send_json(200, {"running": scan_state.running, "last_error": scan_state.last_error})
                 return
 
+            if path == "/api/export/dsa-bridge":
+                latest_bridge = project_root / "outputs" / "exports" / "radar_screener_latest.json"
+                if latest_bridge.exists():
+                    try:
+                        self._send_json(200, json.loads(latest_bridge.read_text(encoding="utf-8")))
+                        return
+                    except Exception as exc:
+                        self._send_json(500, {"ok": False, "error": f"讀取最新比對快照失敗: {exc}"})
+                        return
+                self._send_json(404, {"ok": False, "error": "尚未產出 radar_screener_latest.json，請先執行雷達掃描"})
+                return
+
             self.send_error(404, "Not Found")
 
         def do_POST(self) -> None:

@@ -6,3 +6,4 @@ __pycache__/
 config/holdings.yaml
 *.tmp
 outputs/audits/*.tmp
+outputs/exports/

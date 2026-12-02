@@ -23,6 +23,7 @@ from radar.engines.scoring import (
     extract_series_1y,
 )
 from radar.engines.screener import screen_quality_trend_stocks
+from radar.engines.dsa_bridge import build_dsa_bridge_export, write_dsa_bridge_export
 from radar.engines.technicals import compute_technicals
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
@@ -767,6 +768,13 @@ def run_daily_radar(
         encoding="utf-8",
     )
     os.replace(tmp_audit, audit_path)
+
+    if screener_res is not None:
+        bridge_payload = build_dsa_bridge_export(screener_res, trade_date=latest_tdate)
+        bridge_latest = out_base / "exports" / "radar_screener_latest.json"
+        bridge_dated = out_base / "exports" / f"radar_screener_{today_str}.json"
+        write_dsa_bridge_export(bridge_latest, bridge_payload)
+        write_dsa_bridge_export(bridge_dated, bridge_payload)
 
     notify_body = format_action_grouped_summary(
         records=records,

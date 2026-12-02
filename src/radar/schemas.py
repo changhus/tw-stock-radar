@@ -537,6 +537,57 @@ class MarketScreenerResult(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class RadarDsaBridgePick(BaseModel):
+    """Typed bridge record exported from tw_stock_radar Section 02 to DSA."""
+
+    rank: int = 1
+    stock_code: str
+    code: str
+    name: str
+    market: MarketType = "TW"
+    industry: str = ""
+    recommendation: ScreenerActionType = "趨勢觀察"
+    score: float = 0.0
+    close: Optional[float] = None
+    pct_change: Optional[float] = None
+    turnover_m: Optional[float] = None
+    volume_lots: int = 0
+    pe_ratio: Optional[float] = None
+    pb_ratio: Optional[float] = None
+    dividend_yield_pct: Optional[float] = None
+    rev_yoy_pct: Optional[float] = None
+    rev_cum_yoy_pct: Optional[float] = None
+    foreign_5d_lots: int = 0
+    trust_5d_lots: int = 0
+    total_5d_lots: int = 0
+    is_cyclical: bool = False
+    is_inst_liquid: bool = False
+    risk_level: Literal["low", "medium", "high"] = "medium"
+    sig_tags: list[dict[str, str]] = Field(default_factory=list)
+    theme_tags: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+    is_disposal: bool = False
+    is_notice: bool = False
+
+
+class RadarDsaBridgeExportV1(BaseModel):
+    """Versioned exchange payload bridging tw_stock_radar Top 100/Industry Top 35 to DSA."""
+
+    schema_version: Literal["radar_dsa_bridge.v1"] = "radar_dsa_bridge.v1"
+    source: str = "tw_stock_radar"
+    generated_at: str = ""
+    trade_date: str = ""
+    scope: str = "all"
+    universe_scanned: int = 0
+    passed_liquidity: int = 0
+    red_flag_excluded: int = 0
+    picks: list[RadarDsaBridgePick] = Field(default_factory=list)
+    industry_top_picks: dict[str, list[RadarDsaBridgePick]] = Field(default_factory=dict)
+    disposal_codes: list[str] = Field(default_factory=list)
+    notice_codes: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
 class HoldingLot(BaseModel):
     lot_id: str
     owner: str = "自選股1"

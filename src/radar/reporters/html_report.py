@@ -425,14 +425,21 @@ def _render_screener_section(
         <div class="warn-box" style="padding:7px 11px;font-size:13.5px;margin-bottom:8px;">
           🛡️ <b>防誤判提醒</b>：本表僅為「財報＋法人初篩候選」，並非直接下單明牌！買進前請務必先加入 01 自選股，確認同時符合三道安全閥（<b>綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 成交額 ≥ 5 億或 ≥ 5,000 張</b>）再分批低接。
         </div>
-        <div class="sec-head" style="margin-bottom:8px;">
+        <div class="sec-head" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;">
           <span class="small dim">全市場精選最高 100 檔，點擊下方官方產業標籤可展開各產業 Top 35 初篩名單</span>
-          <div class="filter-group no-print" id="scr-filter-group">
-            <button type="button" class="btn primary" data-scr-filter="all">全部</button>
-            <button type="button" class="btn" data-scr-filter="add">🔥 初篩強勢</button>
-            <button type="button" class="btn" data-scr-filter="hold">🛡️ 穩健續抱</button>
-            <button type="button" class="btn" data-scr-filter="watch">👀 趨勢觀察</button>
-            <button type="button" class="btn" id="scr-liq-only-btn" title="只顯示日成交金額 ≥ 5 億元 或 成交量 ≥ 5,000 張的機構主流流動性標的">💧 只看機構主流 (≥5億/5千張)</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div class="filter-group no-print" id="scr-filter-group">
+              <button type="button" class="btn primary" data-scr-filter="all">全部</button>
+              <button type="button" class="btn" data-scr-filter="add">🔥 初篩強勢</button>
+              <button type="button" class="btn" data-scr-filter="hold">🛡️ 穩健續抱</button>
+              <button type="button" class="btn" data-scr-filter="watch">👀 趨勢觀察</button>
+              <button type="button" class="btn" id="scr-liq-only-btn" title="只顯示日成交金額 ≥ 5 億元 或 成交量 ≥ 5,000 張的機構主流流動性標的">💧 只看機構主流 (≥5億/5千張)</button>
+            </div>
+            <div class="no-print" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn primary" id="scr-export-dsa-json-btn" title="匯出標準 radar_dsa_bridge.v1 JSON 檔（含目前精選 100 檔／所選產業 Top 35、評分、財報籌碼與處置注意排雷清單），可直接匯入 DSA 進行雙引擎比對">📤 匯出 DSA 比對檔 (JSON)</button>
+              <button type="button" class="btn" id="scr-export-csv-btn" title="將目前顯示的初篩名單匯出為 Excel CSV（UTF-8 BOM）">📤 匯出 CSV</button>
+              <span class="small dim" id="scr-export-status" style="white-space:nowrap;"></span>
+            </div>
           </div>
         </div>
         <div class="tab-bar no-print" id="scr-industry-tabs">
@@ -1070,6 +1077,16 @@ def render_html_report(
                 }
             )
     screener_industry_payload: dict[str, list[dict[str, object]]] = {}
+    screener_bridge_meta_payload: dict[str, object] = {
+        "generated_at": "",
+        "trade_date": trade_date,
+        "universe_scanned": 0,
+        "passed_liquidity": 0,
+        "red_flag_excluded": 0,
+        "disposal_codes": [],
+        "notice_codes": [],
+        "notes": [],
+    }
     if screener is not None:
         screener_industry_payload["all"] = [
             p.model_dump()
@@ -1077,6 +1094,24 @@ def render_html_report(
         ]
         for ind_name, picks in (screener.industry_top_picks or {}).items():
             screener_industry_payload[ind_name] = [p.model_dump() for p in picks]
+        screener_bridge_meta_payload = {
+            "generated_at": screener.generated_at,
+            "trade_date": trade_date,
+            "universe_scanned": int(screener.universe_scanned or 0),
+            "passed_liquidity": int(screener.passed_liquidity or 0),
+            "red_flag_excluded": int(screener.red_flag_excluded or 0),
+            "disposal_codes": sorted({
+                f"{str(a.code).strip().upper()}.{'TWO' if str(a.market).upper() == 'TWO' else 'TW'}"
+                for a in (screener.disposal_list or [])
+                if getattr(a, "is_active", True) and a.code
+            }),
+            "notice_codes": sorted({
+                f"{str(a.code).strip().upper()}.{'TWO' if str(a.market).upper() == 'TWO' else 'TW'}"
+                for a in (screener.notice_list or [])
+                if getattr(a, "is_active", True) and a.code
+            }),
+            "notes": list(screener.notes or []),
+        }
 
     # 內嵌全台股簡稱字典（靜態 HTML 也能離線 0ms 自動查出任何代號之官方名稱與上市/上櫃別）
     embedded_dir: dict[str, list[str]] = {}
@@ -2056,6 +2091,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var US_SERIES_1Y = {_js_json(us_series_1y or {})};
   var USD_TWD_RATE = {market_dashboard.usd_twd_rate if market_dashboard else 32.5};
   var SCREENER_INDUSTRIES = {_js_json(screener_industry_payload)};
+  var SCREENER_BRIDGE_META = {_js_json(screener_bridge_meta_payload)};
   var SECURITY_DIRECTORY = {_js_json(embedded_dir)};
   var KNOWN_PRICES = {_js_json(known_prices)};
   var TRADE_DATE = {_js_json(trade_date)};
@@ -2877,6 +2913,134 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       activeScrIndustry = b.getAttribute("data-scr-industry");
       scrIndTabs.querySelectorAll("button").forEach(function(btn) {{ btn.classList.toggle("primary", btn === b); }});
       renderScreenerRows();
+    }});
+  }}
+
+  function getActiveFilteredScreenerRowsJs() {{
+    var list = (SCREENER_INDUSTRIES && SCREENER_INDUSTRIES[activeScrIndustry]) ? SCREENER_INDUSTRIES[activeScrIndustry] : [];
+    var filtered = list.filter(function(p) {{
+      var cat = (p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch");
+      if (activeScrCat !== "all" && cat !== activeScrCat) return false;
+      if (scrLiqOnly) {{
+        var tm = Number(p.turnover_m || 0), vl = Number(p.volume_lots || 0);
+        if (!(p.is_inst_liquid || tm >= 500 || vl >= 5000)) return false;
+      }}
+      return true;
+    }});
+    if (scrSortKey) {{
+      filtered = filtered.slice().sort(function(a, b) {{
+        var d = compareSortVals(getScrSortVal(a, scrSortKey), getScrSortVal(b, scrSortKey), scrSortDir);
+        if (d !== 0) return d;
+        return Number(b.score || 0) - Number(a.score || 0);
+      }});
+    }}
+    return filtered;
+  }}
+
+  function mapScrPickToBridgeJs(p, idx, dispMap, noticeMap) {{
+    var c = String(p.code || "").trim().toUpperCase();
+    var mkt = (String(p.market || "").toUpperCase() === "TWO") ? "TWO" : "TW";
+    var fullCode = (c.indexOf(".") >= 0) ? c : (c + "." + mkt);
+    return {{
+      rank: idx + 1,
+      stock_code: fullCode,
+      code: c.split(".")[0],
+      name: p.name || c,
+      market: mkt,
+      industry: p.industry || "",
+      recommendation: p.recommendation || "趨勢觀察",
+      score: Number(p.score || 0),
+      close: (p.close != null) ? Number(p.close) : null,
+      pct_change: (p.pct_change != null) ? Number(p.pct_change) : null,
+      turnover_m: (p.turnover_m != null) ? Number(p.turnover_m) : null,
+      volume_lots: Number(p.volume_lots || 0),
+      pe_ratio: (p.pe_ratio != null) ? Number(p.pe_ratio) : null,
+      pb_ratio: (p.pb_ratio != null) ? Number(p.pb_ratio) : null,
+      dividend_yield_pct: (p.dividend_yield_pct != null) ? Number(p.dividend_yield_pct) : null,
+      rev_yoy_pct: (p.rev_yoy_pct != null) ? Number(p.rev_yoy_pct) : null,
+      rev_cum_yoy_pct: (p.rev_cum_yoy_pct != null) ? Number(p.rev_cum_yoy_pct) : null,
+      foreign_5d_lots: Number(p.foreign_5d_lots || 0),
+      trust_5d_lots: Number(p.trust_5d_lots || 0),
+      total_5d_lots: Number(p.total_5d_lots || 0),
+      is_cyclical: !!p.is_cyclical,
+      is_inst_liquid: !!p.is_inst_liquid,
+      risk_level: p.risk_level || "medium",
+      sig_tags: Array.isArray(p.sig_tags) ? p.sig_tags : [],
+      theme_tags: Array.isArray(p.theme_tags) ? p.theme_tags : [],
+      reasons: Array.isArray(p.reasons) ? p.reasons : [],
+      is_disposal: !!(dispMap[fullCode] || dispMap[c]),
+      is_notice: !!(noticeMap[fullCode] || noticeMap[c])
+    }};
+  }}
+
+  var scrExportStatus = document.getElementById("scr-export-status");
+  var scrExportJsonBtn = document.getElementById("scr-export-dsa-json-btn");
+  if (scrExportJsonBtn) {{
+    scrExportJsonBtn.addEventListener("click", function() {{
+      var rows = getActiveFilteredScreenerRowsJs();
+      var meta = (typeof SCREENER_BRIDGE_META === "object" && SCREENER_BRIDGE_META) ? SCREENER_BRIDGE_META : {{}};
+      var dispList = Array.isArray(meta.disposal_codes) ? meta.disposal_codes : [];
+      var noticeList = Array.isArray(meta.notice_codes) ? meta.notice_codes : [];
+      var dispMap = {{}}, noticeMap = {{}};
+      dispList.forEach(function(k) {{ dispMap[k] = true; dispMap[String(k).split(".")[0]] = true; }});
+      noticeList.forEach(function(k) {{ noticeMap[k] = true; noticeMap[String(k).split(".")[0]] = true; }});
+      var indExport = {{}};
+      Object.keys(SCREENER_INDUSTRIES || {{}}).forEach(function(k) {{
+        if (k === "all") return;
+        var arr = SCREENER_INDUSTRIES[k];
+        if (Array.isArray(arr) && arr.length) {{
+          indExport[k] = arr.map(function(p, i) {{ return mapScrPickToBridgeJs(p, i, dispMap, noticeMap); }});
+        }}
+      }});
+      var payload = {{
+        schema_version: "radar_dsa_bridge.v1",
+        source: "tw_stock_radar",
+        generated_at: meta.generated_at || new Date().toISOString(),
+        trade_date: meta.trade_date || TRADE_DATE || new Date().toISOString().slice(0, 10),
+        scope: activeScrIndustry || "all",
+        universe_scanned: Number(meta.universe_scanned || 0),
+        passed_liquidity: Number(meta.passed_liquidity || 0),
+        red_flag_excluded: Number(meta.red_flag_excluded || 0),
+        picks: rows.map(function(p, i) {{ return mapScrPickToBridgeJs(p, i, dispMap, noticeMap); }}),
+        industry_top_picks: indExport,
+        disposal_codes: dispList,
+        notice_codes: noticeList,
+        notes: Array.isArray(meta.notes) ? meta.notes : []
+      }};
+      var scopeSlug = (activeScrIndustry && activeScrIndustry !== "all") ? ("_" + activeScrIndustry) : "_top100";
+      var dStr = String(payload.trade_date || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, "");
+      var fname = "radar_dsa_bridge_" + dStr + scopeSlug + ".json";
+      downloadFile(fname, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+      if (scrExportStatus) scrExportStatus.textContent = "✓ 已匯出 " + rows.length + " 檔至 " + fname;
+    }});
+  }}
+
+  var scrExportCsvBtn = document.getElementById("scr-export-csv-btn");
+  if (scrExportCsvBtn) {{
+    scrExportCsvBtn.addEventListener("click", function() {{
+      var rows = getActiveFilteredScreenerRowsJs();
+      var hdr = ["排名","股票代號","名稱","官方產業","初篩分級","雷達分數","收盤","漲跌幅(%)","日成交額(億)","PE","PB","殖利率(%)","月營收YoY(%)","5日外資(張)","5日投信(張)","初篩理由"];
+      var escCsv = function(v) {{
+        var s = (v === null || v === undefined) ? "" : String(v);
+        return '"' + s.replace(/"/g, '""') + '"';
+      }};
+      var lines = [hdr.map(escCsv).join(",")];
+      rows.forEach(function(p, idx) {{
+        var c = String(p.code || "").trim().toUpperCase();
+        var mkt = (String(p.market || "").toUpperCase() === "TWO") ? "TWO" : "TW";
+        var fullCode = (c.indexOf(".") >= 0) ? c : (c + "." + mkt);
+        lines.push([
+          idx + 1, fullCode, p.name || c, p.industry || "", p.recommendation || "", p.score != null ? p.score : "",
+          p.close != null ? p.close : "", p.pct_change != null ? p.pct_change : "", p.turnover_m != null ? p.turnover_m : "",
+          p.pe_ratio != null ? p.pe_ratio : "", p.pb_ratio != null ? p.pb_ratio : "", p.dividend_yield_pct != null ? p.dividend_yield_pct : "",
+          p.rev_yoy_pct != null ? p.rev_yoy_pct : "", p.foreign_5d_lots != null ? p.foreign_5d_lots : "",
+          p.trust_5d_lots != null ? p.trust_5d_lots : "", Array.isArray(p.reasons) ? p.reasons.join("；") : ""
+        ].map(escCsv).join(","));
+      }});
+      var dStr = String(TRADE_DATE || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, "");
+      var fname = "radar_screener_" + dStr + ".csv";
+      downloadFile(fname, "\\uFEFF" + lines.join("\\r\\n"), "text/csv;charset=utf-8");
+      if (scrExportStatus) scrExportStatus.textContent = "✓ 已匯出 CSV (" + rows.length + " 檔)";
     }});
   }}
 
