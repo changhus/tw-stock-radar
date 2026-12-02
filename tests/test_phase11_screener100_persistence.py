@@ -358,4 +358,5 @@ def test_name_reverse_lookup_clickable_screener_and_sector_volume_bar_html() -> 
     assert "function searchSecuritiesByQueryJs(" in html
     assert "function lookupByNameOrCodeJs(" in html
     assert "function syncPfNameReverseLookup()" in html
+    assert "function syncWlGroupInputWithModalTab()" in html
 

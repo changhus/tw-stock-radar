@@ -3414,9 +3414,31 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
 
   var wlModal = document.getElementById("wl-modal");
+  function syncWlGroupInputWithModalTab() {{
+    var gInp = document.getElementById("wl-group");
+    var addBtn = document.getElementById("wl-add-btn");
+    if (!gInp) return;
+    if (activeWlModalGrp && activeWlModalGrp !== "all") {{
+      gInp.value = activeWlModalGrp;
+    }} else if (!gInp.value.trim()) {{
+      gInp.value = DEFAULT_OWNERS[0] || "自選股1";
+    }}
+    if (addBtn) {{
+      var targetLbl = gInp.value.trim() || DEFAULT_OWNERS[0] || "自選股1";
+      addBtn.setAttribute("title", "將標的加入至「" + targetLbl + "」");
+    }}
+  }}
+  var wlGroupInputEl = document.getElementById("wl-group");
+  if (wlGroupInputEl) {{
+    wlGroupInputEl.addEventListener("input", function() {{
+      var addBtn = document.getElementById("wl-add-btn");
+      if (addBtn) addBtn.setAttribute("title", "將標的加入至「" + (this.value.trim() || DEFAULT_OWNERS[0] || "自選股1") + "」");
+    }});
+  }}
   document.getElementById("open-wl-btn").addEventListener("click", function() {{
     activeWlModalGrp = (activeWlOwner && activeWlOwner !== "all") ? activeWlOwner : "all";
     wlModalChecked = {{}};
+    syncWlGroupInputWithModalTab();
     renderWlTable();
     wlModal.classList.add("open");
   }});
@@ -3439,8 +3461,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           if (DEFAULT_OWNERS.indexOf(clean) < 0 && customOwners.indexOf(clean) < 0) customOwners.push(clean);
           persistAllWatchlistState();
           activeWlModalGrp = clean;
-          var gInp0 = document.getElementById("wl-group");
-          if (gInp0) gInp0.value = clean;
+          syncWlGroupInputWithModalTab();
           renderWlTable();
           renderWlOwnerTabs();
           showWlStatus("✓ 已新增分組「" + clean + "」", "ok");
@@ -3451,8 +3472,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (!b) return;
       activeWlModalGrp = b.getAttribute("data-wlm-grp") || "all";
       wlModalChecked = {{}};
-      var gInp = document.getElementById("wl-group");
-      if (gInp && activeWlModalGrp !== "all") gInp.value = activeWlModalGrp;
+      syncWlGroupInputWithModalTab();
       renderWlTable();
     }});
     wlModalGrpTabs.addEventListener("dblclick", function(e) {{
@@ -3734,10 +3754,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (normCodeJs(it.code) === code) {{ it.groups = curGrps.slice(); it.group = curGrps[0]; }}
       }});
       persistAllWatchlistState();
+      document.getElementById("wl-code").value = "";
+      document.getElementById("wl-name").value = "";
+      document.getElementById("wl-kw").value = "";
       renderWlTable();
       renderWlOwnerTabs();
       syncAllQuickAddButtons();
-      showWlStatus("已將 " + code + " 同時加入「" + grp + "」（目前屬於：" + curGrps.join("、") + "）", "ok");
+      showWlStatus("✓ 已將 " + code + " " + (existing.name || "") + " 同時加入「" + grp + "」（目前屬於：" + curGrps.join("、") + "）", "ok");
       return;
     }}
     var hit = lookupLocalDir(code);
