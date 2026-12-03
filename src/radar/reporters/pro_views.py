@@ -524,6 +524,7 @@ def render_screener_pro_mode_tabs_and_panes(
     <div class="tab-bar no-print" id="scr-mode-tabs">
       <span class="small dim" style="font-weight:600;">🧭 選股與排雷模式：</span>
       <button type="button" class="btn primary" data-scr-mode="curated">🎯 官方精選與產業 Top 35</button>
+      <button type="button" class="btn" data-scr-mode="twin">🧬 同體質基因掃描 ({cand_cnt:,} 檔比對)</button>
       <button type="button" class="btn" data-scr-mode="builder">🎛️ 自由條件選股器 (全市場 {cand_cnt:,} 檔)</button>
       <button type="button" class="btn" data-scr-mode="alerts">🚨 官方處置股 ({len(disp_list)}) / 注意股 ({len(not_list)})</button>
     </div>
@@ -662,6 +663,68 @@ def render_screener_pro_mode_tabs_and_panes(
               <tbody id="cs-result-tbody"></tbody>
             </table>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="scr-pane-twin" style="display:none;">
+      <div class="sub-panel" style="margin-bottom:10px;">
+        <div class="twin-ctrl-top">
+          <div style="flex:1;min-width:260px;">
+            <div style="font-weight:700;font-size:15px;margin-bottom:4px;">🧬 輸入標竿強勢股（例如：台達電 2308），全市場掃描「同體質基因」潛力股並排比較</div>
+            <div class="small dim">從 <b>營收成長、PE/PB/殖利率估值、外資/投信籌碼共識、日成交額規模、官方產業與題材</b> 5 大維度精算 0~100% 體質相似度（純真實數據，絕不補假值）。</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="twin-anchor-input" placeholder="輸入代號或股名，如 2308 或 台達電" style="width:240px;">
+            <button type="button" class="btn primary" id="twin-scan-btn">🔍 開始同體質掃描</button>
+          </div>
+        </div>
+        <div id="twin-suggest-menu" class="wl-suggest-menu" style="display:none;"></div>
+        <div class="twin-hot-row" id="twin-hot-anchors"></div>
+        <div class="twin-filter-bar" id="twin-filter-bar">
+          <label><input type="checkbox" id="twin-lagging-cb"> 🚀 還沒大漲（今日漲幅低於標竿且未漲停 · 找補漲）</label>
+          <label><input type="checkbox" id="twin-same-ind-cb"> 🏷️ 限同官方產業</label>
+          <label><input type="checkbox" id="twin-liq-cb"> 💧 只看機構主流 (≥5億/5千張)</label>
+          <label><input type="checkbox" id="twin-chips-pos-cb"> 🏦 同獲近5日法人淨買超</label>
+          <label><input type="checkbox" id="twin-safe-cb" checked> 🛡️ 排除處置／注意／紅旗</label>
+        </div>
+      </div>
+
+      <div class="sub-panel twin-anchor-card" id="twin-anchor-card" style="display:none;margin-bottom:10px;"></div>
+
+      <div class="sub-panel" id="twin-compare-box" style="display:none;margin-bottom:10px;">
+        <div class="sec-head" style="margin-bottom:8px;">
+          <div>
+            <h4 class="subhead" style="margin:0;">⚖️ 標竿股 vs 同體質候選並排比較表</h4>
+            <div class="small dim" id="twin-compare-hint">預設自動對照相似度最高 2 檔，也可勾選下方表格任選最多 3 檔並排 PK</div>
+          </div>
+          <button type="button" class="btn" id="twin-clear-cmp-btn" style="padding:3px 9px;font-size:13px;">重設對照</button>
+        </div>
+        <div class="scroll" id="twin-compare-table-wrap"></div>
+      </div>
+
+      <div class="sub-panel">
+        <div class="cs-res-toolbar">
+          <span class="small" id="twin-result-summary">請於上方輸入或點選任一標竿股開始全市場同體質掃描</span>
+        </div>
+        <div class="scroll" style="max-height:540px;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:48px;">對照</th>
+                <th style="min-width:105px;">體質相似度</th>
+                <th class="l" style="min-width:165px;">標的 / 產業</th>
+                <th>收盤 / 漲跌</th>
+                <th>日成交額</th>
+                <th>PE / PB / 殖利率</th>
+                <th>月營收YoY / 累計</th>
+                <th>5日外資/投信(張)</th>
+                <th class="l" style="min-width:190px;">共同體質亮點 & 差異</th>
+                <th class="no-print">操作</th>
+              </tr>
+            </thead>
+            <tbody id="twin-result-tbody"></tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -817,6 +880,27 @@ body.has-bottom-ticker .toast { bottom: 58px; }
 .cs-radio input { width: auto; margin: 0; }
 .cs-res-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .alert-hit-row { background: var(--up-soft); }
+
+/* === 同體質基因掃描與並排比較 === */
+.twin-ctrl-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.twin-hot-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
+.twin-hot-chip { padding: 3px 9px; font-size: 13px; border-radius: 999px; }
+.twin-filter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13.5px; color: var(--ink-2); }
+.twin-filter-bar label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.twin-filter-bar input[type="checkbox"] { width: auto; margin: 0; }
+.twin-anchor-card { border-left: 4px solid var(--accent-hi); background: var(--accent-soft); }
+.twin-anchor-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+@media (max-width: 900px) { .twin-anchor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.twin-anchor-cell { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; }
+.twin-anchor-cell .lbl { font-size: 11.5px; color: var(--muted); }
+.twin-anchor-cell .val { font-size: 14.5px; font-weight: 700; margin-top: 2px; }
+.twin-sim-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.twin-sim-track { width: 76px; height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; border: 1px solid var(--border); }
+.twin-sim-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3b82f6, #10b981); }
+.twin-sim-fill.hi { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+.twin-dim-mini { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+.twin-dim-pill { font-size: 10.5px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--muted); border: 1px solid var(--border); }
+.twin-cmp-table th.is-anchor, .twin-cmp-table td.is-anchor { background: var(--accent-soft); }
 """
 
 
@@ -2032,23 +2116,479 @@ PRO_VIEWS_JS = r"""
     });
   }
 
-  // ======================== M3：三模式切換 + 全市場自由條件選股器 (AND/OR) ========================
+  // ======================== M3：四模式切換 + 同體質基因掃描 + 全市場自由條件選股器 ========================
   var scrModeTabsEl = document.getElementById("scr-mode-tabs");
+  function switchScreenerMode(mode) {
+    if (!scrModeTabsEl) return;
+    scrModeTabsEl.querySelectorAll("button[data-scr-mode]").forEach(function(btn) {
+      btn.classList.toggle("primary", btn.getAttribute("data-scr-mode") === mode);
+    });
+    var pCur = document.getElementById("scr-pane-curated");
+    var pTwn = document.getElementById("scr-pane-twin");
+    var pBld = document.getElementById("scr-pane-builder");
+    var pAlt = document.getElementById("scr-pane-alerts");
+    if (pCur) pCur.style.display = mode === "curated" ? "" : "none";
+    if (pTwn) pTwn.style.display = mode === "twin" ? "" : "none";
+    if (pBld) pBld.style.display = mode === "builder" ? "" : "none";
+    if (pAlt) pAlt.style.display = mode === "alerts" ? "" : "none";
+    if (mode === "builder") runCustomScreener();
+    if (mode === "twin") initAndRunTwinScanner();
+  }
   if (scrModeTabsEl) {
     scrModeTabsEl.addEventListener("click", function(e) {
       var b = e.target.closest("button[data-scr-mode]");
       if (!b) return;
-      var mode = b.getAttribute("data-scr-mode");
-      scrModeTabsEl.querySelectorAll("button[data-scr-mode]").forEach(function(btn) { btn.classList.toggle("primary", btn === b); });
-      var pCur = document.getElementById("scr-pane-curated");
-      var pBld = document.getElementById("scr-pane-builder");
-      var pAlt = document.getElementById("scr-pane-alerts");
-      if (pCur) pCur.style.display = mode === "curated" ? "" : "none";
-      if (pBld) pBld.style.display = mode === "builder" ? "" : "none";
-      if (pAlt) pAlt.style.display = mode === "alerts" ? "" : "none";
-      if (mode === "builder") runCustomScreener();
+      switchScreenerMode(b.getAttribute("data-scr-mode"));
     });
   }
+
+  // ======================== 同體質基因掃描引擎（5維相似度 + 並排比較） ========================
+  var twinAnchorCode = "";
+  var twinCompareCodes = [];
+  var twinLastMatches = [];
+  var twinLastAnchor = null;
+
+  function twinRbfSim(a, b, scale) {
+    if (!scale || scale <= 0) return 0;
+    var z = (a - b) / scale;
+    return Math.exp(-0.5 * z * z);
+  }
+  function twinClamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function twinSectorCluster(ind) {
+    var s = String(ind || "");
+    if (/(半導體|電子|電腦|光電|通信|資訊|數位)/.test(s)) return "tech";
+    if (s.indexOf("金融") >= 0) return "finance";
+    if (/(航運|鋼鐵|塑膠|化學|水泥|油電|營造|電機|汽車)/.test(s)) return "industrial";
+    if (s.indexOf("生技") >= 0) return "biotech";
+    return "other";
+  }
+
+  function findCandidateForTwin(rawQuery) {
+    if (!Array.isArray(ALL_MARKET_CANDIDATES) || !ALL_MARKET_CANDIDATES.length) return null;
+    var q = String(rawQuery || "").trim();
+    if (!q) return null;
+    var codeU = q.toUpperCase().replace(/\.TWO$|\.TW$/i, "");
+    var exactCode = ALL_MARKET_CANDIDATES.find(function(r) { return String(r.c || "").toUpperCase() === codeU; });
+    if (exactCode) return exactCode;
+    var normQ = (typeof normalizeTwSearchTextJs === "function") ? normalizeTwSearchTextJs(q) : q.toLowerCase();
+    var exactName = ALL_MARKET_CANDIDATES.find(function(r) {
+      var rn = (typeof normalizeTwSearchTextJs === "function") ? normalizeTwSearchTextJs(r.n || "") : String(r.n || "").toLowerCase();
+      return rn === normQ;
+    });
+    if (exactName) return exactName;
+    var starts = ALL_MARKET_CANDIDATES.find(function(r) {
+      var rn = (typeof normalizeTwSearchTextJs === "function") ? normalizeTwSearchTextJs(r.n || "") : String(r.n || "").toLowerCase();
+      return rn.indexOf(normQ) === 0 || String(r.c || "").toUpperCase().indexOf(codeU) === 0;
+    });
+    if (starts) return starts;
+    var contains = ALL_MARKET_CANDIDATES.find(function(r) {
+      var rn = (typeof normalizeTwSearchTextJs === "function") ? normalizeTwSearchTextJs(r.n || "") : String(r.n || "").toLowerCase();
+      return rn.indexOf(normQ) >= 0;
+    });
+    return contains || null;
+  }
+
+  function computeTwinMatchJs(anchor, cand) {
+    var aTh = Array.isArray(anchor.th) ? anchor.th : [];
+    var bTh = Array.isArray(cand.th) ? cand.th : [];
+
+    var gParts = [];
+    if (anchor.yoy !== null && anchor.yoy !== undefined && cand.yoy !== null && cand.yoy !== undefined) {
+      gParts.push(twinRbfSim(twinClamp(Number(anchor.yoy), -60, 180), twinClamp(Number(cand.yoy), -60, 180), 45));
+    }
+    if (anchor.cyoy !== null && anchor.cyoy !== undefined && cand.cyoy !== null && cand.cyoy !== undefined) {
+      gParts.push(twinRbfSim(twinClamp(Number(anchor.cyoy), -60, 180), twinClamp(Number(cand.cyoy), -60, 180), 40));
+    }
+    if (anchor.mom !== null && anchor.mom !== undefined && cand.mom !== null && cand.mom !== undefined) {
+      gParts.push(twinRbfSim(twinClamp(Number(anchor.mom), -50, 100), twinClamp(Number(cand.mom), -50, 100), 35));
+    }
+    var gScore = gParts.length ? (gParts.reduce(function(s, x) { return s + x; }, 0) / gParts.length) : null;
+
+    var vParts = [];
+    if (anchor.pe > 0 && cand.pe > 0) vParts.push(twinRbfSim(Math.log(anchor.pe), Math.log(cand.pe), 0.48));
+    if (anchor.pb > 0 && cand.pb > 0) vParts.push(twinRbfSim(Math.log(anchor.pb), Math.log(cand.pb), 0.58));
+    if (anchor.dy !== null && anchor.dy !== undefined && cand.dy !== null && cand.dy !== undefined) {
+      vParts.push(twinRbfSim(twinClamp(Number(anchor.dy), 0, 15), twinClamp(Number(cand.dy), 0, 15), 2.4));
+    }
+    var vScore = vParts.length ? (vParts.reduce(function(s, x) { return s + x; }, 0) / vParts.length) : null;
+
+    var aVol = Math.max(Number(anchor.vl || 0), 500);
+    var bVol = Math.max(Number(cand.vl || 0), 500);
+    var afR = twinClamp(Number(anchor.f5 || 0) / aVol, -2.5, 2.5);
+    var bfR = twinClamp(Number(cand.f5 || 0) / bVol, -2.5, 2.5);
+    var atR = twinClamp(Number(anchor.t5 || 0) / aVol, -2.5, 2.5);
+    var btR = twinClamp(Number(cand.t5 || 0) / bVol, -2.5, 2.5);
+    var aNet = Number(anchor.f5 || 0) + Number(anchor.t5 || 0);
+    var bNet = Number(cand.f5 || 0) + Number(cand.t5 || 0);
+    var dirAlign = ((aNet > 0 && bNet > 0) || (aNet < 0 && bNet < 0)) ? 0.95 : ((aNet === 0 && bNet === 0) ? 0.75 : 0.15);
+    var cScore = (twinRbfSim(afR, bfR, 0.65) + twinRbfSim(atR, btR, 0.45) + dirAlign) / 3.0;
+
+    var aTm = Math.log(Math.max(Number(anchor.tm || 0), 1) + 1) / Math.LN10;
+    var bTm = Math.log(Math.max(Number(cand.tm || 0), 1) + 1) / Math.LN10;
+    var lScore = twinRbfSim(aTm, bTm, 0.78);
+
+    var sharedThemes = aTh.filter(function(t) { return t && t !== "其他" && bTh.indexOf(t) >= 0; });
+    var sScore = 0.16;
+    if (anchor.i && cand.i && anchor.i === cand.i) sScore = 1.0;
+    else if (sharedThemes.length) sScore = 0.78;
+    else if (twinSectorCluster(anchor.i) === twinSectorCluster(cand.i) && twinSectorCluster(anchor.i) !== "other") sScore = 0.52;
+
+    var wTerms = [[sScore, 0.18], [cScore, 0.20], [lScore, 0.14]];
+    if (gScore !== null) wTerms.push([gScore, 0.26]);
+    if (vScore !== null) wTerms.push([vScore, 0.22]);
+    var totW = 0, totVal = 0;
+    wTerms.forEach(function(pair) { totVal += pair[0] * pair[1]; totW += pair[1]; });
+    var simPct = Math.round((totVal / Math.max(totW, 1e-6)) * 1000) / 10;
+
+    var highlights = [];
+    if (anchor.i && cand.i && anchor.i === cand.i) highlights.push("同產業(" + cand.i + ")");
+    else if (sharedThemes.length) highlights.push("同題材(" + sharedThemes.slice(0, 2).join("/") + ")");
+    if (gScore !== null && gScore >= 0.72 && Number(cand.yoy || 0) > 10) highlights.push("營收成長相近(YoY " + (Number(cand.yoy) > 0 ? "+" : "") + Number(cand.yoy).toFixed(1) + "%)");
+    if (vScore !== null && vScore >= 0.72 && cand.pe > 0) highlights.push("估值區間相近(PE " + Number(cand.pe).toFixed(1) + ")");
+    if (Number(anchor.f5 || 0) > 0 && Number(anchor.t5 || 0) > 0 && Number(cand.f5 || 0) > 0 && Number(cand.t5 || 0) > 0) highlights.push("同獲土洋同買");
+    else if (aNet > 0 && bNet > 0) highlights.push("同獲法人淨買");
+    if (lScore >= 0.78 && Number(cand.tm || 0) >= 500) highlights.push("同屬機構主流規模");
+
+    var diffs = [];
+    var lagDiff = Math.round((Number(anchor.pct || 0) - Number(cand.pct || 0)) * 100) / 100;
+    if (lagDiff >= 2.0 && !cand.lu) diffs.push("落後標竿 " + lagDiff.toFixed(1) + "%（潛在補漲）");
+    if (anchor.pe > 0 && cand.pe > 0 && cand.pe < anchor.pe * 0.85) diffs.push("PE更便宜(" + Number(cand.pe).toFixed(1) + ")");
+    if (anchor.yoy !== null && cand.yoy !== null && Number(cand.yoy) > Number(anchor.yoy) + 10) diffs.push("營收更強(" + (Number(cand.yoy) > 0 ? "+" : "") + Number(cand.yoy).toFixed(1) + "%)");
+
+    return {
+      cand: cand,
+      sim: simPct,
+      dims: {
+        g: gScore !== null ? Math.round(gScore * 100) : null,
+        v: vScore !== null ? Math.round(vScore * 100) : null,
+        c: Math.round(cScore * 100),
+        l: Math.round(lScore * 100),
+        s: Math.round(sScore * 100)
+      },
+      highlights: highlights.length ? highlights.slice(0, 3) : ["多維財報／量能體質相近"],
+      diffs: diffs.slice(0, 2),
+      lagDiff: lagDiff
+    };
+  }
+
+  function renderTwinHotAnchorChips() {
+    var box = document.getElementById("twin-hot-anchors");
+    if (!box || !Array.isArray(ALL_MARKET_CANDIDATES) || !ALL_MARKET_CANDIDATES.length) return;
+    var picks = [];
+    var seen = {};
+    function pushRow(r, tag) {
+      if (!r || seen[r.c]) return;
+      seen[r.c] = true;
+      picks.push({ r: r, tag: tag });
+    }
+    var surging = ALL_MARKET_CANDIDATES.filter(function(r) {
+      return !r.disp && !r.rf && Number(r.tm || 0) >= 300 && (r.lu || Number(r.pct || 0) >= 4.0);
+    }).sort(function(a, b) {
+      if (!!b.lu !== !!a.lu) return b.lu ? 1 : -1;
+      return (Number(b.pct || 0) - Number(a.pct || 0)) || (Number(b.tm || 0) - Number(a.tm || 0));
+    });
+    surging.slice(0, 4).forEach(function(r) {
+      pushRow(r, r.lu ? "漲停" : ("+" + Number(r.pct || 0).toFixed(1) + "%"));
+    });
+    ["2308", "2330", "3231", "2454"].forEach(function(code) {
+      if (picks.length >= 7) return;
+      var hit = ALL_MARKET_CANDIDATES.find(function(r) { return r.c === code; });
+      if (hit) pushRow(hit, (Number(hit.pct || 0) >= 0 ? "+" : "") + Number(hit.pct || 0).toFixed(1) + "%");
+    });
+    if (!picks.length) {
+      ALL_MARKET_CANDIDATES.slice(0, 5).forEach(function(r) {
+        pushRow(r, (Number(r.pct || 0) >= 0 ? "+" : "") + Number(r.pct || 0).toFixed(1) + "%");
+      });
+    }
+    box.innerHTML = '<span class="small dim" style="font-weight:600;">🔥 強勢／熱門標竿快選：</span>' +
+      picks.map(function(item) {
+        var isAct = (item.r.c === twinAnchorCode);
+        return '<button type="button" class="btn twin-hot-chip' + (isAct ? ' primary' : '') + '" data-twin-pick="' + escHtml(item.r.c) + '">' +
+          escHtml(item.r.n) + ' <span class="mono">' + escHtml(item.r.c) + '</span> <span class="small">' + escHtml(item.tag) + '</span></button>';
+      }).join("");
+  }
+
+  function renderTwinCompareBox() {
+    var box = document.getElementById("twin-compare-box");
+    var wrap = document.getElementById("twin-compare-table-wrap");
+    if (!box || !wrap || !twinLastAnchor) {
+      if (box) box.style.display = "none";
+      return;
+    }
+    var peerMatches = twinCompareCodes.map(function(code) {
+      return twinLastMatches.find(function(m) { return m.cand.c === code; });
+    }).filter(Boolean);
+    if (!peerMatches.length) {
+      box.style.display = "none";
+      return;
+    }
+    box.style.display = "";
+    var a = twinLastAnchor;
+    var ths = '<th class="l" style="min-width:120px;">比較維度</th>' +
+      '<th class="is-anchor" style="min-width:165px;">🎯 標竿：' + escHtml(a.n) + ' ' + escHtml(a.c) + '</th>' +
+      peerMatches.map(function(m) {
+        return '<th style="min-width:165px;"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(m.cand.c) + '" data-stock-name="' + escHtml(m.cand.n) + '" data-stock-market="' + escHtml(m.cand.m) + '">' + escHtml(m.cand.n) + '</a> ' + escHtml(m.cand.c) + ' <span class="badge ok">' + m.sim.toFixed(1) + '%</span></th>';
+      }).join("");
+    function mkRow(lbl, aHtml, peerFn) {
+      return '<tr><td class="l"><b>' + lbl + '</b></td><td class="mono is-anchor">' + aHtml + '</td>' +
+        peerMatches.map(function(m) { return '<td class="mono">' + peerFn(m) + '</td>'; }).join("") + '</tr>';
+    }
+    var rows = [
+      mkRow("5維相似度拆解", '<span class="badge accent">基準 100%</span>', function(m) {
+        return '<b>' + m.sim.toFixed(1) + '%</b><div class="twin-dim-mini" style="justify-content:flex-end;">' +
+          (m.dims.g !== null ? '<span class="twin-dim-pill">長' + m.dims.g + '</span>' : '') +
+          (m.dims.v !== null ? '<span class="twin-dim-pill">估' + m.dims.v + '</span>' : '') +
+          '<span class="twin-dim-pill">籌' + m.dims.c + '</span>' +
+          '<span class="twin-dim-pill">量' + m.dims.l + '</span>' +
+          '<span class="twin-dim-pill">產' + m.dims.s + '</span></div>';
+      }),
+      mkRow("官方產業 / 題材", escHtml(a.i || "–") + (a.th && a.th.length ? '<div class="small dim">' + escHtml(a.th.slice(0, 2).join(" · ")) + '</div>' : ''), function(m) {
+        return escHtml(m.cand.i || "–") + (m.cand.th && m.cand.th.length ? '<div class="small dim">' + escHtml(m.cand.th.slice(0, 2).join(" · ")) + '</div>' : '');
+      }),
+      mkRow("收盤 / 今日漲跌", Number(a.p || 0).toFixed(2) + ' ' + fmtSignedHtml(a.pct, true) + (a.lu ? ' <span class="badge bad">漲停</span>' : ''), function(m) {
+        var lagTag = (m.lagDiff >= 2 && !m.cand.lu) ? '<div class="small" style="color:var(--accent-hi);">落後 ' + m.lagDiff.toFixed(1) + '% 補漲空間</div>' : '';
+        return Number(m.cand.p || 0).toFixed(2) + ' ' + fmtSignedHtml(m.cand.pct, true) + lagTag;
+      }),
+      mkRow("日成交額 (億)", (Number(a.tm || 0) / 100).toFixed(2) + ' 億', function(m) {
+        return (Number(m.cand.tm || 0) / 100).toFixed(2) + ' 億';
+      }),
+      mkRow("PE / PB / 殖利率",
+        (a.pe ? Number(a.pe).toFixed(1) : '–') + ' / ' + (a.pb ? Number(a.pb).toFixed(2) : '–') + ' / ' + (a.dy !== null && a.dy !== undefined ? Number(a.dy).toFixed(1) + '%' : '–'),
+        function(m) {
+          var r = m.cand;
+          var cheap = (a.pe > 0 && r.pe > 0 && r.pe < a.pe * 0.85) ? ' <span class="badge ok">更便宜</span>' : '';
+          return (r.pe ? Number(r.pe).toFixed(1) : '–') + ' / ' + (r.pb ? Number(r.pb).toFixed(2) : '–') + ' / ' + (r.dy !== null && r.dy !== undefined ? Number(r.dy).toFixed(1) + '%' : '–') + cheap;
+        }),
+      mkRow("月營收YoY / 累計",
+        (a.yoy !== null && a.yoy !== undefined ? fmtSignedHtml(a.yoy, true) : '–') + ' / ' + (a.cyoy !== null && a.cyoy !== undefined ? fmtSignedHtml(a.cyoy, true) : '–'),
+        function(m) {
+          var r = m.cand;
+          return (r.yoy !== null && r.yoy !== undefined ? fmtSignedHtml(r.yoy, true) : '–') + ' / ' + (r.cyoy !== null && r.cyoy !== undefined ? fmtSignedHtml(r.cyoy, true) : '–');
+        }),
+      mkRow("5日外資 / 投信(張)", fmtSignedHtml(a.f5, false) + ' / ' + fmtSignedHtml(a.t5, false), function(m) {
+        return fmtSignedHtml(m.cand.f5, false) + ' / ' + fmtSignedHtml(m.cand.t5, false);
+      }),
+      mkRow("共同體質亮點", '<span class="small dim">基準標竿體質</span>', function(m) {
+        return '<div class="l small">' + escHtml(m.highlights.join("；")) + (m.diffs.length ? '<div style="color:var(--accent-hi);">✦ ' + escHtml(m.diffs.join("；")) + '</div>' : '') + '</div>';
+      })
+    ];
+    wrap.innerHTML = '<table class="twin-cmp-table"><thead><tr>' + ths + '</tr></thead><tbody>' + rows.join("") + '</tbody></table>';
+  }
+
+  function runTwinScanner(anchorCodeOrQuery, preserveCompare) {
+    var tb = document.getElementById("twin-result-tbody");
+    var sumEl = document.getElementById("twin-result-summary");
+    var cardEl = document.getElementById("twin-anchor-card");
+    if (!tb || !Array.isArray(ALL_MARKET_CANDIDATES) || !ALL_MARKET_CANDIDATES.length) {
+      if (sumEl) sumEl.textContent = "目前報表尚無全市場候選資料可供比對。";
+      return;
+    }
+    var inp = document.getElementById("twin-anchor-input");
+    var q = (anchorCodeOrQuery !== undefined && anchorCodeOrQuery !== null) ? String(anchorCodeOrQuery).trim() : (inp ? inp.value.trim() : twinAnchorCode);
+    var anchor = findCandidateForTwin(q);
+    if (!anchor) {
+      if (cardEl) cardEl.style.display = "none";
+      var cmpBox0 = document.getElementById("twin-compare-box");
+      if (cmpBox0) cmpBox0.style.display = "none";
+      if (sumEl) sumEl.textContent = q ? ("查無符合「" + q + "」的全市場標的，請確認代號或股名。") : "請輸入或點選任一標竿股（如 2308 台達電）開始掃描。";
+      tb.innerHTML = '<tr><td colspan="10" class="dim" style="text-align:center;padding:20px;">請選擇有效的基準標竿股</td></tr>';
+      return;
+    }
+    var prevAnchorCode = twinAnchorCode;
+    twinAnchorCode = anchor.c;
+    twinLastAnchor = anchor;
+    if (inp) inp.value = anchor.c + " " + anchor.n;
+    renderTwinHotAnchorChips();
+
+    var laggingOnly = !!(document.getElementById("twin-lagging-cb") && document.getElementById("twin-lagging-cb").checked);
+    var sameIndOnly = !!(document.getElementById("twin-same-ind-cb") && document.getElementById("twin-same-ind-cb").checked);
+    var liqOnly = !!(document.getElementById("twin-liq-cb") && document.getElementById("twin-liq-cb").checked);
+    var chipsPosOnly = !!(document.getElementById("twin-chips-pos-cb") && document.getElementById("twin-chips-pos-cb").checked);
+    var safeOnly = !(document.getElementById("twin-safe-cb") && !document.getElementById("twin-safe-cb").checked);
+
+    if (cardEl) {
+      cardEl.style.display = "";
+      var thBadges = (anchor.th || []).slice(0, 2).map(function(t) { return '<span class="badge accent">' + escHtml(t) + '</span>'; }).join(" ");
+      cardEl.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+        '<div><span class="badge ok">🎯 基準標竿 DNA</span> <a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(anchor.c) + '" data-stock-name="' + escHtml(anchor.n) + '" data-stock-market="' + escHtml(anchor.m) + '" style="font-size:17px;"><b>' + escHtml(anchor.n) + ' ' + escHtml(anchor.c) + '.' + escHtml(anchor.m) + '</b></a> ' + thBadges + ' <span class="small dim">' + escHtml(anchor.i || "") + '</span>' + (anchor.lu ? ' <span class="badge bad">🔥今日漲停</span>' : '') + '</div>' +
+        '<button type="button" class="btn quick-add-btn" data-code="' + escHtml(anchor.c) + '" data-name="' + escHtml(anchor.n) + '" data-market="' + escHtml(anchor.m) + '">＋ 加自選</button>' +
+        '</div>' +
+        '<div class="twin-anchor-grid">' +
+        '<div class="twin-anchor-cell"><div class="lbl">收盤 / 今日漲跌</div><div class="val mono">' + Number(anchor.p || 0).toFixed(2) + ' ' + fmtSignedHtml(anchor.pct, true) + '</div></div>' +
+        '<div class="twin-anchor-cell"><div class="lbl">日成交額 / 量</div><div class="val mono">' + (Number(anchor.tm || 0) / 100).toFixed(2) + '億 <span class="small dim">' + Number(anchor.vl || 0).toLocaleString() + '張</span></div></div>' +
+        '<div class="twin-anchor-cell"><div class="lbl">PE / PB</div><div class="val mono">' + (anchor.pe ? Number(anchor.pe).toFixed(1) : '–') + ' / ' + (anchor.pb ? Number(anchor.pb).toFixed(2) : '–') + '</div></div>' +
+        '<div class="twin-anchor-cell"><div class="lbl">現金殖利率</div><div class="val mono">' + (anchor.dy !== null && anchor.dy !== undefined ? Number(anchor.dy).toFixed(1) + '%' : '–') + '</div></div>' +
+        '<div class="twin-anchor-cell"><div class="lbl">月營收YoY / 累計</div><div class="val mono">' + (anchor.yoy !== null && anchor.yoy !== undefined ? fmtSignedHtml(anchor.yoy, true) : '–') + ' / ' + (anchor.cyoy !== null && anchor.cyoy !== undefined ? fmtSignedHtml(anchor.cyoy, true) : '–') + '</div></div>' +
+        '<div class="twin-anchor-cell"><div class="lbl">5日外資 / 投信(張)</div><div class="val mono">' + fmtSignedHtml(anchor.f5, false) + ' / ' + fmtSignedHtml(anchor.t5, false) + '</div></div>' +
+        '</div>';
+    }
+
+    var matched = [];
+    ALL_MARKET_CANDIDATES.forEach(function(r) {
+      if (!r || r.c === anchor.c) return;
+      if (safeOnly && (r.rf || r.disp || r.not)) return;
+      if (sameIndOnly && r.i !== anchor.i) return;
+      if (laggingOnly && (r.lu || Number(r.pct || 0) >= Number(anchor.pct || 0))) return;
+      if (liqOnly && !(Number(r.tm || 0) >= 500 || Number(r.vl || 0) >= 5000)) return;
+      if (chipsPosOnly && (Number(r.f5 || 0) + Number(r.t5 || 0)) <= 0) return;
+      matched.push(computeTwinMatchJs(anchor, r));
+    });
+    matched.sort(function(a, b) {
+      return (b.sim - a.sim) || (Number(b.cand.tm || 0) - Number(a.cand.tm || 0));
+    });
+    twinLastMatches = matched.slice(0, 50);
+
+    if (!preserveCompare || prevAnchorCode !== twinAnchorCode) {
+      twinCompareCodes = twinLastMatches.slice(0, 2).map(function(m) { return m.cand.c; });
+    } else {
+      twinCompareCodes = twinCompareCodes.filter(function(c) {
+        return twinLastMatches.some(function(m) { return m.cand.c === c; });
+      });
+      if (!twinCompareCodes.length && twinLastMatches.length) {
+        twinCompareCodes = twinLastMatches.slice(0, 2).map(function(m) { return m.cand.c; });
+      }
+    }
+    renderTwinCompareBox();
+
+    if (sumEl) {
+      sumEl.innerHTML = '✓ 已以 <b>' + escHtml(anchor.n) + ' (' + escHtml(anchor.c) + ')</b> 為標竿掃描全市場 <b>' + (ALL_MARKET_CANDIDATES.length - 1).toLocaleString() + '</b> 檔，篩出 <b>' + matched.length.toLocaleString() + '</b> 檔候選（顯示體質最相似 Top ' + twinLastMatches.length + '；勾選左側「對照」可並排 PK）';
+    }
+    if (!twinLastMatches.length) {
+      tb.innerHTML = '<tr><td colspan="10" class="dim" style="text-align:center;padding:20px;">目前篩選條件下無符合之同體質候選，請放寬上方篩選勾選條件。</td></tr>';
+      return;
+    }
+    tb.innerHTML = twinLastMatches.map(function(m) {
+      var r = m.cand;
+      var checked = twinCompareCodes.indexOf(r.c) >= 0 ? " checked" : "";
+      var simCls = m.sim >= 82 ? " hi" : "";
+      var simBadge = m.sim >= 85 ? '<span class="badge ok">極高</span>' : (m.sim >= 72 ? '<span class="badge accent">高度</span>' : '<span class="badge neutral">中度</span>');
+      var lagSub = (m.lagDiff >= 2 && !r.lu) ? '<div class="small" style="color:var(--accent-hi);">落後 ' + m.lagDiff.toFixed(1) + '%</div>' : '';
+      var peTxt = r.pe ? Number(r.pe).toFixed(1) : '–';
+      var pbTxt = r.pb ? Number(r.pb).toFixed(2) : '–';
+      var dyTxt = (r.dy !== null && r.dy !== undefined) ? (Number(r.dy).toFixed(1) + '%') : '–';
+      var yoyHtml = (r.yoy !== null && r.yoy !== undefined) ? fmtSignedHtml(r.yoy, true) : '<span class="dim">–</span>';
+      var cyoyHtml = (r.cyoy !== null && r.cyoy !== undefined) ? fmtSignedHtml(r.cyoy, true) : '<span class="dim">–</span>';
+      return '<tr>' +
+        '<td><input type="checkbox" class="twin-cmp-cb" data-twin-cmp="' + escHtml(r.c) + '"' + checked + ' style="width:auto;margin:0;cursor:pointer;" title="勾選加入上方並排比較（最多3檔）"></td>' +
+        '<td class="mono"><div class="twin-sim-wrap"><div>' + simBadge + ' <b>' + m.sim.toFixed(1) + '%</b></div><div class="twin-sim-track"><span class="twin-sim-fill' + simCls + '" style="width:' + Math.min(100, Math.round(m.sim)) + '%"></span></div><div class="twin-dim-mini">' +
+          (m.dims.g !== null ? '<span class="twin-dim-pill">長' + m.dims.g + '</span>' : '') +
+          (m.dims.v !== null ? '<span class="twin-dim-pill">估' + m.dims.v + '</span>' : '') +
+          '<span class="twin-dim-pill">籌' + m.dims.c + '</span></div></div></td>' +
+        '<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(r.c) + '" data-stock-name="' + escHtml(r.n) + '" data-stock-market="' + escHtml(r.m) + '"><b>' + escHtml(r.n) + '</b></a> <span class="mono dim small">' + escHtml(r.c) + '.' + escHtml(r.m) + '</span><div class="small dim">' + escHtml(r.i || "") + '</div></td>' +
+        '<td class="mono"><b>' + Number(r.p || 0).toFixed(2) + '</b><div>' + fmtSignedHtml(r.pct, true) + '</div>' + lagSub + '</td>' +
+        '<td class="mono">' + (Number(r.tm || 0) / 100).toFixed(2) + '億</td>' +
+        '<td class="mono">' + peTxt + ' / ' + pbTxt + '<div class="small dim">殖 ' + dyTxt + '</div></td>' +
+        '<td class="mono">' + yoyHtml + '<div class="small dim">累 ' + cyoyHtml + '</div></td>' +
+        '<td class="mono">' + fmtSignedHtml(r.f5, false) + ' / ' + fmtSignedHtml(r.t5, false) + '</td>' +
+        '<td class="l small">' + escHtml(m.highlights.join("；")) + (m.diffs.length ? '<div style="color:var(--accent-hi);">✦ ' + escHtml(m.diffs.join("；")) + '</div>' : '') + '</td>' +
+        '<td class="no-print" style="white-space:nowrap;"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(r.c) + '" data-name="' + escHtml(r.n) + '" data-market="' + escHtml(r.m) + '">＋自選</button> <button type="button" class="btn wl-sort-btn" data-twin-pick="' + escHtml(r.c) + '" title="改以此股作為新標竿重掃">🎯設標竿</button></td>' +
+        '</tr>';
+    }).join("");
+    if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
+  }
+
+  function initAndRunTwinScanner(forceCode) {
+    renderTwinHotAnchorChips();
+    if (forceCode) {
+      runTwinScanner(forceCode, false);
+      return;
+    }
+    if (twinAnchorCode) {
+      runTwinScanner(twinAnchorCode, true);
+      return;
+    }
+    var defaultRow = findCandidateForTwin("2308") || (Array.isArray(ALL_MARKET_CANDIDATES) && ALL_MARKET_CANDIDATES.length ? ALL_MARKET_CANDIDATES[0] : null);
+    if (defaultRow) runTwinScanner(defaultRow.c, false);
+  }
+
+  var twinInpEl = document.getElementById("twin-anchor-input");
+  var twinSugEl = document.getElementById("twin-suggest-menu");
+  if (twinInpEl) {
+    twinInpEl.addEventListener("input", function() {
+      var q = twinInpEl.value.trim();
+      if (!twinSugEl) return;
+      if (!q || !Array.isArray(ALL_MARKET_CANDIDATES)) { twinSugEl.style.display = "none"; return; }
+      var normQ = (typeof normalizeTwSearchTextJs === "function") ? normalizeTwSearchTextJs(q) : q.toLowerCase();
+      var qU = q.toUpperCase();
+      var hits = ALL_MARKET_CANDIDATES.filter(function(r) {
+        var rn = (typeof normalizeTwSearchTextJs === "function") ? normalizeTwSearchTextJs(r.n || "") : String(r.n || "").toLowerCase();
+        return String(r.c || "").toUpperCase().indexOf(qU) === 0 || rn.indexOf(normQ) >= 0;
+      }).slice(0, 8);
+      if (!hits.length) { twinSugEl.style.display = "none"; return; }
+      twinSugEl.innerHTML = '<span class="small dim" style="align-self:center;">🔍 點選標竿：</span>' + hits.map(function(r) {
+        return '<button type="button" class="wl-suggest-item" data-twin-pick="' + escHtml(r.c) + '"><b>' + escHtml(r.c) + '</b> ' + escHtml(r.n) + ' <span class="small dim">(' + escHtml(r.i || "") + ')</span></button>';
+      }).join("");
+      twinSugEl.style.display = "flex";
+    });
+    twinInpEl.addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (twinSugEl) twinSugEl.style.display = "none";
+        runTwinScanner(twinInpEl.value, false);
+      }
+    });
+  }
+  var twinScanBtn = document.getElementById("twin-scan-btn");
+  if (twinScanBtn) {
+    twinScanBtn.addEventListener("click", function() {
+      if (twinSugEl) twinSugEl.style.display = "none";
+      runTwinScanner(twinInpEl ? twinInpEl.value : "", false);
+    });
+  }
+  var twinFilterBarEl = document.getElementById("twin-filter-bar");
+  if (twinFilterBarEl) {
+    twinFilterBarEl.addEventListener("change", function() {
+      if (twinAnchorCode) runTwinScanner(twinAnchorCode, true);
+    });
+  }
+  var twinClearCmpBtn = document.getElementById("twin-clear-cmp-btn");
+  if (twinClearCmpBtn) {
+    twinClearCmpBtn.addEventListener("click", function() {
+      twinCompareCodes = twinLastMatches.slice(0, 2).map(function(m) { return m.cand.c; });
+      runTwinScanner(twinAnchorCode, true);
+    });
+  }
+  var twinPaneEl = document.getElementById("scr-pane-twin");
+  if (twinPaneEl) {
+    twinPaneEl.addEventListener("click", function(e) {
+      var pickBtn = e.target.closest("button[data-twin-pick]");
+      if (pickBtn) {
+        if (twinSugEl) twinSugEl.style.display = "none";
+        runTwinScanner(pickBtn.getAttribute("data-twin-pick"), false);
+        return;
+      }
+    });
+    twinPaneEl.addEventListener("change", function(e) {
+      var cb = e.target.closest("input[data-twin-cmp]");
+      if (!cb) return;
+      var code = cb.getAttribute("data-twin-cmp");
+      var idx = twinCompareCodes.indexOf(code);
+      if (cb.checked) {
+        if (idx < 0) {
+          if (twinCompareCodes.length >= 3) {
+            twinCompareCodes.shift();
+          }
+          twinCompareCodes.push(code);
+        }
+      } else if (idx >= 0) {
+        twinCompareCodes.splice(idx, 1);
+      }
+      twinPaneEl.querySelectorAll("input[data-twin-cmp]").forEach(function(el) {
+        el.checked = twinCompareCodes.indexOf(el.getAttribute("data-twin-cmp")) >= 0;
+      });
+      renderTwinCompareBox();
+    });
+  }
+  document.addEventListener("click", function(e) {
+    var jmp = e.target.closest("button[data-twin-jump]");
+    if (!jmp) return;
+    var code = jmp.getAttribute("data-twin-jump");
+    switchScreenerMode("twin");
+    runTwinScanner(code, false);
+    var scrSec = document.getElementById("screener");
+    if (scrSec) scrSec.scrollIntoView({ behavior: "smooth" });
+  });
 
   var CS_COND_EVAL = {
     pe_lt_15: function(r) { return r.pe !== null && r.pe > 0 && r.pe < 15; },

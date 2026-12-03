@@ -11,7 +11,15 @@ from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.price import fetch_latest_close_map
 from radar.fetchers.registry import SecurityRegistry
 from radar.main import run_daily_radar
-from radar.portfolio_store import load_holdings, save_holdings
+from radar.portfolio_store import (
+    load_holdings,
+    load_portfolio_book,
+    normalize_dividend_record,
+    normalize_holding_lot,
+    normalize_realized_trade,
+    save_holdings,
+    save_portfolio_book,
+)
 from radar.watchlist_store import load_watchlist, normalize_watchlist_item, save_watchlist
 
 
@@ -113,8 +121,16 @@ def start_web_console(project_root: Path, open_browser: bool = True) -> None:
                 return
 
             if path == "/api/holdings":
-                lots = load_holdings(holdings_path, default_fee_discount=default_disc)
-                self._send_json(200, {"ok": True, "holdings": [l.model_dump() for l in lots]})
+                lots, realized, divs = load_portfolio_book(holdings_path, default_fee_discount=default_disc)
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "holdings": [l.model_dump() for l in lots],
+                        "realized_trades": [t.model_dump() for t in realized],
+                        "dividends": [d.model_dump() for d in divs],
+                    },
+                )
                 return
 
             if path == "/api/scan/status":
@@ -179,8 +195,35 @@ def start_web_console(project_root: Path, open_browser: bool = True) -> None:
                                 r["name"] = info.name
                                 r["market"] = info.market
                             enriched.append(r)
-                    saved = save_holdings(holdings_path, enriched, default_fee_discount=default_disc)
-                    self._send_json(200, {"ok": True, "count": len(saved), "holdings": [l.model_dump() for l in saved]})
+                    _, existing_rz, existing_dv = load_portfolio_book(holdings_path, default_fee_discount=default_disc)
+                    norm_lots = [normalize_holding_lot(x, default_fee_discount=default_disc) for x in enriched]
+                    if "realized_trades" in body and isinstance(body.get("realized_trades"), list):
+                        norm_rz = [
+                            normalize_realized_trade(x, default_fee_discount=default_disc)
+                            for x in body.get("realized_trades", [])
+                            if isinstance(x, dict)
+                        ]
+                    else:
+                        norm_rz = existing_rz
+                    if "dividends" in body and isinstance(body.get("dividends"), list):
+                        norm_dv = [
+                            normalize_dividend_record(x)
+                            for x in body.get("dividends", [])
+                            if isinstance(x, dict)
+                        ]
+                    else:
+                        norm_dv = existing_dv
+                    save_portfolio_book(holdings_path, norm_lots, realized_trades=norm_rz, dividends=norm_dv)
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "count": len(norm_lots),
+                            "holdings": [l.model_dump() for l in norm_lots],
+                            "realized_trades": [t.model_dump() for t in norm_rz],
+                            "dividends": [d.model_dump() for d in norm_dv],
+                        },
+                    )
                 except Exception as exc:
                     self._send_json(400, {"ok": False, "error": str(exc)})
                 return
