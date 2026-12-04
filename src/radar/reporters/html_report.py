@@ -524,7 +524,7 @@ def _render_screener_section(
                 <th class="col-act th-sort" data-scr-sort="rec" title="點擊依初篩分級、風險等級與體質訊號（黃金買/5加/周上/長投/低量/循環/籌弱）綜合排序">初篩 / 風險<span class="sort-ind">⇅</span></th>
                 <th class="l th-sort col-scr-name" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></th>
                 <th class="l th-sort col-scr-cat" data-scr-sort="industry" title="點擊依類別／產業排序">類別 / 題材<span class="sort-ind">⇅</span></th>
-                <th class="th-sort col-scr-px" data-scr-sort="pct" title="點擊依當日漲跌幅排序（同時顯示收盤價與漲跌%）">收盤 / 漲跌<span class="sort-ind">⇅</span></th>
+                <th class="col-scr-px"><span class="th-sort" data-scr-sort="close" title="點擊依收盤價排序">收盤<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="pct" title="點擊依當日漲跌幅排序">漲跌<span class="sort-ind">⇅</span></span></th>
                 <th class="th-sort" data-scr-sort="tm" title="點擊依日成交金額(億元)排序；建議優先挑選 ≥ 5 億之主流股">成交額<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序">PE / PB<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></th>
@@ -1713,9 +1713,9 @@ table {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-n
 th, td {{ padding: 10px 10px; text-align: right; border-bottom: 1px solid var(--border); font-size: 16px; white-space: nowrap; }}
 th {{ color: var(--muted); font-size: 15px; background: var(--sub); }}
 th.l, td.l {{ text-align: left; white-space: normal; }}
-th.th-sort {{ cursor: pointer; user-select: none; transition: color 0.12s, background 0.12s; }}
-th.th-sort:hover {{ color: var(--accent-hi); background: var(--accent-soft); }}
-th.th-sort.sort-active {{ color: var(--accent-hi); }}
+th.th-sort, span.th-sort {{ cursor: pointer; user-select: none; transition: color 0.12s, background 0.12s; }}
+th.th-sort:hover, span.th-sort:hover {{ color: var(--accent-hi); background: var(--accent-soft); border-radius: 4px; }}
+th.th-sort.sort-active, span.th-sort.sort-active {{ color: var(--accent-hi); }}
 .sort-ind {{ display: inline-block; margin-left: 2px; font-size: 10.5px; opacity: 0.45; }}
 th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 #overview table th {{ white-space: nowrap; padding: 5px 2.5px; font-size: 12.5px; }}
@@ -3084,7 +3084,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (scrChipsThLbl) scrChipsThLbl.textContent = activeScrChipsDays + "日外/投(張)";
     if (scrChipsTh) scrChipsTh.setAttribute("title", "點擊依近 " + activeScrChipsDays + " 個交易日外資+投信合計排序");
     if (!scrThead) return;
-    scrThead.querySelectorAll("th[data-scr-sort]").forEach(function(th) {{
+    scrThead.querySelectorAll("[data-scr-sort]").forEach(function(th) {{
       var k = th.getAttribute("data-scr-sort");
       var ind = th.querySelector(".sort-ind");
       var isAct = (k === scrSortKey);
@@ -3209,7 +3209,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   if (scrThead) {{
     scrThead.addEventListener("click", function(e) {{
-      var th = e.target.closest("th[data-scr-sort]");
+      var th = e.target.closest("[data-scr-sort]");
       if (!th) return;
       var k = th.getAttribute("data-scr-sort");
       if (scrSortKey === k) scrSortDir = -scrSortDir;
