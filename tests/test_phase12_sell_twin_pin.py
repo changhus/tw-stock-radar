@@ -169,3 +169,18 @@ def test_html_report_contains_sell_realized_twin_scanner_and_pin_dots() -> None:
         "var pinnedRows = [];",
     ):
         assert tok in html
+
+    # Layout & dedup polish: non-duplicate category & compact reason chips
+    from radar.reporters.html_report import _render_scr_reasons_html, _render_scr_theme_industry_html
+
+    semi_html = _render_scr_theme_industry_html(["半導體"], "半導體業", "6770")
+    assert "半導體" in semi_html and "半導體業</div>" not in semi_html and "scr-ind-sub" not in semi_html
+    ai_html = _render_scr_theme_industry_html(["AI概念"], "電腦及週邊設備業", "3231")
+    assert "AI概念" in ai_html and "電腦週邊" in ai_html and "scr-ind-sub" in ai_html
+    other_html = _render_scr_theme_industry_html(["其他"], "文化創意業", "3293")
+    assert "文創" in other_html and ">其他<" not in other_html
+
+    rsn_html = _render_scr_reasons_html(["月營收YoY +94.2%", "土洋同買(外+14927/投+174張)", "低PE 10.7"])
+    assert "scr-r-chip" in rsn_html and "營收+94.2%" in rsn_html and ">土洋同買<" in rsn_html
+    assert "renderScrThemeIndustryHtmlJs(" in html
+    assert "renderScrReasonsHtmlJs(" in html

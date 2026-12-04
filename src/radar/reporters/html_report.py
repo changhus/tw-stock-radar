@@ -109,6 +109,62 @@ def _short_industry_label(raw_ind: str, code: str = "") -> str:
     return s or "個股"
 
 
+def _render_scr_theme_industry_html(theme_tags: list[str], industry: str, code: str = "") -> str:
+    """02 區題材與官方產業去重複呈現：避免出現「半導體 ＋ 半導體業」重複顯示。"""
+    short_ind = _short_industry_label(industry, code)
+    has_real_ind = bool(short_ind and short_ind not in ("其他", "個股"))
+    clean_tags: list[str] = []
+    for raw_t in theme_tags or []:
+        t = str(raw_t or "").strip()
+        if not t:
+            continue
+        if t == "其他" and has_real_ind:
+            continue
+        if any(t == ex or (len(t) >= 2 and (t in ex or ex in t)) for ex in clean_tags):
+            continue
+        clean_tags.append(t)
+    if not clean_tags:
+        clean_tags = [short_ind if has_real_ind else "其他"]
+    shown = clean_tags[:2]
+    tip_ind = (industry or short_ind or "").strip()
+    badges_html = " ".join(
+        f'<span class="badge accent" title="官方產業：{_esc(tip_ind)}">{_esc(t)}</span>'
+        for t in shown
+    )
+    ind_covered = (not has_real_ind) or any(
+        short_ind == t or (len(short_ind) >= 2 and (short_ind in t or t in short_ind))
+        for t in shown
+    )
+    sub_html = "" if ind_covered else f'<div class="dim scr-ind-sub" title="{_esc(tip_ind)}">{_esc(short_ind)}</div>'
+    return f'<div class="scr-cat-wrap">{badges_html}{sub_html}</div>'
+
+
+def _compact_scr_reason_label(reason: str) -> str:
+    """精簡 02 區篩選依據單項文字，避免把旁邊欄位已顯示的長串張數重複擠成直條。"""
+    s = str(reason or "").strip()
+    if not s:
+        return ""
+    s = s.replace("月營收YoY ", "營收").replace("月營收YoY", "營收").replace("累計營收", "累計")
+    if "(" in s and "張)" in s:
+        s = s.split("(", 1)[0].strip()
+    return s
+
+
+def _render_scr_reasons_html(reasons: list[str]) -> str:
+    """將 02 區篩選依據以精簡橫向膠囊呈現，完整說明保留於滑鼠懸停 title。"""
+    full_tip = "；".join(str(x) for x in (reasons or []) if x)
+    chips: list[str] = []
+    for item in reasons or []:
+        short_r = _compact_scr_reason_label(item)
+        if not short_r:
+            continue
+        tone = " warn" if ("淨賣" in short_r or "賣超" in short_r) else (" ok" if ("同買" in short_r or "主買" in short_r) else "")
+        chips.append(f'<span class="scr-r-chip{tone}">{_esc(short_r)}</span>')
+    if not chips:
+        return '<span class="dim">–</span>'
+    return f'<div class="scr-reason-chips" title="{_esc(full_tip)}">{"".join(chips)}</div>'
+
+
 def _render_wl_target_meta_html(
     code: str,
     industry: str,
@@ -367,7 +423,7 @@ def _render_screener_section(
         for t in tags:
             theme_counts[t] = theme_counts.get(t, 0) + 1
         themes_attr = "|" + "|".join(tags) + "|"
-        theme_badges = " ".join(f'<span class="badge accent">{_esc(t)}</span>' for t in tags[:2])
+        cat_cell_html = _render_scr_theme_industry_html(tags, p.industry, p.code)
         pe_txt = f"{p.pe_ratio:.1f}" if p.pe_ratio is not None else "–"
         pb_txt = f"{p.pb_ratio:.2f}" if p.pb_ratio is not None else "–"
         dy_txt = f"{p.dividend_yield_pct:.1f}%" if p.dividend_yield_pct is not None else "–"
@@ -375,7 +431,7 @@ def _render_screener_section(
         tm_b = p.turnover_m / 100.0
         tm_cls = "up" if p.is_inst_liquid else ("dim" if p.turnover_m < 100.0 else "")
         tm_flag = ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:11px;">低量</span>' if (p.turnover_m < 100.0 and p.volume_lots < 1000) else ""
-        reasons_txt = "；".join(p.reasons)
+        reasons_html = _render_scr_reasons_html(p.reasons)
         wl_override = (wl_risk_tags_map or {}).get(p.code.upper())
         _r_rank = {"low": 1, "medium": 2, "high": 3}
         if wl_override:
@@ -390,18 +446,17 @@ def _render_screener_section(
         rows_html.append(
             f'<tr data-scr-cat="{cat_key}" data-scr-themes="{_esc(themes_attr)}">'
             f'<td class="col-act"><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div>{_constitution_badges_html(eff_sig_tags)}</td>'
-            f'<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="點擊開啟互動 K 線 / MACD 與法人籌碼分析視窗"><b>{_esc(p.name)}</b></a> <span class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</span></td>'
-            f'<td class="l small">{theme_badges}<div class="dim">{_esc(p.industry)}</div></td>'
-            f'<td class="mono">{p.close:.2f}</td>'
-            f'<td class="mono">{_fmt_pct(p.pct_change)}</td>'
+            f'<td class="l col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="點擊開啟互動 K 線 / MACD 與法人籌碼分析視窗"><b>{_esc(p.name)}</b></a><div class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</div></td>'
+            f'<td class="l col-scr-cat">{cat_cell_html}</td>'
+            f'<td class="mono col-scr-px"><div><b>{p.close:.2f}</b></div><div class="small">{_fmt_pct(p.pct_change)}</div></td>'
             f'<td class="mono {tm_cls}">{tm_b:.2f}億{tm_flag}</td>'
             f'<td class="mono">{pe_txt} / {pb_txt}</td>'
             f'<td class="mono">{dy_txt}</td>'
             f'<td class="mono">{yoy_html}</td>'
-            f'<td class="mono"><div>{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</div><div class="small dim" style="font-size:11px;">合計 {_fmt_lots(p.foreign_5d_lots + p.trust_5d_lots)}張</div></td>'
+            f'<td class="mono col-scr-chips"><div>{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</div><div class="small dim" style="font-size:11px;">合計 {_fmt_lots(p.foreign_5d_lots + p.trust_5d_lots)}張</div></td>'
             f'<td class="mono"><b>{p.score:.1f}</b></td>'
-            f'<td class="l small">{_esc(reasons_txt)}</td>'
-            f'<td class="no-print" style="white-space:nowrap;"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">＋ 加自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="{_esc(p.code)}" title="以 {_esc(p.name)} 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>'
+            f'<td class="l col-scr-reasons">{reasons_html}</td>'
+            f'<td class="no-print col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">＋自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="{_esc(p.code)}" title="以 {_esc(p.name)} 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>'
             f'</tr>'
         )
 
@@ -467,18 +522,17 @@ def _render_screener_section(
             <thead id="scr-thead">
               <tr>
                 <th class="col-act th-sort" data-scr-sort="rec" title="點擊依初篩分級、風險等級與體質訊號（黃金買/5加/周上/長投/低量/循環/籌弱）綜合排序">初篩 / 風險<span class="sort-ind">⇅</span></th>
-                <th class="l th-sort" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></th>
-                <th class="l th-sort" data-scr-sort="industry" title="點擊依官方產業排序">題材 / 官方產業<span class="sort-ind">⇅</span></th>
-                <th class="th-sort" data-scr-sort="close" title="點擊依收盤價排序">收盤<span class="sort-ind">⇅</span></th>
-                <th class="th-sort" data-scr-sort="pct" title="點擊依漲跌幅排序">漲跌<span class="sort-ind">⇅</span></th>
-                <th class="th-sort" data-scr-sort="tm" title="點擊依日成交金額(億元)排序；建議優先挑選 ≥ 5 億之主流股">日成交額<span class="sort-ind">⇅</span></th>
+                <th class="l th-sort col-scr-name" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></th>
+                <th class="l th-sort col-scr-cat" data-scr-sort="industry" title="點擊依類別／產業排序">類別 / 題材<span class="sort-ind">⇅</span></th>
+                <th class="th-sort col-scr-px" data-scr-sort="pct" title="點擊依當日漲跌幅排序（同時顯示收盤價與漲跌%）">收盤 / 漲跌<span class="sort-ind">⇅</span></th>
+                <th class="th-sort" data-scr-sort="tm" title="點擊依日成交金額(億元)排序；建議優先挑選 ≥ 5 億之主流股">成交額<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序">PE / PB<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></th>
-                <th class="th-sort" data-scr-sort="yoy" title="點擊依月營收 YoY 排序">月營收YoY<span class="sort-ind">⇅</span></th>
-                <th id="scr-chips-th" class="th-sort" data-scr-sort="chips" title="點擊依所選交易日數之外資+投信合計排序"><span id="scr-chips-th-lbl">5日外資/投信(張)</span><span class="sort-ind">⇅</span></th>
+                <th class="th-sort" data-scr-sort="yoy" title="點擊依月營收 YoY 排序">營收YoY<span class="sort-ind">⇅</span></th>
+                <th id="scr-chips-th" class="th-sort col-scr-chips" data-scr-sort="chips" title="點擊依所選交易日數之外資+投信合計排序"><span id="scr-chips-th-lbl">5日外/投(張)</span><span class="sort-ind">⇅</span></th>
                 <th class="th-sort sort-active" data-scr-sort="score" title="點擊依評分排序">評分<span class="sort-ind">▼</span></th>
-                <th class="l th-sort" data-scr-sort="reasons" title="點擊依篩選依據項數排序">篩選依據<span class="sort-ind">⇅</span></th>
-                <th class="no-print">操作</th>
+                <th class="l th-sort col-scr-reasons" data-scr-sort="reasons" title="點擊依篩選依據項數排序">篩選依據<span class="sort-ind">⇅</span></th>
+                <th class="no-print col-scr-ops">操作</th>
               </tr>
             </thead>
             <tbody id="scr-tbody">{"".join(rows_html)}</tbody>
@@ -1675,11 +1729,32 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 #overview table th.col-chips, #overview table td.col-chips {{ min-width: 96px; font-size: 12.5px; }}
 #overview table th.col-act, #overview table td.col-act {{ min-width: 96px; }}
 #overview table th.col-ops, #overview table td.col-ops {{ min-width: 76px; text-align: center; white-space: nowrap; }}
-#screener table th {{ white-space: nowrap; padding: 6px 5px; font-size: 13px; }}
-#screener table td {{ padding: 6px 5px; font-size: 13.5px; line-height: 1.3; }}
-#screener table .badge {{ padding: 1.5px 6px; font-size: 12px; white-space: nowrap; }}
-#screener table td.col-act {{ min-width: 118px; white-space: nowrap; }}
-#screener table .quick-add-btn {{ padding: 2px 7px; font-size: 12.5px; white-space: nowrap; }}
+#screener table th {{ white-space: nowrap; padding: 6px 4px; font-size: 12.5px; }}
+#screener table td {{ padding: 6px 4px; font-size: 13px; line-height: 1.28; vertical-align: middle; }}
+#screener table .badge {{ padding: 1px 5px; font-size: 11.5px; white-space: nowrap; }}
+#screener table td.col-act {{ min-width: 102px; white-space: nowrap; }}
+#screener table th.col-scr-name, #screener table td.col-scr-name {{ min-width: 84px; max-width: 112px; white-space: nowrap; }}
+#screener table th.col-scr-cat, #screener table td.col-scr-cat {{ min-width: 72px; max-width: 98px; white-space: nowrap; }}
+#screener table th.col-scr-px, #screener table td.col-scr-px {{ min-width: 68px; }}
+#screener table th.col-scr-chips, #screener table td.col-scr-chips {{ min-width: 108px; font-size: 12.5px; }}
+#screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 195px; max-width: 280px; white-space: normal; }}
+#screener table th.col-scr-ops, #screener table td.col-scr-ops {{ min-width: 76px; text-align: center; white-space: nowrap; }}
+#screener table .quick-add-btn {{ padding: 2px 6px; font-size: 12px; white-space: nowrap; }}
+.scr-cat-wrap {{ display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }}
+.scr-ind-sub {{ font-size: 11px; line-height: 1.2; }}
+.scr-reason-chips {{ display: flex; flex-wrap: wrap; gap: 3px 4px; align-items: center; }}
+.scr-r-chip {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11.5px; line-height: 1.35; background: var(--chip); color: var(--ink-2); border: 1px solid var(--border); white-space: nowrap; }}
+.scr-r-chip.ok {{ color: var(--up); background: var(--up-soft); border-color: rgba(248,113,113,0.3); font-weight: 600; }}
+.scr-r-chip.warn {{ color: var(--warn); background: var(--warn-soft); border-color: rgba(251,191,36,0.35); font-weight: 600; }}
+@media (max-width: 1440px) {{
+  .topbar-inner {{ padding: 10px 14px; }}
+  main {{ padding: 16px 12px 56px; }}
+  .panel {{ padding: 14px 14px; }}
+  #screener table th {{ padding: 5px 3.5px; font-size: 12px; }}
+  #screener table td {{ padding: 5px 3.5px; font-size: 12.5px; }}
+  #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 175px; max-width: 245px; }}
+  .scr-r-chip {{ font-size: 11px; padding: 1px 5px; }}
+}}
 .wl-row-btn {{ padding: 2px 5px; font-size: 11.5px; border-radius: 5px; }}
 .pf-risk-cell {{ min-width: 108px; white-space: nowrap; }}
 .pf-risk-cell .badge {{ padding: 1px 6px; font-size: 12px; }}
@@ -2954,8 +3029,59 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return (va - vb) * dir;
   }}
 
+  function renderScrThemeIndustryHtmlJs(themeTags, industry, code) {{
+    var shortInd = (typeof shortIndustryLabelJs === "function") ? shortIndustryLabelJs(industry, code) : String(industry || "").trim();
+    var hasRealInd = !!(shortInd && shortInd !== "其他" && shortInd !== "個股");
+    var clean = [];
+    (Array.isArray(themeTags) ? themeTags : []).forEach(function(rawT) {{
+      var t = String(rawT || "").trim();
+      if (!t) return;
+      if (t === "其他" && hasRealInd) return;
+      var dup = clean.some(function(ex) {{
+        return t === ex || (t.length >= 2 && (t.indexOf(ex) >= 0 || ex.indexOf(t) >= 0));
+      }});
+      if (!dup) clean.push(t);
+    }});
+    if (!clean.length) clean = [hasRealInd ? shortInd : "其他"];
+    var shown = clean.slice(0, 2);
+    var tipInd = String(industry || shortInd || "").trim();
+    var badges = shown.map(function(t) {{
+      return '<span class="badge accent" title="官方產業：' + escHtml(tipInd) + '">' + escHtml(t) + '</span>';
+    }}).join(" ");
+    var covered = (!hasRealInd) || shown.some(function(t) {{
+      return shortInd === t || (shortInd.length >= 2 && (t.indexOf(shortInd) >= 0 || shortInd.indexOf(t) >= 0));
+    }});
+    var subHtml = covered ? "" : ('<div class="dim scr-ind-sub" title="' + escHtml(tipInd) + '">' + escHtml(shortInd) + '</div>');
+    return '<div class="scr-cat-wrap">' + badges + subHtml + '</div>';
+  }}
+
+  function compactScrReasonLabelJs(reason) {{
+    var s = String(reason || "").trim();
+    if (!s) return "";
+    s = s.replace(/月營收YoY\\s*/g, "營收").replace(/累計營收/g, "累計");
+    var pIdx = s.indexOf("(");
+    if (pIdx > 0 && s.indexOf("張)") > pIdx) {{
+      s = s.slice(0, pIdx).trim();
+    }}
+    return s;
+  }}
+
+  function renderScrReasonsHtmlJs(reasonsStr) {{
+    var fullTip = String(reasonsStr || "").trim();
+    if (!fullTip) return '<span class="dim">–</span>';
+    var parts = fullTip.split("；").map(function(x) {{ return x.trim(); }}).filter(Boolean);
+    var chips = parts.map(function(item) {{
+      var shortR = compactScrReasonLabelJs(item);
+      if (!shortR) return "";
+      var tone = (shortR.indexOf("淨賣") >= 0 || shortR.indexOf("賣超") >= 0) ? " warn" : ((shortR.indexOf("同買") >= 0 || shortR.indexOf("主買") >= 0) ? " ok" : "");
+      return '<span class="scr-r-chip' + tone + '">' + escHtml(shortR) + '</span>';
+    }}).filter(Boolean);
+    if (!chips.length) return '<span class="dim">–</span>';
+    return '<div class="scr-reason-chips" title="' + escHtml(fullTip) + '">' + chips.join("") + '</div>';
+  }}
+
   function updateScrSortHeaders() {{
-    if (scrChipsThLbl) scrChipsThLbl.textContent = activeScrChipsDays + "日外資/投信(張)";
+    if (scrChipsThLbl) scrChipsThLbl.textContent = activeScrChipsDays + "日外/投(張)";
     if (scrChipsTh) scrChipsTh.setAttribute("title", "點擊依近 " + activeScrChipsDays + " 個交易日外資+投信合計排序");
     if (!scrThead) return;
     scrThead.querySelectorAll("th[data-scr-sort]").forEach(function(th) {{
@@ -2989,7 +3115,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
     updateScrSortHeaders();
     if (!filtered.length) {{
-      scrTbody.innerHTML = '<tr><td colspan="13" class="l dim">此官方產業在目前篩選條件下尚無符合標的，請切換「全部」、關閉機構主流限制或改選其它產業。</td></tr>';
+      scrTbody.innerHTML = '<tr><td colspan="12" class="l dim">此官方產業在目前篩選條件下尚無符合標的，請切換「全部」、關閉機構主流限制或改選其它產業。</td></tr>';
       if (scrChipsStatus) scrChipsStatus.textContent = "目前條件無符合標的";
       return;
     }}
@@ -3021,26 +3147,26 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         var availD = (ch && ch.days) ? ch.days : 0;
         chipsCellHtml = '<span class="dim small" title="目前可用籌碼僅 ' + availD + ' 個交易日，未滿 ' + activeScrChipsDays + ' 日不予估算">不足' + activeScrChipsDays + '日(' + availD + '日)</span>';
       }}
-      var tags = (p.theme_tags && p.theme_tags.length) ? p.theme_tags.slice(0, 2).map(function(t) {{ return '<span class="badge accent">' + escHtml(t) + '</span>'; }}).join(" ") : "";
+      var catCellHtml = renderScrThemeIndustryHtmlJs(p.theme_tags, p.industry, p.code);
       var dynScore = computeDynamicScrScoreJs(p, activeScrChipsDays, ch);
       var reasonsTxt = getDynamicScrReasonsJs(p, activeScrChipsDays, ch);
+      var reasonsHtml = renderScrReasonsHtmlJs(reasonsTxt);
       var rt = getScrPickRiskAndTagsJs(p, activeScrChipsDays, ch);
       var rBadgeHtml = (typeof riskBadgeJs === "function") ? riskBadgeJs(rt.risk) : ('<span class="badge">' + escHtml(rt.risk) + '</span>');
       var sTagsHtml = (typeof sigBadgesHtmlJs === "function") ? sigBadgesHtmlJs(rt.tags) : "";
       return '<tr data-scr-cat="' + catKey + '">' +
         '<td class="col-act"><div><span class="badge ' + actCls + '" title="量化初篩（' + escHtml(p.recommendation) + '）：買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">' + escHtml(dispRec) + '</span> ' + rBadgeHtml + '</div>' + sTagsHtml + '</td>' +
-        '<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="點擊開啟互動 K 線 / MACD 與法人籌碼分析視窗"><b>' + escHtml(p.name) + '</b></a> <span class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</span></td>' +
-        '<td class="l small">' + tags + '<div class="dim">' + escHtml(p.industry || "") + '</div></td>' +
-        '<td class="mono">' + Number(p.close || 0).toFixed(2) + '</td>' +
-        '<td class="mono">' + fmtSignedHtml(p.pct_change, true) + '</td>' +
+        '<td class="l col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="點擊開啟互動 K 線 / MACD 與法人籌碼分析視窗"><b>' + escHtml(p.name) + '</b></a><div class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</div></td>' +
+        '<td class="l col-scr-cat">' + catCellHtml + '</td>' +
+        '<td class="mono col-scr-px"><div><b>' + Number(p.close || 0).toFixed(2) + '</b></div><div class="small">' + fmtSignedHtml(p.pct_change, true) + '</div></td>' +
         '<td class="mono ' + tmCls + '">' + (tmVal / 100).toFixed(2) + '億' + tmFlag + '</td>' +
         '<td class="mono">' + peTxt + ' / ' + pbTxt + '</td>' +
         '<td class="mono">' + dyTxt + '</td>' +
         '<td class="mono">' + yoyHtml + '</td>' +
-        '<td class="mono">' + chipsCellHtml + '</td>' +
+        '<td class="mono col-scr-chips">' + chipsCellHtml + '</td>' +
         '<td class="mono"><b>' + Number(dynScore).toFixed(1) + '</b></td>' +
-        '<td class="l small">' + escHtml(reasonsTxt) + '</td>' +
-        '<td class="no-print" style="white-space:nowrap;"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(p.code) + '" data-name="' + escHtml(p.name) + '" data-market="' + escHtml(p.market) + '">＋ 加自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="' + escHtml(p.code) + '" title="以 ' + escHtml(p.name) + ' 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>' +
+        '<td class="l col-scr-reasons">' + reasonsHtml + '</td>' +
+        '<td class="no-print col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(p.code) + '" data-name="' + escHtml(p.name) + '" data-market="' + escHtml(p.market) + '">＋自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="' + escHtml(p.code) + '" title="以 ' + escHtml(p.name) + ' 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>' +
         '</tr>';
     }}).join("");
     if (scrChipsStatus) {{

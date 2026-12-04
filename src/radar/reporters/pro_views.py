@@ -2342,9 +2342,11 @@ PRO_VIEWS_JS = r"""
           '<span class="twin-dim-pill">量' + m.dims.l + '</span>' +
           '<span class="twin-dim-pill">產' + m.dims.s + '</span></div>';
       }),
-      mkRow("官方產業 / 題材", escHtml(a.i || "–") + (a.th && a.th.length ? '<div class="small dim">' + escHtml(a.th.slice(0, 2).join(" · ")) + '</div>' : ''), function(m) {
-        return escHtml(m.cand.i || "–") + (m.cand.th && m.cand.th.length ? '<div class="small dim">' + escHtml(m.cand.th.slice(0, 2).join(" · ")) + '</div>' : '');
-      }),
+      mkRow("類別 / 題材",
+        (typeof renderScrThemeIndustryHtmlJs === "function") ? renderScrThemeIndustryHtmlJs(a.th || [], a.i || "", a.c) : escHtml(a.i || "–"),
+        function(m) {
+          return (typeof renderScrThemeIndustryHtmlJs === "function") ? renderScrThemeIndustryHtmlJs(m.cand.th || [], m.cand.i || "", m.cand.c) : escHtml(m.cand.i || "–");
+        }),
       mkRow("收盤 / 今日漲跌", Number(a.p || 0).toFixed(2) + ' ' + fmtSignedHtml(a.pct, true) + (a.lu ? ' <span class="badge bad">漲停</span>' : ''), function(m) {
         var lagTag = (m.lagDiff >= 2 && !m.cand.lu) ? '<div class="small" style="color:var(--accent-hi);">落後 ' + m.lagDiff.toFixed(1) + '% 補漲空間</div>' : '';
         return Number(m.cand.p || 0).toFixed(2) + ' ' + fmtSignedHtml(m.cand.pct, true) + lagTag;
@@ -2408,10 +2410,12 @@ PRO_VIEWS_JS = r"""
 
     if (cardEl) {
       cardEl.style.display = "";
-      var thBadges = (anchor.th || []).slice(0, 2).map(function(t) { return '<span class="badge accent">' + escHtml(t) + '</span>'; }).join(" ");
+      var thBadges = (typeof renderScrThemeIndustryHtmlJs === "function")
+        ? renderScrThemeIndustryHtmlJs(anchor.th || [], anchor.i || "", anchor.c)
+        : ((anchor.th || []).slice(0, 2).map(function(t) { return '<span class="badge accent">' + escHtml(t) + '</span>'; }).join(" "));
       cardEl.innerHTML =
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-        '<div><span class="badge ok">🎯 基準標竿 DNA</span> <a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(anchor.c) + '" data-stock-name="' + escHtml(anchor.n) + '" data-stock-market="' + escHtml(anchor.m) + '" style="font-size:17px;"><b>' + escHtml(anchor.n) + ' ' + escHtml(anchor.c) + '.' + escHtml(anchor.m) + '</b></a> ' + thBadges + ' <span class="small dim">' + escHtml(anchor.i || "") + '</span>' + (anchor.lu ? ' <span class="badge bad">🔥今日漲停</span>' : '') + '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="badge ok">🎯 基準標竿 DNA</span> <a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(anchor.c) + '" data-stock-name="' + escHtml(anchor.n) + '" data-stock-market="' + escHtml(anchor.m) + '" style="font-size:17px;"><b>' + escHtml(anchor.n) + ' ' + escHtml(anchor.c) + '.' + escHtml(anchor.m) + '</b></a> ' + thBadges + (anchor.lu ? ' <span class="badge bad">🔥今日漲停</span>' : '') + '</div>' +
         '<button type="button" class="btn quick-add-btn" data-code="' + escHtml(anchor.c) + '" data-name="' + escHtml(anchor.n) + '" data-market="' + escHtml(anchor.m) + '">＋ 加自選</button>' +
         '</div>' +
         '<div class="twin-anchor-grid">' +
