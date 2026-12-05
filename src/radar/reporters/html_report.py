@@ -158,7 +158,11 @@ def _render_scr_reasons_html(reasons: list[str]) -> str:
         short_r = _compact_scr_reason_label(item)
         if not short_r:
             continue
-        tone = " warn" if ("淨賣" in short_r or "賣超" in short_r) else (" ok" if ("同買" in short_r or "主買" in short_r) else "")
+        tone = (
+            " warn"
+            if any(k in short_r for k in ("淨賣", "賣超", "對作", "破線", "技弱", "連跌"))
+            else (" ok" if ("同買" in short_r or "主買" in short_r) else "")
+        )
         chips.append(f'<span class="scr-r-chip{tone}">{_esc(short_r)}</span>')
     if not chips:
         return '<span class="dim">–</span>'
@@ -309,6 +313,8 @@ def _constitution_badges_html(tags: list[dict[str, str]], inline: bool = False) 
         "lowliq": "sig-lowliq",
         "cyc": "sig-cyc",
         "chweak": "sig-chweak",
+        "chdiv": "sig-chdiv",
+        "techweak": "sig-techweak",
         "revweak": "sig-revweak",
     }
     pills: list[str] = []
@@ -1387,11 +1393,15 @@ def render_html_report(
                 f'融資 <b>{r.margin.margin_balance:,}</b> 張 (日 {_fmt_lots(r.margin.margin_change_1d)} / 5日 {_fmt_lots(r.margin.margin_change_5d)}) · '
                 f'融券 <b>{r.margin.short_balance:,}</b> 張 · 券資比 <b>{smr_s}</b></div>'
             )
+        _f_st = r.chips.foreign_streak_days if r.chips else 0
+        _t_st = r.chips.trust_streak_days if r.chips else 0
+        _f_st_lbl = f"外資連買{_f_st}日" if _f_st > 0 else (f"外資連賣{abs(_f_st)}日" if _f_st < 0 else "外資連0日")
+        _t_st_lbl = f"投信連買{_t_st}日" if _t_st > 0 else (f"投信連賣{abs(_t_st)}日" if _t_st < 0 else "投信連0日")
         chips_html = (
             f'<div class="kv-grid">'
             f'<div><span class="lbl">1日三大法人</span><b class="mono">{_fmt_lots(r.chips.total_1d_lots)} 張</b></div>'
-            f'<div><span class="lbl">5日外資</span><b class="mono">{_fmt_lots(r.chips.foreign_5d_lots)} 張</b> <span class="small dim">(連{r.chips.foreign_streak_days:+d}日)</span></div>'
-            f'<div><span class="lbl">5日投信</span><b class="mono">{_fmt_lots(r.chips.trust_5d_lots)} 張</b> <span class="small dim">(連{r.chips.trust_streak_days:+d}日)</span></div>'
+            f'<div><span class="lbl">5日外資</span><b class="mono">{_fmt_lots(r.chips.foreign_5d_lots)} 張</b> <span class="small dim">({_f_st_lbl})</span></div>'
+            f'<div><span class="lbl">5日投信</span><b class="mono">{_fmt_lots(r.chips.trust_5d_lots)} 張</b> <span class="small dim">({_t_st_lbl})</span></div>'
             f'<div><span class="lbl">5日自營商</span><b class="mono">{_fmt_lots(r.chips.dealer_5d_lots)} 張</b></div>'
             f'</div>'
             if r.chips
@@ -1661,6 +1671,8 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .badge.sig-lowliq {{ color: #94a3b8; background: rgba(148,163,184,0.16); border-color: rgba(148,163,184,0.4); }}
 .badge.sig-cyc {{ color: #d97706; background: rgba(217,119,6,0.15); border-color: rgba(217,119,6,0.4); }}
 .badge.sig-chweak {{ color: #f59e0b; background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.4); }}
+.badge.sig-chdiv {{ color: #fb923c; background: rgba(234,88,12,0.16); border-color: rgba(249,115,22,0.48); font-weight: 700; }}
+.badge.sig-techweak {{ color: #ffffff; background: #dc2626; border-color: #ef4444; font-weight: 700; }}
 .badge.sig-revweak {{ color: #fda4af; background: rgba(225,29,72,0.18); border-color: rgba(244,63,94,0.5); font-weight: 700; }}
 [data-theme="light"] .badge.sig-5add {{ color: #be123c; background: rgba(225,29,72,0.10); border-color: rgba(225,29,72,0.35); }}
 [data-theme="light"] .badge.sig-wkup {{ color: #c2410c; background: rgba(234,88,12,0.10); border-color: rgba(234,88,12,0.35); }}
@@ -1672,6 +1684,8 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 [data-theme="light"] .badge.sig-lowliq {{ color: #475569; background: rgba(100,116,139,0.12); border-color: rgba(100,116,139,0.35); }}
 [data-theme="light"] .badge.sig-cyc {{ color: #92400e; background: rgba(180,83,9,0.10); border-color: rgba(180,83,9,0.35); }}
 [data-theme="light"] .badge.sig-chweak {{ color: #b45309; background: rgba(217,119,6,0.10); border-color: rgba(217,119,6,0.35); }}
+[data-theme="light"] .badge.sig-chdiv {{ color: #c2410c; background: rgba(234,88,12,0.11); border-color: rgba(234,88,12,0.42); font-weight: 700; }}
+[data-theme="light"] .badge.sig-techweak {{ color: #ffffff; background: #dc2626; border-color: #b91c1c; font-weight: 700; }}
 [data-theme="light"] .badge.sig-revweak {{ color: #be123c; background: rgba(225,29,72,0.11); border-color: rgba(225,29,72,0.4); }}
 .wl-grp-pill {{ display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 12px; margin: 1px 3px 1px 0; }}
 .wl-grp-x {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 13px; font-weight: 800; line-height: 1; padding: 0 2px; border-radius: 3px; opacity: 0.72; }}
@@ -3082,27 +3096,54 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return best >= 3 ? "high" : (best === 2 ? "medium" : "low");
   }}
 
+  function detectChipsDivergenceJs(fLots, tLots) {{
+    var f = Math.round(Number(fLots || 0));
+    var t = Math.round(Number(tLots || 0));
+    if (f > 0 && t < 0) {{
+      var opp1 = Math.abs(t), r1 = opp1 / Math.max(1, f);
+      if (opp1 >= 300 && r1 >= 0.45) return {{ conflict: true, sev: "severe", pen: 6.0 }};
+      if (opp1 >= 150 && r1 >= 0.25) return {{ conflict: true, sev: "moderate", pen: 3.5 }};
+    }}
+    if (t > 0 && f < 0) {{
+      var opp2 = Math.abs(f), r2 = opp2 / Math.max(1, t);
+      if (opp2 >= 300 && r2 >= 0.45) return {{ conflict: true, sev: "severe", pen: 6.0 }};
+      if (opp2 >= 150 && r2 >= 0.25) return {{ conflict: true, sev: "moderate", pen: 3.5 }};
+    }}
+    return {{ conflict: false, sev: "none", pen: 0.0 }};
+  }}
+
   function computeDynamicScrScoreJs(p, days, ch) {{
     var baseScore = Number((p && p.score) || 0);
     var d = parseInt(days, 10) || 5;
     if (d === 5 || !ch || !ch.exact || ch.f === null || ch.t === null) return baseScore;
-    var f5 = Number(p.foreign_5d_lots || 0), t5 = Number(p.trust_5d_lots || 0);
+    var f5 = Number(p.foreign_5d_lots || 0), t5 = Number(p.trust_5d_lots || 0), net5 = f5 + t5;
     var fN = Number(ch.f || 0), tN = Number(ch.t || 0), netN = fN + tN;
+    var div5 = detectChipsDivergenceJs(f5, t5);
+    var divN = detectChipsDivergenceJs(fN, tN);
     var isAdd = (p.recommendation === "建議加碼");
     var oldPts = 0, newPts = 0;
     if (isAdd) {{
-      oldPts = (f5 > 0 && t5 > 0) ? 14 : ((t5 > 0) ? 10 : ((f5 > 0) ? 7 : 0));
+      if (f5 > 0 && t5 > 0) oldPts = 14;
+      else if (div5.conflict) oldPts = Math.max(0, (t5 > 0 ? 10 : 7) - div5.pen);
+      else oldPts = (t5 > 0) ? 10 : ((f5 > 0) ? 7 : 0);
       if (fN > 0 && tN > 0) newPts = 14;
+      else if (divN.conflict) newPts = netN > 0 ? Math.max(0, (tN > 0 ? 10 : 7) - divN.pen) : (-8 - divN.pen * 0.5);
       else if (netN > 0 && tN > 0) newPts = 10;
       else if (netN > 0 && fN > 0) newPts = 7;
       else if (netN < 0) newPts = -8;
     }} else {{
-      oldPts = ((f5 + t5) > 0) ? 8 : 0;
+      if (f5 > 0 && t5 > 0) oldPts = 8;
+      else if (div5.conflict) oldPts = (net5 > 0 ? Math.max(0, 8 - div5.pen) : -div5.pen);
+      else oldPts = (net5 > 0) ? 8 : 0;
       if (fN > 0 && tN > 0) newPts = 11;
+      else if (divN.conflict) newPts = (netN > 0 ? Math.max(0, 8 - divN.pen) : -6 - divN.pen * 0.5);
       else if (netN > 0) newPts = 8;
       else if (netN < 0) newPts = -6;
     }}
-    return Math.round(Math.max(10.0, Math.min(100.0, baseScore - oldPts + newPts)) * 10) / 10;
+    var nextScore = Math.max(10.0, Math.min(100.0, baseScore - oldPts + newPts));
+    if (p.tech_status === "breakdown") nextScore = Math.min(nextScore, 62.0);
+    else if (p.tech_status === "weak") nextScore = Math.min(nextScore, 74.0);
+    return Math.round(nextScore * 10) / 10;
   }}
 
   function fmtSignIntJs(v) {{
@@ -3115,8 +3156,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var d = parseInt(days, 10) || 5;
     if (d === 5 || !ch || !ch.exact || ch.f === null || ch.t === null) return raw.join("；");
     var fN = Math.round(Number(ch.f || 0)), tN = Math.round(Number(ch.t || 0)), netN = fN + tN;
+    var divN = detectChipsDivergenceJs(fN, tN);
     var chipStr = "";
     if (fN > 0 && tN > 0) chipStr = "近" + d + "日土洋同買(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
+    else if (divN.conflict) chipStr = "近" + d + "日土洋對作(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
     else if (netN > 0 && tN > 0) chipStr = "近" + d + "日投信主買(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
     else if (netN > 0) chipStr = "近" + d + "日外資主買(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
     else if (netN < 0) chipStr = "近" + d + "日法人淨賣(外" + fmtSignIntJs(fN) + "/投" + fmtSignIntJs(tN) + "張)";
@@ -3124,7 +3167,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var replaced = false;
     var out = raw.map(function(item) {{
       var s = String(item || "");
-      if (/(土洋同買|外資5日買超|投信5日買超|法人5日淨買)/.test(s)) {{
+      if (/(土洋同買|土洋對作|外資5日買超|投信5日買超|法人5日淨買)/.test(s)) {{
         replaced = true;
         return chipStr;
       }}
@@ -3155,6 +3198,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var ch = chOpt || getScrChipsForDaysJs(p, d);
     if (d !== 5 && ch && ch.exact && ch.f !== null && ch.t !== null) {{
       var netN = Number(ch.f || 0) + Number(ch.t || 0);
+      var divN = detectChipsDivergenceJs(ch.f, ch.t);
       if (netN < 0) {{
         tags = tags.filter(function(t) {{ return t && t.key !== "5add" && t.key !== "chweak"; }});
         tags.push({{
@@ -3166,6 +3210,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         mergedRisk = mergeConservativeRiskJs(mergedRisk, "medium");
       }} else if (netN > 0 && !pack) {{
         tags = tags.filter(function(t) {{ return t && t.key !== "chweak"; }});
+      }}
+      tags = tags.filter(function(t) {{ return t && t.key !== "chdiv"; }});
+      if (divN.conflict) {{
+        if (divN.sev === "severe") {{
+          tags = tags.filter(function(t) {{ return t && t.key !== "5add"; }});
+          mergedRisk = mergeConservativeRiskJs(mergedRisk, "medium");
+        }}
+        tags.push({{
+          key: "chdiv",
+          short: d + "日對作",
+          label: "近" + d + "日土洋對作",
+          reason: "近" + d + "日外資(" + fmtSignIntJs(ch.f) + "張)與投信(" + fmtSignIntJs(ch.t) + "張)明顯分歧對作，非同步共識買盤"
+        }});
       }}
     }}
     return {{
@@ -3180,7 +3237,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (key === "rec") {{
       var recW = p.recommendation === "建議加碼" ? 3 : (p.recommendation === "建議續抱" ? 2 : 1);
       var riskMap = {{ "low": 3, "medium": 2, "high": 1 }};
-      var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "revweak": -5, "cyc": -1, "3esc": -8, "knife": -10 }};
+      var sigW = {{ "gold": 8, "5add": 4, "wkup": 2, "long": 1, "wait": -2, "lowliq": -3, "chweak": -2, "chdiv": -3, "techweak": -6, "revweak": -5, "cyc": -1, "3esc": -8, "knife": -10 }};
       var rt = getScrPickRiskAndTagsJs(p, activeScrChipsDays, chCur);
       var boost = 0;
       (rt.tags || []).forEach(function(t) {{ boost += (sigW[t && t.key] || 0); }});
@@ -3258,7 +3315,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var chips = parts.map(function(item) {{
       var shortR = compactScrReasonLabelJs(item);
       if (!shortR) return "";
-      var tone = (shortR.indexOf("淨賣") >= 0 || shortR.indexOf("賣超") >= 0) ? " warn" : ((shortR.indexOf("同買") >= 0 || shortR.indexOf("主買") >= 0) ? " ok" : "");
+      var tone = (shortR.indexOf("淨賣") >= 0 || shortR.indexOf("賣超") >= 0 || shortR.indexOf("對作") >= 0 || shortR.indexOf("破線") >= 0 || shortR.indexOf("技弱") >= 0 || shortR.indexOf("連跌") >= 0) ? " warn" : ((shortR.indexOf("同買") >= 0 || shortR.indexOf("主買") >= 0) ? " ok" : "");
       return '<span class="scr-r-chip' + tone + '">' + escHtml(shortR) + '</span>';
     }}).filter(Boolean);
     if (!chips.length) return '<span class="dim">–</span>';
@@ -3593,7 +3650,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       theme_tags: Array.isArray(p.theme_tags) ? p.theme_tags : [],
       reasons: Array.isArray(p.reasons) ? p.reasons : [],
       is_disposal: !!(dispMap[fullCode] || dispMap[c]),
-      is_notice: !!(noticeMap[fullCode] || noticeMap[c])
+      is_notice: !!(noticeMap[fullCode] || noticeMap[c]),
+      fundamental_score: (p.fundamental_score != null) ? Number(p.fundamental_score) : Number(p.score || 0),
+      tech_adjustment: Number(p.tech_adjustment || 0),
+      tech_status: p.tech_status || "unverified",
+      pct_5d: (p.pct_5d != null) ? Number(p.pct_5d) : null,
+      pct_20d: (p.pct_20d != null) ? Number(p.pct_20d) : null,
+      close_vs_ma20_pct: (p.close_vs_ma20_pct != null) ? Number(p.close_vs_ma20_pct) : null,
+      close_vs_ma60_pct: (p.close_vs_ma60_pct != null) ? Number(p.close_vs_ma60_pct) : null,
+      down_streak_days: Number(p.down_streak_days || 0),
+      chips_conflict: !!p.chips_conflict,
+      chips_consensus: p.chips_consensus || "neutral",
+      foreign_streak_days: Number(p.foreign_streak_days || 0),
+      trust_streak_days: Number(p.trust_streak_days || 0)
     }};
   }}
 
@@ -7935,7 +8004,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       "gold": "sig-gold", "5add": "sig-5add", "wkup": "sig-wkup",
       "3esc": "sig-3esc", "long": "sig-long", "wait": "sig-wait",
       "knife": "sig-knife", "lowliq": "sig-lowliq", "cyc": "sig-cyc",
-      "chweak": "sig-chweak", "revweak": "sig-revweak"
+      "chweak": "sig-chweak", "chdiv": "sig-chdiv", "techweak": "sig-techweak", "revweak": "sig-revweak"
     }};
     var html = "";
     tags.forEach(function(t) {{
@@ -8593,23 +8662,42 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var ch = getScrChipsForDaysJs(p, d);
     var dynScore = computeDynamicScrScoreJs(p, d, ch);
     var baseScore = Number(p.score || 0);
+    var fundScore = (p.fundamental_score !== null && p.fundamental_score !== undefined) ? Number(p.fundamental_score) : baseScore;
+    var techAdj = Number(p.tech_adjustment || 0);
     var diff = Math.round((dynScore - baseScore) * 10) / 10;
     var reasonsFull = getDynamicScrReasonsJs(p, d, ch);
+    var fCur = (d === 5 || !ch || !ch.exact || ch.f === null) ? Number(p.foreign_5d_lots || 0) : Number(ch.f || 0);
+    var tCur = (d === 5 || !ch || !ch.exact || ch.t === null) ? Number(p.trust_5d_lots || 0) : Number(ch.t || 0);
+    var divCur = detectChipsDivergenceJs(fCur, tCur);
+    var divTag = divCur.conflict ? ' <span class="badge sig-chdiv" style="padding:0 5px;font-size:11px;">⚠️ 土洋對作</span>' : ((fCur > 0 && tCur > 0) ? ' <span class="badge ok" style="padding:0 5px;font-size:11px;">土洋同買</span>' : '');
     var chipNote = "";
     if (d === 5) {{
-      chipNote = "基準 5 日外資 " + fmtSignIntJs(p.foreign_5d_lots || 0) + " / 投信 " + fmtSignIntJs(p.trust_5d_lots || 0) + " 張（合計 " + fmtSignIntJs((p.foreign_5d_lots || 0) + (p.trust_5d_lots || 0)) + " 張）";
+      chipNote = "基準 5 日外資 " + fmtSignIntJs(fCur) + " / 投信 " + fmtSignIntJs(tCur) + " 張（合計 " + fmtSignIntJs(fCur + tCur) + " 張）" + divTag;
     }} else if (ch && ch.exact && ch.f !== null && ch.t !== null) {{
       var diffCls = diff > 0 ? "up" : (diff < 0 ? "down" : "");
-      chipNote = '切換近 ' + d + ' 日（外 ' + fmtSignIntJs(ch.f) + ' / 投 ' + fmtSignIntJs(ch.t) + '，合計 ' + fmtSignIntJs(ch.f + ch.t) + ' 張）→ 評分變動 <b class="' + diffCls + '">' + (diff >= 0 ? '+' : '') + diff.toFixed(1) + '</b>';
+      chipNote = '切換近 ' + d + ' 日（外 ' + fmtSignIntJs(fCur) + ' / 投 ' + fmtSignIntJs(tCur) + '，合計 ' + fmtSignIntJs(fCur + tCur) + ' 張）→ 評分變動 <b class="' + diffCls + '">' + (diff >= 0 ? '+' : '') + diff.toFixed(1) + '</b>' + divTag;
     }} else {{
-      chipNote = "近 " + d + " 日籌碼補算中或日數不足，暫維持基準 5 日評分";
+      chipNote = "近 " + d + " 日籌碼補算中或日數不足，暫維持基準 5 日評分" + divTag;
     }}
+    var tsMap = {{ "bullish": ["均線多頭", "ok"], "neutral": ["震盪整理", "accent"], "weak": ["技術轉弱", "warn"], "breakdown": ["破線轉空", "bad"], "unverified": ["未附日線", "neutral"] }};
+    var tsPair = tsMap[p.tech_status || "unverified"] || ["未附日線", "neutral"];
+    var techParts = [];
+    if (p.pct_5d !== null && p.pct_5d !== undefined) techParts.push("5日 " + (Number(p.pct_5d) >= 0 ? "+" : "") + Number(p.pct_5d).toFixed(1) + "%");
+    if (p.pct_20d !== null && p.pct_20d !== undefined) techParts.push("20日 " + (Number(p.pct_20d) >= 0 ? "+" : "") + Number(p.pct_20d).toFixed(1) + "%");
+    if (p.close_vs_ma20_pct !== null && p.close_vs_ma20_pct !== undefined) techParts.push("月線 " + (Number(p.close_vs_ma20_pct) >= 0 ? "+" : "") + Number(p.close_vs_ma20_pct).toFixed(1) + "%");
+    if (p.close_vs_ma60_pct !== null && p.close_vs_ma60_pct !== undefined) techParts.push("季線 " + (Number(p.close_vs_ma60_pct) >= 0 ? "+" : "") + Number(p.close_vs_ma60_pct).toFixed(1) + "%");
+    if (Number(p.down_streak_days || 0) >= 2) techParts.push("股價連跌 " + Number(p.down_streak_days) + " 日");
+    var techAdjCls = techAdj > 0 ? "up" : (techAdj < 0 ? "down" : "dim");
+    var techLine = '<div style="margin-top:4px;">📈 <b>多日技術面校正</b>：<span class="badge ' + tsPair[1] + '" style="padding:0 5px;font-size:11px;">' + tsPair[0] + '</span> ' +
+      '<b class="mono ' + techAdjCls + '">' + (techAdj >= 0 ? '+' : '') + techAdj.toFixed(1) + '</b>' +
+      (techParts.length ? (' <span class="dim">(' + escHtml(techParts.join(" · ")) + ')</span>') : '') + '</div>';
     return '<div class="sp-head">' +
       '<div class="sp-title">' + escHtml(p.name) + ' <span class="mono dim">' + escHtml(p.code) + '</span> · <span class="mono">' + dynScore.toFixed(1) + '</span></div>' +
       spGradeBadge(dynScore) +
       '</div>' +
-      '<div class="small"><div>📊 <b>02 初篩基準分（5日）</b>：<span class="mono">' + baseScore.toFixed(1) + '</span>（綜合評估營收成長、PE/PB/殖利率估值與流動性）</div>' +
-      '<div style="margin-top:4px;">🏦 <b>法人籌碼連動</b>：' + chipNote + '</div></div>' +
+      '<div class="small"><div>📊 <b>基本面＋籌碼初篩底分</b>：<span class="mono">' + fundScore.toFixed(1) + '</span> → <b>校正後總分</b>：<span class="mono">' + dynScore.toFixed(1) + '</span></div>' +
+      techLine +
+      '<div style="margin-top:4px;">🏦 <b>法人籌碼狀態</b>：' + chipNote + '</div></div>' +
       '<div class="sp-meta"><b>📋 完整篩選依據：</b><div style="margin-top:2px;color:var(--ink-2);">' + escHtml(reasonsFull || "–") + '</div></div>';
   }}
 

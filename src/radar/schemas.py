@@ -519,6 +519,18 @@ class ScreenerPick(BaseModel):
     sig_tags: list[dict[str, str]] = Field(default_factory=list)
     theme_tags: list[str] = Field(default_factory=list)
     reasons: list[str] = Field(default_factory=list)
+    fundamental_score: Optional[float] = None
+    tech_adjustment: float = 0.0
+    tech_status: Literal["bullish", "neutral", "weak", "breakdown", "unverified"] = "unverified"
+    pct_5d: Optional[float] = None
+    pct_20d: Optional[float] = None
+    close_vs_ma20_pct: Optional[float] = None
+    close_vs_ma60_pct: Optional[float] = None
+    down_streak_days: int = 0
+    chips_conflict: bool = False
+    chips_consensus: str = "neutral"
+    foreign_streak_days: int = 0
+    trust_streak_days: int = 0
 
 
 class MarketScreenerResult(BaseModel):
@@ -568,6 +580,18 @@ class RadarDsaBridgePick(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     is_disposal: bool = False
     is_notice: bool = False
+    fundamental_score: Optional[float] = None
+    tech_adjustment: float = 0.0
+    tech_status: Literal["bullish", "neutral", "weak", "breakdown", "unverified"] = "unverified"
+    pct_5d: Optional[float] = None
+    pct_20d: Optional[float] = None
+    close_vs_ma20_pct: Optional[float] = None
+    close_vs_ma60_pct: Optional[float] = None
+    down_streak_days: int = 0
+    chips_conflict: bool = False
+    chips_consensus: str = "neutral"
+    foreign_streak_days: int = 0
+    trust_streak_days: int = 0
 
 
 class RadarDsaBridgeExportV1(BaseModel):

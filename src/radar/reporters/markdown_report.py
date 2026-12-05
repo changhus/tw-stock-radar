@@ -125,9 +125,13 @@ def render_markdown_report(
                 f"- **最新月營收 ({r.revenue.year_month})**：年增 YoY `{r.revenue.yoy_pct}%` ｜ 月增 MoM `{r.revenue.mom_pct}%` ｜ 累計 YoY `{r.revenue.cum_yoy_pct}%`"
             )
         if r.chips:
+            _fs = r.chips.foreign_streak_days
+            _ts = r.chips.trust_streak_days
+            _fs_s = f"外資連買{_fs}日" if _fs > 0 else (f"外資連賣{abs(_fs)}日" if _fs < 0 else "外資連0日")
+            _ts_s = f"投信連買{_ts}日" if _ts > 0 else (f"投信連賣{abs(_ts)}日" if _ts < 0 else "投信連0日")
             lines.append(
                 f"- **三大法人 ({r.chips.days_collected}日截至 {r.chips.latest_date})**：1日合計 `{r.chips.total_1d_lots:+d}`張（外資 `{r.chips.foreign_1d_lots:+d}` / 投信 `{r.chips.trust_1d_lots:+d}` / 自營 `{r.chips.dealer_1d_lots:+d}`）｜ "
-                f"5日外資 `{r.chips.foreign_5d_lots:+d}`張（連 `{r.chips.foreign_streak_days:+d}`日）｜ 5日投信 `{r.chips.trust_5d_lots:+d}`張（連 `{r.chips.trust_streak_days:+d}`日）"
+                f"5日外資 `{r.chips.foreign_5d_lots:+d}`張（`{_fs_s}`）｜ 5日投信 `{r.chips.trust_5d_lots:+d}`張（`{_ts_s}`）"
             )
 
         if r.ai_draft:

@@ -103,6 +103,342 @@ def classify_screener_themes(code: str, name: str, industry: str) -> list[str]:
     return tags
 
 
+def detect_chips_divergence(foreign_lots: int, trust_lots: int) -> tuple[bool, str, str, float]:
+    """純離線確定性判定「土洋對作／法人分歧」：
+    回傳 (is_conflict, severity['none'|'moderate'|'severe'], consensus_code, score_penalty)。
+    範例：外資 +5,000 張、投信 -3,009 張 -> ratio = 60.2% >= 45% 且賣超 >= 300 張 -> 嚴重土洋對作（扣 6 分）。
+    """
+    f = int(foreign_lots or 0)
+    t = int(trust_lots or 0)
+    if f > 0 and t > 0:
+        return False, "none", "both_buy", 0.0
+    if f < 0 and t < 0:
+        return False, "none", "both_sell", 0.0
+    if f > 0 and t < 0:
+        opp = abs(t)
+        ratio = opp / max(1, f)
+        if opp >= 300 and ratio >= 0.45:
+            return True, "severe", "conflict_foreign_buy_trust_sell", 6.0
+        if opp >= 150 and ratio >= 0.25:
+            return True, "moderate", "conflict_foreign_buy_trust_sell", 3.5
+        return False, "none", "foreign_only", 0.0
+    if t > 0 and f < 0:
+        opp = abs(f)
+        ratio = opp / max(1, t)
+        if opp >= 300 and ratio >= 0.45:
+            return True, "severe", "conflict_trust_buy_foreign_sell", 6.0
+        if opp >= 150 and ratio >= 0.25:
+            return True, "moderate", "conflict_trust_buy_foreign_sell", 3.5
+        return False, "none", "trust_only", 0.0
+    if f > 0:
+        return False, "none", "foreign_only", 0.0
+    if t > 0:
+        return False, "none", "trust_only", 0.0
+    return False, "none", "neutral", 0.0
+
+
+def evaluate_screener_technicals(closes: list[float]) -> dict[str, object]:
+    """純離線確定性多日技術面健康度評核（嚴禁偽造缺失數值）：
+    輸入按時間由舊到新排序的真實收盤價序列，計算近 5/20 日漲跌、連跌天數、MA5/MA20/MA60 乖離，
+    並輸出 tech_status ('bullish'|'neutral'|'weak'|'breakdown'|'unverified') 與 tech_adjustment 扣/加分。
+    """
+    clean: list[float] = []
+    for v in closes or []:
+        try:
+            fv = float(v)
+        except (TypeError, ValueError):
+            continue
+        if fv > 0 and fv == fv and fv < 1e9:
+            clean.append(fv)
+
+    if len(clean) < 6:
+        return {
+            "tech_status": "unverified",
+            "tech_adjustment": 0.0,
+            "pct_5d": None,
+            "pct_20d": None,
+            "close_vs_ma20_pct": None,
+            "close_vs_ma60_pct": None,
+            "down_streak_days": 0,
+            "tech_reasons": [],
+        }
+
+    last = clean[-1]
+    pct_5d = round(((last / clean[-6]) - 1.0) * 100.0, 2) if clean[-6] > 0 else None
+    pct_20d = round(((last / clean[-21]) - 1.0) * 100.0, 2) if len(clean) >= 21 and clean[-21] > 0 else None
+
+    down_streak = 0
+    for idx in range(len(clean) - 1, 0, -1):
+        if clean[idx] < clean[idx - 1]:
+            down_streak += 1
+        else:
+            break
+
+    ma5 = sum(clean[-5:]) / 5.0
+    ma20 = (sum(clean[-20:]) / 20.0) if len(clean) >= 20 else None
+    ma60 = (sum(clean[-60:]) / 60.0) if len(clean) >= 60 else None
+    ma20_prev5 = (sum(clean[-25:-5]) / 20.0) if len(clean) >= 25 else None
+
+    vs_ma20 = round(((last / ma20) - 1.0) * 100.0, 2) if (ma20 and ma20 > 0) else None
+    vs_ma60 = round(((last / ma60) - 1.0) * 100.0, 2) if (ma60 and ma60 > 0) else None
+    below_ma20 = vs_ma20 is not None and vs_ma20 < 0.0
+    below_ma60 = vs_ma60 is not None and vs_ma60 < 0.0
+    ma5_below_ma20 = ma20 is not None and ma5 < ma20
+    ma20_slope_neg = (ma20 is not None and ma20_prev5 is not None and ma20 < ma20_prev5)
+
+    adj = 0.0
+    flags: list[str] = []
+
+    if vs_ma20 is not None and vs_ma20 < 0.0:
+        if vs_ma20 <= -3.0:
+            adj -= 10.0
+        else:
+            adj -= 6.0
+        flags.append(f"破月線{vs_ma20:+.1f}%")
+
+    if vs_ma60 is not None and vs_ma60 < 0.0:
+        if vs_ma60 <= -3.0:
+            adj -= 8.0
+        else:
+            adj -= 5.0
+        flags.append(f"破季線{vs_ma60:+.1f}%")
+
+    if ma5_below_ma20:
+        adj -= 3.0
+        if ma20_slope_neg:
+            adj -= 2.0
+            flags.append("均線空頭下彎")
+
+    if down_streak >= 4:
+        adj -= 8.0
+        flags.append(f"股價連跌{down_streak}日")
+    elif down_streak == 3:
+        adj -= 5.0
+        flags.append("股價連跌3日")
+    elif down_streak == 2 and pct_5d is not None and pct_5d <= -3.0:
+        adj -= 3.0
+        flags.append("連跌轉弱")
+
+    if pct_5d is not None:
+        if pct_5d <= -7.0:
+            adj -= 8.0
+            flags.append(f"5日{pct_5d:+.1f}%")
+        elif pct_5d <= -4.0:
+            adj -= 4.5
+            flags.append(f"5日{pct_5d:+.1f}%")
+
+    if pct_20d is not None:
+        if pct_20d <= -10.0:
+            adj -= 6.0
+            flags.append(f"20日{pct_20d:+.1f}%")
+        elif pct_20d <= -5.0:
+            adj -= 3.0
+            flags.append(f"20日{pct_20d:+.1f}%")
+
+    adj = max(-32.0, adj)
+
+    is_breakdown = (
+        (below_ma20 and below_ma60)
+        or (below_ma20 and (down_streak >= 3 or (pct_5d is not None and pct_5d <= -4.0)))
+        or (pct_5d is not None and pct_5d <= -7.0)
+        or (down_streak >= 4)
+    )
+    is_weak = (
+        below_ma20
+        or below_ma60
+        or down_streak >= 3
+        or (pct_5d is not None and pct_5d <= -3.0)
+        or adj <= -6.0
+    )
+
+    if is_breakdown:
+        status = "breakdown"
+    elif is_weak:
+        status = "weak"
+    elif (
+        not below_ma20
+        and not below_ma60
+        and not ma5_below_ma20
+        and down_streak <= 1
+        and (pct_5d is None or pct_5d >= -1.0)
+    ):
+        status = "bullish"
+        if vs_ma20 is not None and 0.0 <= vs_ma20 < 18.0 and down_streak == 0 and (pct_5d is not None and pct_5d >= 0.0):
+            adj = min(4.0, adj + 4.0)
+    else:
+        status = "neutral"
+
+    return {
+        "tech_status": status,
+        "tech_adjustment": round(adj, 1),
+        "pct_5d": pct_5d,
+        "pct_20d": pct_20d,
+        "close_vs_ma20_pct": vs_ma20,
+        "close_vs_ma60_pct": vs_ma60,
+        "down_streak_days": down_streak,
+        "tech_reasons": flags[:3],
+    }
+
+
+def apply_technical_audit_to_screener(
+    screener: MarketScreenerResult,
+    price_history_map: dict[str, list[float]],
+    max_per_sector: int = 20,
+) -> MarketScreenerResult:
+    """純離線確定性多日技術面複合校正：
+    對全市場初篩精選股執行 MA5/MA20/MA60、連跌天數與 5/20 日動能驗證；
+    技術破線／連跌轉空標的強制扣分、封頂分數、移除多頭標籤並降級為「趨勢觀察」，避免基本面高分掩蓋空頭走勢。
+    """
+    if not price_history_map:
+        return screener
+
+    norm_hist: dict[str, list[float]] = {
+        str(k).strip().upper(): v for k, v in price_history_map.items() if v
+    }
+    if not norm_hist:
+        return screener
+
+    audited_codes: set[str] = set()
+    downgraded_codes: set[str] = set()
+    _REC_RANK = {"建議加碼": 0, "建議續抱": 1, "趨勢觀察": 2}
+    _RISK_RANK = {"low": 1, "medium": 2, "high": 3}
+
+    def _audit_pick(p: ScreenerPick) -> ScreenerPick:
+        cu = p.code.upper()
+        closes = norm_hist.get(cu)
+        if not closes:
+            return p
+        t = evaluate_screener_technicals(closes)
+        status = str(t["tech_status"])
+        if status == "unverified":
+            return p
+
+        audited_codes.add(cu)
+        base_f = float(p.fundamental_score if p.fundamental_score is not None else p.score)
+        adj = float(t["tech_adjustment"])
+        new_score = round(max(10.0, min(100.0, base_f + adj)), 1)
+
+        if status == "breakdown":
+            new_score = min(new_score, 62.0)
+        elif status == "weak":
+            new_score = min(new_score, 74.0)
+
+        new_rec = p.recommendation
+        if status == "breakdown":
+            if new_rec in ("建議加碼", "建議續抱"):
+                new_rec = "趨勢觀察"
+                downgraded_codes.add(cu)
+        elif status == "weak":
+            if new_rec == "建議加碼" and (p.chips_conflict or new_score < 68.0):
+                new_rec = "趨勢觀察"
+                downgraded_codes.add(cu)
+
+        cur_r = _RISK_RANK.get(p.risk_level, 2)
+        if status == "breakdown":
+            new_risk: str = "high"
+        elif status == "weak":
+            new_risk = "high" if cur_r >= 3 else "medium"
+        else:
+            new_risk = p.risk_level
+
+        new_tags = [dict(x) for x in (p.sig_tags or []) if isinstance(x, dict) and x.get("key") != "techweak"]
+        t_flags = list(t["tech_reasons"] or [])
+        flag_txt = "／".join(t_flags) if t_flags else ("均線破線轉空" if status == "breakdown" else "短線技術面轉弱")
+
+        if status in ("weak", "breakdown"):
+            drop_keys = {"5add", "wkup", "long"} if status == "breakdown" else {"5add", "wkup"}
+            new_tags = [x for x in new_tags if x.get("key") not in drop_keys]
+            new_tags.append(
+                {
+                    "key": "techweak",
+                    "short": "破線弱" if status == "breakdown" else "技弱",
+                    "label": "技術面破線轉空" if status == "breakdown" else "技術面轉弱警示",
+                    "reason": (
+                        f"多日技術面警示（{flag_txt}）：評分由基本面底分 {base_f:.1f} 校正為 {new_score:.1f}"
+                        + ("，已降級為趨勢觀察，基本面佳不等於進場時點" if new_rec != p.recommendation else "，建議待止跌站回均線再評估")
+                    ),
+                }
+            )
+
+        new_reasons = [
+            r_txt for r_txt in (p.reasons or [])
+            if not str(r_txt).startswith(("破線弱(", "技弱("))
+        ]
+        if status == "breakdown":
+            new_reasons.append(f"破線弱({flag_txt})")
+        elif status == "weak":
+            new_reasons.append(f"技弱({flag_txt})")
+
+        return p.model_copy(
+            update={
+                "recommendation": new_rec,
+                "score": new_score,
+                "fundamental_score": round(base_f, 1),
+                "tech_adjustment": adj,
+                "tech_status": status,
+                "pct_5d": t["pct_5d"],
+                "pct_20d": t["pct_20d"],
+                "close_vs_ma20_pct": t["close_vs_ma20_pct"],
+                "close_vs_ma60_pct": t["close_vs_ma60_pct"],
+                "down_streak_days": int(t["down_streak_days"] or 0),
+                "risk_level": new_risk,
+                "sig_tags": new_tags,
+                "reasons": new_reasons[:5],
+            }
+        )
+
+    new_add: list[ScreenerPick] = []
+    new_hold: list[ScreenerPick] = []
+    new_watch: list[ScreenerPick] = []
+
+    for pk in screener.add_picks or []:
+        ap = _audit_pick(pk)
+        if ap.recommendation == "建議加碼":
+            new_add.append(ap)
+        else:
+            new_watch.append(ap)
+
+    for pk in screener.hold_picks or []:
+        ap = _audit_pick(pk)
+        if ap.recommendation == "建議續抱":
+            new_hold.append(ap)
+        else:
+            new_watch.append(ap)
+
+    for pk in screener.watch_picks or []:
+        new_watch.append(_audit_pick(pk))
+
+    new_add.sort(key=lambda p: (-p.score, -p.total_5d_lots, p.code))
+    new_hold.sort(key=lambda p: (-p.score, -p.total_5d_lots, p.code))
+    new_watch.sort(key=lambda p: (-p.score, -p.total_5d_lots, p.code))
+
+    new_ind_map: dict[str, list[ScreenerPick]] = {}
+    for ind_name, picks in (screener.industry_top_picks or {}).items():
+        audited_ind = [_audit_pick(pk) for pk in picks]
+        audited_ind.sort(
+            key=lambda p: (_REC_RANK.get(p.recommendation, 9), -p.score, -p.total_5d_lots, p.code)
+        )
+        new_ind_map[ind_name] = audited_ind
+
+    notes = list(screener.notes or [])
+    if audited_codes:
+        notes.append(
+            f"多日技術面與土洋對作校正：已完成 {len(audited_codes)} 檔近 60 日均線／連跌／土洋分歧複核"
+            + (f"，其中 {len(downgraded_codes)} 檔技術破線轉弱已自動扣分並降級為「趨勢觀察」" if downgraded_codes else "，無破線降級標的")
+            + "。"
+        )
+
+    return screener.model_copy(
+        update={
+            "add_picks": new_add,
+            "hold_picks": new_hold,
+            "watch_picks": new_watch,
+            "industry_top_picks": new_ind_map,
+            "notes": notes,
+        }
+    )
+
+
 def evaluate_screener_risk_and_tags(
     r: MarketCandidateRow,
     *,
@@ -113,6 +449,7 @@ def evaluate_screener_risk_and_tags(
 ) -> tuple[str, list[dict[str, str]]]:
     """純離線確定性計算 02 全市場初篩標的之「風險等級」與「體質／防呆標籤」（與 01 看盤室語意對齊）。"""
     is_low_liq = (r.turnover_m < 100.0) and (r.volume_lots < 1000)
+    chips_div, chips_div_sev, _, _ = detect_chips_divergence(r.foreign_5d_lots, r.trust_5d_lots)
     smr = r.short_margin_ratio_pct
     rev_crash = r.rev_yoy_pct is not None and r.rev_yoy_pct <= -40.0
     rev_severe_drop = (
@@ -141,6 +478,7 @@ def evaluate_screener_risk_and_tags(
         is_low_liq
         or is_cyclical
         or rev_deteriorating
+        or chips_div_sev == "severe"
         or abs(r.pct_change) >= 5.5
         or r.total_5d_lots < 0
         or r.foreign_streak_days <= -3
@@ -162,10 +500,11 @@ def evaluate_screener_risk_and_tags(
             }
         )
 
-    # 2. 5加（初篩 5日短線加抱）：須非高風險、非低量、法人強買超且今日不破弱
+    # 2. 5加（初篩 5日短線加抱）：須非高風險、非低量、非嚴重土洋對作、法人強買超且今日不破弱
     if (
         risk_level != "high"
         and not is_low_liq
+        and chips_div_sev != "severe"
         and score >= 66.0
         and recommendation == "建議加碼"
         and r.pct_change >= 0.0
@@ -277,6 +616,15 @@ def evaluate_screener_risk_and_tags(
                 "reason": f"近5日法人合計賣超({r.total_5d_lots:+d}張)或外資連賣({r.foreign_streak_days}日)，宜觀望勿追高",
             }
         )
+    if chips_div:
+        tags.append(
+            {
+                "key": "chdiv",
+                "short": "土洋對作",
+                "label": "土洋對作警示",
+                "reason": f"近5日外資({r.foreign_5d_lots:+d}張)與投信({r.trust_5d_lots:+d}張)明顯分歧對作，非同步共識買盤，需防對倒震盪",
+            }
+        )
 
     return risk_level, tags
 
@@ -329,6 +677,9 @@ def screen_quality_trend_stocks(
         is_cyc = is_cyclical_industry(norm_ind, r.name)
         is_inst_liq = (r.turnover_m >= 500.0) or (r.volume_lots >= 5000)
         is_low_liq = (r.turnover_m < 100.0) and (r.volume_lots < 1000)
+        chips_div, chips_div_sev, chips_cons, chips_div_pen = detect_chips_divergence(
+            r.foreign_5d_lots, r.trust_5d_lots
+        )
         matched_add_or_hold = False
 
         # --- 軌道 A：趨勢強勢初篩候選（績優營收成長 + 三大法人近 5 日買超 + 合理本益比；最新單月衰退>10%一票否決）---
@@ -361,6 +712,10 @@ def screen_quality_trend_stocks(
             if r.foreign_5d_lots > 0 and r.trust_5d_lots > 0:
                 score += 14.0
                 reasons.append(f"土洋同買(外{r.foreign_5d_lots:+d}/投{r.trust_5d_lots:+d}張)")
+            elif chips_div:
+                base_chip = 10.0 if (r.trust_5d_lots > 0) else 7.0
+                score += max(0.0, base_chip - chips_div_pen)
+                reasons.append(f"土洋對作(外{r.foreign_5d_lots:+d}/投{r.trust_5d_lots:+d}張)")
             elif r.trust_streak_days >= 2 or r.trust_5d_lots > 0:
                 score += 10.0
                 reasons.append(f"投信5日買超{r.trust_5d_lots:+d}張")
@@ -422,6 +777,11 @@ def screen_quality_trend_stocks(
                     chips_days=r.chips_days,
                     theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
                     reasons=reasons[:4],
+                    fundamental_score=final_score_a,
+                    chips_conflict=chips_div,
+                    chips_consensus=chips_cons,
+                    foreign_streak_days=r.foreign_streak_days,
+                    trust_streak_days=r.trust_streak_days,
                 )
             )
 
@@ -457,7 +817,13 @@ def screen_quality_trend_stocks(
                 score += 7.0
                 reasons.append(f"低PB {r.pb_ratio:.2f}")
 
-            if r.total_5d_lots > 0:
+            if r.foreign_5d_lots > 0 and r.trust_5d_lots > 0:
+                score += 8.0
+                reasons.append(f"土洋同買(外{r.foreign_5d_lots:+d}/投{r.trust_5d_lots:+d}張)")
+            elif chips_div:
+                score += max(0.0, 8.0 - chips_div_pen) if r.total_5d_lots > 0 else -chips_div_pen
+                reasons.append(f"土洋對作(外{r.foreign_5d_lots:+d}/投{r.trust_5d_lots:+d}張)")
+            elif r.total_5d_lots > 0:
                 score += 8.0
                 reasons.append(f"法人5日淨買{r.total_5d_lots:+d}張")
             if r.rev_cum_yoy_pct is not None and r.rev_cum_yoy_pct >= 5.0:
@@ -510,6 +876,11 @@ def screen_quality_trend_stocks(
                     chips_days=r.chips_days,
                     theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
                     reasons=reasons[:4],
+                    fundamental_score=final_score_b,
+                    chips_conflict=chips_div,
+                    chips_consensus=chips_cons,
+                    foreign_streak_days=r.foreign_streak_days,
+                    trust_streak_days=r.trust_streak_days,
                 )
             )
 
@@ -526,7 +897,10 @@ def screen_quality_trend_stocks(
             elif r.rev_yoy_pct is not None and r.rev_yoy_pct <= -15.0:
                 w_score -= 12.0
                 w_reasons.append(f"月營收衰退 {r.rev_yoy_pct:+.1f}%")
-            if r.total_5d_lots > 0:
+            if chips_div:
+                w_score += max(0.0, 8.0 - chips_div_pen) if r.total_5d_lots > 0 else -chips_div_pen
+                w_reasons.append(f"土洋對作(外{r.foreign_5d_lots:+d}/投{r.trust_5d_lots:+d}張)")
+            elif r.total_5d_lots > 0:
                 w_score += 8.0
                 w_reasons.append(f"法人5日淨買{r.total_5d_lots:+d}張")
             if r.pe_ratio <= 18.0:
@@ -573,6 +947,11 @@ def screen_quality_trend_stocks(
                     chips_days=r.chips_days,
                     theme_tags=classify_screener_themes(r.code, r.name, norm_ind),
                     reasons=w_reasons[:4],
+                    fundamental_score=final_score_c,
+                    chips_conflict=chips_div,
+                    chips_consensus=chips_cons,
+                    foreign_streak_days=r.foreign_streak_days,
+                    trust_streak_days=r.trust_streak_days,
                 )
             )
 

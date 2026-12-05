@@ -73,6 +73,22 @@ def _convert_picks(
                 reasons=list(raw.reasons or []),
                 is_disposal=(code in disposal_set or stock_code in disposal_set),
                 is_notice=(code in notice_set or stock_code in notice_set),
+                fundamental_score=(
+                    round(float(raw.fundamental_score), 2)
+                    if raw.fundamental_score is not None
+                    else round(float(raw.score), 2)
+                ),
+                tech_adjustment=round(float(raw.tech_adjustment or 0.0), 2),
+                tech_status=raw.tech_status,
+                pct_5d=raw.pct_5d,
+                pct_20d=raw.pct_20d,
+                close_vs_ma20_pct=raw.close_vs_ma20_pct,
+                close_vs_ma60_pct=raw.close_vs_ma60_pct,
+                down_streak_days=int(raw.down_streak_days or 0),
+                chips_conflict=bool(raw.chips_conflict),
+                chips_consensus=str(raw.chips_consensus or "neutral"),
+                foreign_streak_days=int(raw.foreign_streak_days or 0),
+                trust_streak_days=int(raw.trust_streak_days or 0),
             )
         )
     return rows

@@ -22,7 +22,7 @@ from radar.engines.scoring import (
     extract_kline_20d,
     extract_series_1y,
 )
-from radar.engines.screener import screen_quality_trend_stocks
+from radar.engines.screener import apply_technical_audit_to_screener, screen_quality_trend_stocks
 from radar.engines.dsa_bridge import build_dsa_bridge_export, write_dsa_bridge_export
 from radar.engines.technicals import compute_technicals
 from radar.fetchers.cache import LocalDiskCache
@@ -583,6 +583,50 @@ def run_daily_radar(
                         },
                     }
                 )
+
+                # 多日技術面複合校正（MA5/MA20/MA60、連跌天數與 5/20 日漲跌）：避免基本面高分掩蓋破線轉空標的
+                from radar.fetchers.price import fetch_batch_close_history
+
+                price_hist_map: dict[str, list[float]] = {}
+                for rec_w in records:
+                    if rec_w.ohlc_1y and len(rec_w.ohlc_1y) >= 6:
+                        closes_w = [
+                            float(bar[3])
+                            for bar in rec_w.ohlc_1y
+                            if isinstance(bar, (list, tuple)) and len(bar) >= 4 and float(bar[3]) > 0
+                        ]
+                        if len(closes_w) >= 6:
+                            price_hist_map[rec_w.item.code.upper()] = closes_w
+
+                tech_targets: list[tuple[str, str]] = []
+                seen_tech: set[str] = set()
+                for pk in (
+                    list(screener_res.add_picks)
+                    + list(screener_res.hold_picks)
+                    + list(screener_res.watch_picks)
+                ):
+                    cu = pk.code.upper()
+                    if cu in seen_tech or cu in price_hist_map:
+                        continue
+                    seen_tech.add(cu)
+                    tech_targets.append((pk.code, pk.market))
+
+                if tech_targets:
+                    batch_hist = fetch_batch_close_history(
+                        tech_targets,
+                        cache=cache,
+                        period="4mo",
+                        official_close_map=known_price_map,
+                        chunk_size=50,
+                    )
+                    price_hist_map.update(batch_hist)
+
+                if price_hist_map:
+                    screener_res = apply_technical_audit_to_screener(
+                        screener_res,
+                        price_hist_map,
+                        max_per_sector=int(scr_cfg.get("max_per_sector", 20)),
+                    )
             curated_total = len(screener_res.add_picks) + len(screener_res.hold_picks) + len(screener_res.watch_picks)
             full_60d_cnt = sum(
                 1 for pk in (list(screener_res.add_picks) + list(screener_res.hold_picks) + list(screener_res.watch_picks))

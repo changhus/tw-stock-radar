@@ -478,3 +478,99 @@ def fetch_intraday_5m_map(
         except Exception:
             continue
     return out
+
+
+def fetch_batch_close_history(
+    targets: list[tuple[str, MarketType]],
+    *,
+    cache: Optional[object] = None,
+    period: str = "4mo",
+    official_close_map: Optional[dict[str, tuple[float, str]]] = None,
+    chunk_size: int = 50,
+    ttl_minutes: int = 360,
+) -> dict[str, list[float]]:
+    """批次抓取精選標的近 4 個月日線真實收盤價序列（供全市場初篩技術面 MA5/MA20/MA60 與連跌校正）。
+    優先讀取 LocalDiskCache，僅對缺快取標的以 yf.download 分批抓取；絕不偽造缺失數值。
+    """
+    if not targets:
+        return {}
+
+    out: dict[str, list[float]] = {}
+    missing: list[tuple[str, MarketType]] = []
+    seen: set[str] = set()
+
+    for raw_code, raw_mkt in targets:
+        code = str(raw_code or "").strip().upper()
+        mkt: MarketType = "TWO" if str(raw_mkt or "").strip().upper() == "TWO" else "TW"
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        cache_key = f"scr_close_v1_{code}_{mkt}"
+        if cache is not None and hasattr(cache, "get"):
+            cached = cache.get(cache_key, ttl_minutes=ttl_minutes)
+            if isinstance(cached, dict) and isinstance(cached.get("closes"), list) and len(cached["closes"]) >= 6:
+                closes_c = [float(x) for x in cached["closes"] if isinstance(x, (int, float)) and float(x) > 0]
+                last_d_c = str(cached.get("last_date") or "")
+                if official_close_map and code in official_close_map:
+                    off_c, off_d = official_close_map[code]
+                    if off_c > 0 and off_d:
+                        if off_d > last_d_c:
+                            closes_c.append(round(float(off_c), 2))
+                        elif off_d == last_d_c and closes_c:
+                            closes_c[-1] = round(float(off_c), 2)
+                if len(closes_c) >= 6:
+                    out[code] = closes_c
+                    continue
+        missing.append((code, mkt))
+
+    for i in range(0, len(missing), max(1, chunk_size)):
+        chunk = missing[i : i + max(1, chunk_size)]
+        sym_to_pair: dict[str, tuple[str, MarketType]] = {
+            f"{c}.{m}": (c, m) for c, m in chunk
+        }
+        symbols = list(sym_to_pair.keys())
+        try:
+            df = yf.download(
+                tickers=symbols,
+                period=period,
+                interval="1d",
+                group_by="ticker",
+                auto_adjust=False,
+                progress=False,
+                threads=True,
+            )
+        except Exception:
+            continue
+        if df is None or df.empty:
+            continue
+        is_multi = isinstance(df.columns, pd.MultiIndex)
+        for sym, (code, mkt) in sym_to_pair.items():
+            try:
+                sub = (
+                    df[sym]
+                    if (is_multi and sym in df.columns.get_level_values(0))
+                    else (df if (not is_multi and len(symbols) == 1) else None)
+                )
+                if sub is None or "Close" not in sub.columns:
+                    continue
+                close_s = pd.to_numeric(sub["Close"], errors="coerce").dropna()
+                close_s = close_s[np.isfinite(close_s.to_numpy(dtype=float)) & (close_s > 0.0)]
+                if len(close_s) < 6:
+                    continue
+                dates_list = [str(ts)[:10] for ts in close_s.index]
+                closes_list = [round(float(v), 2) for v in close_s.to_numpy(dtype=float)]
+                last_d = dates_list[-1]
+                if cache is not None and hasattr(cache, "set"):
+                    cache.set(f"scr_close_v1_{code}_{mkt}", {"last_date": last_d, "closes": closes_list})
+                if official_close_map and code in official_close_map:
+                    off_c, off_d = official_close_map[code]
+                    if off_c > 0 and off_d:
+                        if off_d > last_d:
+                            closes_list.append(round(float(off_c), 2))
+                        elif off_d == last_d and closes_list:
+                            closes_list[-1] = round(float(off_c), 2)
+                out[code] = closes_list
+            except Exception:
+                continue
+
+    return out
