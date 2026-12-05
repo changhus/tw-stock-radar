@@ -2377,7 +2377,7 @@ PRO_VIEWS_JS = r"""
     wrap.innerHTML = '<table class="twin-cmp-table"><thead><tr>' + ths + '</tr></thead><tbody>' + rows.join("") + '</tbody></table>';
   }
 
-  function runTwinScanner(anchorCodeOrQuery, preserveCompare) {
+  function runTwinScanner(anchorCodeOrQuery, preserveCompare, forcedCompareCodes) {
     var tb = document.getElementById("twin-result-tbody");
     var sumEl = document.getElementById("twin-result-summary");
     var cardEl = document.getElementById("twin-anchor-card");
@@ -2443,7 +2443,23 @@ PRO_VIEWS_JS = r"""
     });
     twinLastMatches = matched.slice(0, 50);
 
-    if (!preserveCompare || prevAnchorCode !== twinAnchorCode) {
+    if (Array.isArray(forcedCompareCodes) && forcedCompareCodes.length) {
+      var forcedClean = [];
+      forcedCompareCodes.forEach(function(rawC) {
+        var fc = String(rawC || "").trim().toUpperCase();
+        if (!fc || fc === anchor.c || forcedClean.indexOf(fc) >= 0) return;
+        var inTop = twinLastMatches.some(function(m) { return m.cand.c === fc; });
+        if (!inTop) {
+          var candObj = ALL_MARKET_CANDIDATES.find(function(r) { return r && String(r.c || "").toUpperCase() === fc; });
+          if (candObj) {
+            twinLastMatches.unshift(computeTwinMatchJs(anchor, candObj));
+            inTop = true;
+          }
+        }
+        if (inTop && forcedClean.length < 3) forcedClean.push(fc);
+      });
+      twinCompareCodes = forcedClean.length ? forcedClean : twinLastMatches.slice(0, 2).map(function(m) { return m.cand.c; });
+    } else if (!preserveCompare || prevAnchorCode !== twinAnchorCode) {
       twinCompareCodes = twinLastMatches.slice(0, 2).map(function(m) { return m.cand.c; });
     } else {
       twinCompareCodes = twinCompareCodes.filter(function(c) {

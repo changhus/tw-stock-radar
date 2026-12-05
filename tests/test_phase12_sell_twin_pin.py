@@ -184,3 +184,18 @@ def test_html_report_contains_sell_realized_twin_scanner_and_pin_dots() -> None:
     assert "scr-r-chip" in rsn_html and "營收+94.2%" in rsn_html and ">土洋同買<" in rsn_html
     assert "renderScrThemeIndustryHtmlJs(" in html
     assert "renderScrReasonsHtmlJs(" in html
+
+    # Section 02 pin-lock dots + pinned twin bar + rich floating score breakdown popover
+    for tok in (
+        "LS_SCR_PINNED_KEY",
+        'id="scr-pin-bar"',
+        "scr-pin-dot",
+        "data-scr-pin-code",
+        "function renderScrPinBar(",
+        'id="score-hover-popover"',
+        "function buildOvScorePopoverHtml(",
+        "function buildScrScorePopoverHtml(",
+        "data-ov-score-code",
+        "data-scr-score-code",
+    ):
+        assert tok in html
