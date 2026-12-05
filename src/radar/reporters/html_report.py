@@ -1846,6 +1846,114 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 {PRO_VIEWS_CSS}
 {PRO_WORKBENCH_CSS}
 {PORTFOLIO_M5_CSS}
+/* === 高解析度 3 階自適應佈局：Full HD (1920px) / QHD (2560px) / 原生 4K (3840px) === */
+@media (min-width: 1680px) {{
+  .topbar-inner, main {{ max-width: 1840px; }}
+  .topbar-inner {{ padding: 12px 24px; }}
+  main {{ padding: 20px 24px 64px; }}
+  .panel {{ padding: 18px 22px; }}
+  #overview table th {{ font-size: 13.5px; padding: 7px 5px; }}
+  #overview table td {{ font-size: 14px; padding: 6px 5px; }}
+  #overview table .kline {{ width: 98px; height: 28px; }}
+  #overview table .badge {{ font-size: 12px; padding: 1.5px 6px; }}
+  #overview table th.col-target, #overview table td.col-target {{ min-width: 158px; max-width: 210px; }}
+  #overview table th.col-chips, #overview table td.col-chips {{ min-width: 116px; font-size: 13.5px; }}
+  #overview table th.col-act, #overview table td.col-act {{ min-width: 114px; }}
+  .wl-vol-track {{ width: 52px; }}
+  #screener table th {{ font-size: 13.5px; padding: 7px 6px; }}
+  #screener table td {{ font-size: 14px; padding: 7px 6px; }}
+  #screener table .badge {{ font-size: 12.5px; padding: 2px 7px; }}
+  #screener table th.col-scr-name, #screener table td.col-scr-name {{ min-width: 110px; max-width: 148px; }}
+  #screener table th.col-scr-cat, #screener table td.col-scr-cat {{ min-width: 92px; max-width: 126px; }}
+  #screener table th.col-scr-chips, #screener table td.col-scr-chips {{ min-width: 128px; font-size: 13.5px; }}
+  #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 290px; max-width: 480px; }}
+  .scr-r-chip {{ font-size: 12.5px; padding: 2px 7px; }}
+  .split-desk {{ grid-template-columns: 330px minmax(0, 1fr); gap: 16px; }}
+  .scr-builder-layout {{ grid-template-columns: 330px minmax(0, 1fr); gap: 16px; }}
+  .wall-grid {{ grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }}
+  .mkt-card-grid {{ grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }}
+  .modal {{ max-width: 1180px; }}
+  .chart-modal-box {{ max-width: 1420px; }}
+  .wl-modal-wide {{ max-width: 1120px; }}
+  .score-popover {{ width: 356px; font-size: 13px; }}
+}}
+@media (min-width: 2240px) {{
+  .topbar-inner, main {{ max-width: 2420px; }}
+  .topbar-inner {{ padding: 14px 32px; }}
+  main {{ padding: 24px 32px 72px; }}
+  .panel {{ padding: 22px 26px; border-radius: 14px; }}
+  .sec-head h2 {{ font-size: 22px; }}
+  #overview table th, #screener table th {{ font-size: 14.5px; padding: 9px 8px; }}
+  #overview table td, #screener table td {{ font-size: 15px; padding: 8px 8px; line-height: 1.35; }}
+  #overview table .kline {{ width: 122px; height: 32px; }}
+  #overview table .rank-num {{ min-width: 24px; height: 24px; font-size: 13.5px; }}
+  #overview table .today-chg {{ font-size: 12.5px; }}
+  #overview table th.col-target, #overview table td.col-target {{ min-width: 196px; max-width: 265px; }}
+  #overview table th.col-chips, #overview table td.col-chips {{ min-width: 138px; font-size: 14.5px; }}
+  #overview table th.col-act, #overview table td.col-act {{ min-width: 136px; }}
+  .wl-cat-tag, .wl-vol-txt {{ font-size: 12.5px; }}
+  .wl-vol-track {{ width: 66px; height: 7px; }}
+  #screener table .badge, #overview table .badge {{ font-size: 13px; padding: 2px 8px; }}
+  #screener table th.col-scr-name, #screener table td.col-scr-name {{ min-width: 135px; max-width: 185px; }}
+  #screener table th.col-scr-cat, #screener table td.col-scr-cat {{ min-width: 112px; max-width: 155px; }}
+  #screener table th.col-scr-chips, #screener table td.col-scr-chips {{ min-width: 152px; font-size: 14.5px; }}
+  #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 400px; max-width: 680px; }}
+  .scr-r-chip {{ font-size: 13.5px; padding: 2.5px 9px; }}
+  .scr-ind-sub {{ font-size: 12.5px; }}
+  .split-desk {{ grid-template-columns: 380px minmax(0, 1fr); gap: 18px; }}
+  .scr-builder-layout {{ grid-template-columns: 360px minmax(0, 1fr); gap: 18px; }}
+  .wall-grid {{ grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }}
+  .mkt-card-grid {{ grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }}
+  .two-col {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }}
+  .three-col {{ grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }}
+  .modal {{ max-width: 1360px; padding: 24px 28px; }}
+  .chart-modal-box {{ max-width: 1820px; width: 92vw; }}
+  .wl-modal-wide {{ max-width: 1280px; }}
+  .score-popover {{ width: 396px; font-size: 14px; padding: 14px 16px; }}
+  .sp-title {{ font-size: 15px; }}
+  .sp-row {{ grid-template-columns: 112px 1fr 44px; }}
+}}
+@media (min-width: 3200px) {{
+  body {{ font-size: 20px; }}
+  .topbar-inner, main {{ max-width: 3240px; }}
+  .topbar-inner {{ padding: 16px 40px; }}
+  main {{ padding: 28px 40px 84px; }}
+  .brand {{ font-size: 23px; }}
+  h1 {{ font-size: 34px; }}
+  .sec-head h2 {{ font-size: 25px; }}
+  .panel {{ padding: 26px 32px; border-radius: 16px; margin-top: 24px; }}
+  .btn {{ font-size: 17.5px; padding: 7px 14px; }}
+  .kpi-cell .lbl, .p-cell .lbl {{ font-size: 16.5px; }}
+  .kpi-cell .val {{ font-size: 26px; }}
+  .p-cell .val {{ font-size: 22px; }}
+  .mkt-val {{ font-size: 28px; }}
+  #overview table th, #screener table th {{ font-size: 16px; padding: 11px 11px; }}
+  #overview table td, #screener table td {{ font-size: 16.5px; padding: 10px 11px; line-height: 1.4; }}
+  #overview table .kline {{ width: 150px; height: 38px; }}
+  #overview table .rank-num {{ min-width: 28px; height: 28px; font-size: 15px; }}
+  #overview table th.col-target, #overview table td.col-target {{ min-width: 240px; max-width: 320px; }}
+  #overview table th.col-chips, #overview table td.col-chips {{ min-width: 168px; font-size: 16px; }}
+  #overview table th.col-act, #overview table td.col-act {{ min-width: 168px; }}
+  #screener table .badge, #overview table .badge {{ font-size: 14.5px; padding: 3px 9px; }}
+  #screener table th.col-scr-name, #screener table td.col-scr-name {{ min-width: 165px; max-width: 225px; }}
+  #screener table th.col-scr-cat, #screener table td.col-scr-cat {{ min-width: 138px; max-width: 185px; }}
+  #screener table th.col-scr-chips, #screener table td.col-scr-chips {{ min-width: 185px; font-size: 16px; }}
+  #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 520px; max-width: 920px; }}
+  #screener table .quick-add-btn, .wl-row-btn, .wl-sort-btn {{ font-size: 14.5px; padding: 4px 10px; }}
+  .scr-r-chip {{ font-size: 15px; padding: 3px 10px; }}
+  .wl-pin-dot {{ width: 18px; height: 18px; }}
+  .wl-pin-dot::before {{ width: 10px; height: 10px; }}
+  .split-desk {{ grid-template-columns: 460px minmax(0, 1fr); gap: 24px; }}
+  .scr-builder-layout {{ grid-template-columns: 440px minmax(0, 1fr); gap: 24px; }}
+  .wall-grid {{ grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 20px; }}
+  .mkt-card-grid {{ grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; }}
+  .modal {{ max-width: 1720px; padding: 28px 34px; }}
+  .chart-modal-box {{ max-width: 2360px; width: 90vw; }}
+  .wl-modal-wide {{ max-width: 1580px; }}
+  .score-popover {{ width: 450px; font-size: 15.5px; padding: 16px 18px; }}
+  .sp-title {{ font-size: 17px; }}
+  .sp-row {{ grid-template-columns: 128px 1fr 50px; }}
+}}
 </style>
 </head>
 <body>

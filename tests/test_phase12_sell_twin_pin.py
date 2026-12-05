@@ -200,3 +200,8 @@ def test_html_report_contains_sell_realized_twin_scanner_and_pin_dots() -> None:
     ):
         assert tok in html
     assert '<b class=""' not in html
+    # Full HD (1920px), QHD (2560px), and 4K (3840px) responsive layout tiers
+    assert "@media (min-width: 1680px)" in html
+    assert "@media (min-width: 2240px)" in html
+    assert "@media (min-width: 3200px)" in html
+    assert "max-width: 3240px" in html
