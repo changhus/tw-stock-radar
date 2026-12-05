@@ -1543,7 +1543,7 @@ def render_html_report(
         generated_at=generated_at,
         timestamps=data_timestamps,
     )
-    master_tf_buttons = render_tf_buttons_html("data-tf-key", "data-tf-bars", default_key="1m")
+    master_tf_buttons = render_tf_buttons_html("data-tf-key", "data-tf-bars", default_key="1m", compact=True)
     chart_detail_modal = render_chart_detail_modal()
     market_detail_modal = render_market_detail_modal()
     market_dashboard_section = render_market_dashboard_section(market_dashboard)
@@ -1610,6 +1610,11 @@ a:hover {{ text-decoration: underline; }}
 .wl-row-flash {{ outline: 2px solid var(--accent-hi); background: var(--accent-soft) !important; }}
 .filter-group {{ display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }}
 .tab-bar {{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--sub); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }}
+#master-tf-tabs {{ flex-wrap: nowrap; gap: 3px; padding: 4px 8px; border-radius: 9px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: thin; }}
+#master-tf-tabs .tf-bar-lbl {{ font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; flex-shrink: 0; margin-right: 2px; }}
+#master-tf-tabs .btn {{ padding: 2px 6px; font-size: 12px; line-height: 1.35; border-radius: 6px; white-space: nowrap; flex-shrink: 0; }}
+#master-tf-tabs .tf-bar-sep {{ width: 1px; height: 15px; background: var(--border-strong); margin: 0 3px; flex-shrink: 0; }}
+#master-tf-tabs .tf-bar-actions {{ display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }}
 .tf-row {{ display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 12px; }}
 .tf-bar {{ display: flex; gap: 6px; flex-wrap: wrap; align-items: center; background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }}
 .tf-bar .tf-lbl {{ font-size: 15px; font-weight: 600; color: var(--muted); margin-right: 4px; }}
@@ -1794,6 +1799,9 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
   #screener table td {{ padding: 5px 3.5px; font-size: 12.5px; }}
   #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 175px; max-width: 245px; }}
   .scr-r-chip {{ font-size: 11px; padding: 1px 5px; }}
+  #master-tf-tabs {{ padding: 3px 7px; gap: 2.5px; }}
+  #master-tf-tabs .btn {{ padding: 2px 5px; font-size: 11.5px; }}
+  #master-tf-tabs .tf-bar-lbl {{ font-size: 11px; }}
 }}
 .wl-row-btn {{ padding: 2px 5px; font-size: 11.5px; border-radius: 5px; }}
 .pf-risk-cell {{ min-width: 108px; white-space: nowrap; }}
@@ -1852,6 +1860,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .topbar-inner {{ padding: 12px 24px; }}
   main {{ padding: 20px 24px 64px; }}
   .panel {{ padding: 18px 22px; }}
+  #master-tf-tabs {{ padding: 4px 10px; gap: 4px; }}
+  #master-tf-tabs .btn {{ padding: 2.5px 7px; font-size: 12.5px; }}
+  #master-tf-tabs .tf-bar-lbl {{ font-size: 12px; }}
   #overview table th {{ font-size: 13.5px; padding: 7px 5px; }}
   #overview table td {{ font-size: 14px; padding: 6px 5px; }}
   #overview table .kline {{ width: 98px; height: 28px; }}
@@ -1882,6 +1893,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .topbar-inner {{ padding: 14px 32px; }}
   main {{ padding: 24px 32px 72px; }}
   .panel {{ padding: 22px 26px; border-radius: 14px; }}
+  #master-tf-tabs {{ padding: 5px 12px; gap: 5px; }}
+  #master-tf-tabs .btn {{ padding: 3px 9px; font-size: 13.5px; }}
+  #master-tf-tabs .tf-bar-lbl {{ font-size: 13px; }}
   .sec-head h2 {{ font-size: 22px; }}
   #overview table th, #screener table th {{ font-size: 14.5px; padding: 9px 8px; }}
   #overview table td, #screener table td {{ font-size: 15px; padding: 8px 8px; line-height: 1.35; }}
@@ -1923,6 +1937,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .sec-head h2 {{ font-size: 25px; }}
   .panel {{ padding: 26px 32px; border-radius: 16px; margin-top: 24px; }}
   .btn {{ font-size: 17.5px; padding: 7px 14px; }}
+  #master-tf-tabs {{ padding: 6px 14px; gap: 6px; }}
+  #master-tf-tabs .btn {{ padding: 4px 11px; font-size: 15px; }}
+  #master-tf-tabs .tf-bar-lbl {{ font-size: 14.5px; }}
   .kpi-cell .lbl, .p-cell .lbl {{ font-size: 16.5px; }}
   .kpi-cell .val {{ font-size: 26px; }}
   .p-cell .val {{ font-size: 22px; }}
@@ -2031,13 +2048,16 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     {wl_view_switcher}
     <div id="wl-view-table">
     <div class="tab-bar no-print" id="master-tf-tabs">
-      <span class="small dim" style="font-weight:600;margin-right:4px;">⏱️ 全表連動週期：</span>
+      <span class="tf-bar-lbl" title="點擊切換 01 總覽全表 16 週期同步數據">⏱️週期</span>
       {master_tf_buttons}
-      <button type="button" class="btn" id="tf-sort-toggle-btn" title="預設鎖定標的順序不跳動；開啟後會依所選週期綜合分重排">📌 鎖定順序</button>
-      <button type="button" class="btn" id="wl-pin-status-btn" style="display:none;color:#d97706;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.10);" title="點擊一鍵解除全部序列小點點固定鎖定">🔒 已固定 0 檔 ×</button>
-      <button type="button" class="btn" id="ov-safety-filter-btn" title="一鍵只顯示同時通過三道硬性安全閥的標的：綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 日成交額 ≥ 5 億或量 ≥ 5,000 張（且非高風險/三逃）">🛡️ 嚴選安全閥</button>
-      <button type="button" class="btn" id="ov-live-quote-btn" title="立即向市場同步全部自選股與大盤即時成交價及今日漲跌幅（盤中亦自動每 30 秒刷新）">⚡ 即時盤價</button>
-      <button type="button" class="btn" id="wl-refresh-live-btn" style="display:none;" title="從官方 FinMind 即時重新抓取本機新增自選股之 1 年 K 線、MACD 與法人籌碼">↻ 重抓新增行情</button>
+      <span class="tf-bar-sep" aria-hidden="true"></span>
+      <span class="tf-bar-actions">
+        <button type="button" class="btn" id="tf-sort-toggle-btn" title="預設鎖定標的順序不跳動；開啟後會依所選週期綜合分重排">📌鎖定</button>
+        <button type="button" class="btn" id="wl-pin-status-btn" style="display:none;color:#d97706;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.10);" title="點擊一鍵解除全部序列小點點固定鎖定">🔒固定0×</button>
+        <button type="button" class="btn" id="ov-safety-filter-btn" title="一鍵只顯示同時通過三道硬性安全閥的標的：綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 日成交額 ≥ 5 億或量 ≥ 5,000 張（且非高風險/三逃）">🛡️安全閥</button>
+        <button type="button" class="btn" id="ov-live-quote-btn" title="立即向市場同步全部自選股與大盤即時成交價及今日漲跌幅（盤中亦自動每 30 秒刷新）">⚡盤價</button>
+        <button type="button" class="btn" id="wl-refresh-live-btn" style="display:none;" title="從官方 FinMind 即時重新抓取本機新增自選股之 1 年 K 線、MACD 與法人籌碼">↻重抓</button>
+      </span>
     </div>
     <div class="small dim no-print" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:-4px 0 8px;">
       <span>💡 點擊表頭即遞減排序 · 現價下方固定顯示<b>今日即時漲跌</b> · 信號：</span>
@@ -3953,7 +3973,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (typeof ovSortKey !== "undefined") ovSortKey = null;
     if (typeof tfAutoSort !== "undefined") tfAutoSort = false;
     var tfBtn = document.getElementById("tf-sort-toggle-btn");
-    if (tfBtn) {{ tfBtn.classList.remove("primary"); tfBtn.textContent = "📌 鎖定順序"; }}
+    if (tfBtn) {{ tfBtn.classList.remove("primary"); tfBtn.textContent = "📌鎖定"; }}
     if (typeof applyOverviewRowOrder === "function") applyOverviewRowOrder();
     else if (typeof applyWatchlistGroupOverrides === "function") applyWatchlistGroupOverrides();
   }}
@@ -4663,7 +4683,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (!btn) return;
     if (pinnedWlCodes.length > 0) {{
       btn.style.display = "";
-      btn.textContent = "🔒 已固定 " + pinnedWlCodes.length + " 檔 ×";
+      btn.textContent = "🔒固定" + pinnedWlCodes.length + "×";
     }} else {{
       btn.style.display = "none";
     }}
@@ -6973,7 +6993,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     ovSafetyBtn.addEventListener("click", function() {{
       ovSafetyOnly = !ovSafetyOnly;
       ovSafetyBtn.classList.toggle("primary", ovSafetyOnly);
-      ovSafetyBtn.textContent = ovSafetyOnly ? "🛡️ 嚴選安全閥 (開啟中)" : "🛡️ 嚴選安全閥";
+      ovSafetyBtn.textContent = ovSafetyOnly ? "🛡️安全閥✓" : "🛡️安全閥";
       var cnt = applyWatchlistGroupOverrides();
       if (ovSafetyOnly) {{
         if (cnt > 0) showToast("🛡️ 嚴選安全閥：篩出 " + cnt + " 檔符合「綜合分≥60＋風報≥1.5x＋機構流動性」之標的");
@@ -8128,7 +8148,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       tfAutoSort = false;
       if (tfSortBtn) {{
         tfSortBtn.classList.remove("primary");
-        tfSortBtn.textContent = "📌 恢復預設順序";
+        tfSortBtn.textContent = "📌恢復預設";
       }}
       applyOverviewRowOrder();
     }});
@@ -8140,13 +8160,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         ovSortKey = null;
         tfAutoSort = false;
         tfSortBtn.classList.remove("primary");
-        tfSortBtn.textContent = "📌 鎖定順序";
+        tfSortBtn.textContent = "📌鎖定";
         applyOverviewRowOrder();
         return;
       }}
       tfAutoSort = !tfAutoSort;
       tfSortBtn.classList.toggle("primary", tfAutoSort);
-      tfSortBtn.textContent = tfAutoSort ? "⇅ 依週期綜合分重排中" : "📌 鎖定順序";
+      tfSortBtn.textContent = tfAutoSort ? "⇅週期重排" : "📌鎖定";
       applyOverviewRowOrder();
     }});
   }}

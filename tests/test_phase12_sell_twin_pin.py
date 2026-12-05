@@ -205,3 +205,9 @@ def test_html_report_contains_sell_realized_twin_scanner_and_pin_dots() -> None:
     assert "@media (min-width: 2240px)" in html
     assert "@media (min-width: 3200px)" in html
     assert "max-width: 3240px" in html
+    # Slim single-row #master-tf-tabs toolbar
+    assert "#master-tf-tabs { flex-wrap: nowrap;" in html
+    assert 'class="tf-bar-actions"' in html
+    assert 'data-tf-key="2d" data-tf-bars="2"' in html
+    assert ">2日</button>" in html
+    assert ">1月</button>" in html

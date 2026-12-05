@@ -31,12 +31,39 @@ TF_BUTTONS_16: list[tuple[str, str, int, str]] = [
 ]
 
 
-def render_tf_buttons_html(attr_key: str, attr_bars: str, default_key: str = "1m") -> str:
+TF_SHORT_LABELS_16: dict[str, str] = {
+    "1d": "1日",
+    "2d": "2日",
+    "3d": "3日",
+    "4d": "4日",
+    "5d": "5日",
+    "7d": "7日",
+    "10d": "10日",
+    "2w": "2週",
+    "3w": "3週",
+    "1m": "1月",
+    "2m": "2月",
+    "3m": "3月",
+    "4m": "4月",
+    "6m": "半年",
+    "8m": "8月",
+    "1y": "1年",
+}
+
+
+def render_tf_buttons_html(
+    attr_key: str,
+    attr_bars: str,
+    default_key: str = "1m",
+    compact: bool = False,
+) -> str:
     btns: list[str] = []
     for k, lbl, bars, tip in TF_BUTTONS_16:
         cls = "btn primary" if k == default_key else "btn"
+        disp = TF_SHORT_LABELS_16.get(k, lbl) if compact else lbl
+        full_tip = f"{lbl}（{tip}）" if compact and disp != lbl else tip
         btns.append(
-            f'<button type="button" class="{cls}" {attr_key}="{k}" {attr_bars}="{bars}" title="{_e(tip)}">{_e(lbl)}</button>'
+            f'<button type="button" class="{cls}" {attr_key}="{k}" {attr_bars}="{bars}" title="{_e(full_tip)}">{_e(disp)}</button>'
         )
     return "".join(btns)
 
