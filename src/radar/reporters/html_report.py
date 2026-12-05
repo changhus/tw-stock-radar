@@ -8472,7 +8472,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       chipNote = "基準 5 日外資 " + fmtSignIntJs(p.foreign_5d_lots || 0) + " / 投信 " + fmtSignIntJs(p.trust_5d_lots || 0) + " 張（合計 " + fmtSignIntJs((p.foreign_5d_lots || 0) + (p.trust_5d_lots || 0)) + " 張）";
     }} else if (ch && ch.exact && ch.f !== null && ch.t !== null) {{
       var diffCls = diff > 0 ? "up" : (diff < 0 ? "down" : "");
-      chipNote = "切換近 " + d + " 日（外 " + fmtSignIntJs(ch.f) + " / 投 " + fmtSignIntJs(ch.t) + "，合計 " + fmtSignIntJs(ch.f + ch.t) + " 張）→ 評分變動 <b class=\"" + diffCls + "\">" + (diff >= 0 ? "+" : "") + diff.toFixed(1) + "</b>";
+      chipNote = '切換近 ' + d + ' 日（外 ' + fmtSignIntJs(ch.f) + ' / 投 ' + fmtSignIntJs(ch.t) + '，合計 ' + fmtSignIntJs(ch.f + ch.t) + ' 張）→ 評分變動 <b class="' + diffCls + '">' + (diff >= 0 ? '+' : '') + diff.toFixed(1) + '</b>';
     }} else {{
       chipNote = "近 " + d + " 日籌碼補算中或日數不足，暫維持基準 5 日評分";
     }}

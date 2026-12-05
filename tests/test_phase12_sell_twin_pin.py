@@ -199,3 +199,4 @@ def test_html_report_contains_sell_realized_twin_scanner_and_pin_dots() -> None:
         "data-scr-score-code",
     ):
         assert tok in html
+    assert '<b class=""' not in html
