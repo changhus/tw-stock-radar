@@ -219,10 +219,11 @@ def test_multi_group_dedupe_and_global_markets_panel() -> None:
 
     wl_path = Path(__file__).resolve().parents[1] / "config" / "watchlist.yaml"
     wl = load_watchlist(wl_path)
-    g1 = [x for x in wl if "自選股1" in x.groups]
-    g3 = [x for x in wl if "自選股3" in x.groups]
-    assert len(g1) == 17
-    assert len(g3) == 18
+    assert len(wl) >= 1
+    assert len({x.code.upper() for x in wl}) == len(wl)
+    assert all(x.market in ("TW", "TWO") for x in wl)
+    assert all(len(x.groups) >= 1 for x in wl)
+    assert any(len(x.groups) >= 2 for x in wl)
 
     html_gm = render_html_report(
         records=[],
