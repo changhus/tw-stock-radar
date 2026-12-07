@@ -133,6 +133,15 @@ def render_markdown_report(
                 f"- **三大法人 ({r.chips.days_collected}日截至 {r.chips.latest_date})**：1日合計 `{r.chips.total_1d_lots:+d}`張（外資 `{r.chips.foreign_1d_lots:+d}` / 投信 `{r.chips.trust_1d_lots:+d}` / 自營 `{r.chips.dealer_1d_lots:+d}`）｜ "
                 f"5日外資 `{r.chips.foreign_5d_lots:+d}`張（`{_fs_s}`）｜ 5日投信 `{r.chips.trust_5d_lots:+d}`張（`{_ts_s}`）"
             )
+        tm_mc = (r.time_machine or {}).get("mc") if isinstance(r.time_machine, dict) else None
+        if isinstance(tm_mc, dict) and tm_mc.get("available"):
+            lines.append(
+                f"- **萬次模擬（10,000次歷史重抽樣 · {tm_mc.get('horizon_days', 10)}日）**："
+                f"萬次先觸目標 `{tm_mc.get('p_target_pct', 0)}%` ｜ 萬次先觸停損 `{tm_mc.get('p_stop_pct', 0)}%` ｜ "
+                f"萬次收紅勝率 `{tm_mc.get('p_green_pct', 0)}%` ｜ 萬次平均期望 `{tm_mc.get('avg_R', 0):+.3f}R` ｜ "
+                f"萬次中位價 `{tm_mc.get('median_close', 0)}`（P5 `{tm_mc.get('p5_close', 0)}` ~ P95 `{tm_mc.get('p95_close', 0)}`）｜ "
+                f"**{tm_mc.get('verdict_short', '')}**"
+            )
 
         if r.ai_draft:
             if r.ai_draft.thesis:

@@ -133,6 +133,34 @@ PRO_WORKBENCH_CSS = r"""
 @media (max-width: 980px) { .wb-fund-grid { grid-template-columns: 1fr; } }
 .wb-fund-svg { width: 100%; height: auto; display: block; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); }
 .wb-fund-foot { font-size: 12.5px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+
+/* 萬次模擬・進場前風控工作台 (day-trader-skill 深度整合) */
+.tm-ctrl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+@media (max-width: 960px) { .tm-ctrl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tm-fld { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.tm-fld input, .tm-fld select { padding: 5px 8px; font-size: 13px; border-radius: 6px; }
+.tm-kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+@media (max-width: 1100px) { .tm-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .tm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tm-kpi { background: var(--sub); border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; min-width: 0; }
+.tm-kpi .lbl { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-kpi .val { font-size: 18px; font-weight: 800; font-family: var(--font-mono); margin-top: 2px; }
+.tm-kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.tm-verdict-box { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--sub); margin-bottom: 10px; font-size: 13.5px; line-height: 1.5; }
+.tm-verdict-box.bull { border-color: rgba(248,113,113,0.45); background: var(--up-soft); }
+.tm-verdict-box.bear { border-color: rgba(52,211,153,0.45); background: var(--down-soft); }
+.tm-verdict-box.neutral { border-color: rgba(251,191,36,0.45); background: var(--warn-soft); }
+.tm-charts-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; margin-bottom: 10px; }
+@media (max-width: 980px) { .tm-charts-grid { grid-template-columns: 1fr; } }
+.tm-bottom-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 980px) { .tm-bottom-grid { grid-template-columns: 1fr; } }
+.tm-gate-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-weight: 800; font-size: 12.5px; font-family: var(--font-mono); }
+.tm-gate-PASS { background: rgba(16,185,129,0.18); color: #10b981; border: 1px solid rgba(16,185,129,0.5); }
+.tm-gate-WARN { background: rgba(245,158,11,0.18); color: #f59e0b; border: 1px solid rgba(245,158,11,0.5); }
+.tm-gate-BLOCK { background: rgba(239,68,68,0.18); color: #ef4444; border: 1px solid rgba(239,68,68,0.55); }
+.tm-check-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.tm-check-row:last-child { border-bottom: none; }
+.tm-setup-strip { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
 """
 
 
@@ -146,6 +174,7 @@ def render_workbench_subtabs_and_panes() -> tuple[str, str]:
         <button type="button" class="btn" data-wb-tab="radar">🧭 多維雷達與動能</button>
         <button type="button" class="btn" data-wb-tab="starlink">⭐ 產業星鏈</button>
         <button type="button" class="btn" data-wb-tab="fundamental">💰 基本面四圖</button>
+        <button type="button" class="btn" data-wb-tab="timemachine" title="萬次歷史K棒重抽樣模擬、5大形態、歷史回放與台股進場前風控倉位精算">⏱️ 萬次模擬・風控</button>
       </div>
       <div class="wb-tab-group">
         <button type="button" class="btn" id="wb-export-csv-btn" title="下載目前個股 250 日價量與法人明細 CSV">⬇️ CSV</button>
@@ -229,6 +258,67 @@ def render_workbench_subtabs_and_panes() -> tuple[str, str]:
         <button type="button" class="btn" id="wb-fund-refresh-btn">↻ 重新抓取官方基本面</button>
       </div>
       <div class="wb-fund-grid" id="wb-fund-content"></div>
+    </div>
+
+    <div id="wb-pane-timemachine" style="display:none;">
+      <div class="wb-toolbar no-print" style="justify-content:space-between;">
+        <div class="small"><b>⏱️ 萬次模擬・進場前風控工作台</b> <span class="dim">（從個股自身近一年真實日K重抽樣 10,000 次 · 停損優先保守原則 · 固定種子可重現）</span></div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="btn" id="tm-reset-btn" title="恢復為系統建議之進場／防守停損／目標價">↺ 恢復建議價位</button>
+          <button type="button" class="btn primary" id="tm-run-btn">⚡ 重新執行萬次模擬 (10,000次)</button>
+        </div>
+      </div>
+      <div class="tm-ctrl-grid no-print" id="tm-controls">
+        <label class="tm-fld">進場價 (NT$)
+          <input type="number" id="tm-in-entry" step="0.05" />
+        </label>
+        <label class="tm-fld">停損規則
+          <select id="tm-in-stop-rule">
+            <option value="default">預設防守停損位</option>
+            <option value="atr15">1.5 × ATR14</option>
+            <option value="atr20">2.0 × ATR14</option>
+            <option value="pct5">固定 -5% 停損</option>
+            <option value="pct8">固定 -8% 停損</option>
+            <option value="custom">自訂停損價</option>
+          </select>
+        </label>
+        <label class="tm-fld">停損價 (NT$)
+          <input type="number" id="tm-in-stop" step="0.05" />
+        </label>
+        <label class="tm-fld">目標倍數 / 目標價
+          <div style="display:flex;gap:4px;">
+            <select id="tm-in-target-rule" style="width:46%;">
+              <option value="default">預設目標</option>
+              <option value="1R">1R</option>
+              <option value="1.5R">1.5R</option>
+              <option value="2R">2R</option>
+              <option value="3R">3R</option>
+              <option value="custom">自訂</option>
+            </select>
+            <input type="number" id="tm-in-target" step="0.05" style="width:54%;" />
+          </div>
+        </label>
+        <label class="tm-fld">模擬持有天數 (交易日)
+          <select id="tm-in-horizon">
+            <option value="5">5 個交易日 (1週)</option>
+            <option value="10" selected>10 個交易日 (2週)</option>
+            <option value="20">20 個交易日 (1個月)</option>
+          </select>
+        </label>
+        <label class="tm-fld">帳戶總資金 (NT$)
+          <input type="number" id="tm-in-budget" value="500000" step="50000" min="10000" />
+        </label>
+        <label class="tm-fld">單筆最大容許虧損 (NT$)
+          <input type="number" id="tm-in-maxloss" value="10000" step="1000" min="500" />
+        </label>
+        <label class="tm-fld">單檔上限(%) / 最低風報比
+          <div style="display:flex;gap:4px;">
+            <input type="number" id="tm-in-maxpos" value="25" step="5" min="5" max="100" style="width:50%;" title="單檔最高佔總資金百分比" />
+            <input type="number" id="tm-in-minrr" value="1.5" step="0.1" min="0.5" max="5" style="width:50%;" title="風控閘門最低風報比門檻" />
+          </div>
+        </label>
+      </div>
+      <div id="wb-tm-content"></div>
     </div>
     """
     return subtabs_html, panes_html
@@ -1630,10 +1720,487 @@ PRO_WORKBENCH_JS = r"""
     }
   }
 
+  // --- 7B. 萬次模擬・歷史回放・5大形態・台股進場前風控工作台 ---
+  var tmLastCode = null;
+
+  function tmTickSizeJs(price) {
+    var p = Number(price || 0);
+    if (p < 10) return 0.01;
+    if (p < 50) return 0.05;
+    if (p < 100) return 0.1;
+    if (p < 500) return 0.5;
+    if (p < 1000) return 1.0;
+    return 5.0;
+  }
+
+  function tmTickRoundJs(price, dir) {
+    var p = Number(price || 0);
+    if (!isFinite(p) || p <= 0) return 0;
+    var tk = tmTickSizeJs(p);
+    var st = p / tk;
+    var v = dir === "down" ? Math.floor(st + 1e-9) * tk : (dir === "up" ? Math.ceil(st - 1e-9) * tk : Math.round(st) * tk);
+    return Math.round(Math.max(tk, v) * 100) / 100;
+  }
+
+  function tmMulberry32(seed) {
+    var a = (seed >>> 0) || 19;
+    return function() {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function tmPctSorted(sortedArr, q) {
+    if (!sortedArr.length) return 0;
+    var idx = Math.min(sortedArr.length - 1, Math.max(0, Math.floor(q * sortedArr.length)));
+    return sortedArr[idx];
+  }
+
+  function runClientTimeMachine10k(ohlc, entry, stop, target, horizonDays, replays, seed) {
+    var bars = (Array.isArray(ohlc) ? ohlc : []).filter(function(b) {
+      return Array.isArray(b) && b.length >= 4 && b[0] > 0 && b[1] > 0 && b[2] > 0 && b[3] > 0;
+    });
+    var H = Math.max(1, Math.min(60, parseInt(horizonDays, 10) || 10));
+    var N = Math.max(1000, Math.min(20000, parseInt(replays, 10) || 10000));
+    var E = Number(entry), SL = Number(stop), TP = Number(target);
+    if (bars.length < 21 || !(SL > 0 && SL < E && E < TP)) {
+      return { available: false, replays: N, seed: seed || 19, horizon_days: H, reason: "歷史日K不足20根或須滿足 停損價 < 進場價 < 目標價" };
+    }
+    var pool = [];
+    for (var i = 1; i < bars.length; i++) {
+      var pc = bars[i - 1][3];
+      if (!(pc > 0)) continue;
+      var cr = bars[i][3] / pc;
+      if (cr > 1.35 || cr < 0.65) continue;
+      pool.push([bars[i][0] / pc, Math.max(bars[i][1], bars[i][0], bars[i][3]) / pc, Math.min(bars[i][2], bars[i][0], bars[i][3]) / pc, cr]);
+    }
+    if (pool.length < 20) {
+      return { available: false, replays: N, seed: seed || 19, horizon_days: H, reason: "有效日K抽樣池不足 20 根" };
+    }
+    var rng = tmMulberry32(seed || 19);
+    var pLen = pool.length;
+    var risk = E - SL;
+    var rTarget = Math.round(((TP - E) / risk) * 10000) / 10000;
+    var nTarget = 0, nStop = 0, nNeither = 0, nGreen = 0, sumR = 0;
+    var closes = new Float64Array(N);
+    var ddArr = new Float64Array(N);
+    var bandCols = [];
+    for (var s0 = 0; s0 < H; s0++) bandCols.push(new Float64Array(N));
+
+    for (var n = 0; n < N; n++) {
+      var cur = E, minLo = E, st = 0;
+      for (var s = 0; s < H; s++) {
+        var rBar = pool[Math.floor(rng() * pLen)];
+        var hi = cur * rBar[1], lo = cur * rBar[2], cl = cur * rBar[3];
+        if (lo < minLo) minLo = lo;
+        if (st === 0) {
+          if (lo <= SL) st = -1;
+          else if (hi >= TP) st = 1;
+        }
+        cur = cl;
+        bandCols[s][n] = cur;
+      }
+      closes[n] = cur;
+      ddArr[n] = ((minLo - E) / E) * 100.0;
+      if (st === 1) { nTarget++; nGreen++; sumR += rTarget; }
+      else if (st === -1) { nStop++; sumR -= 1.0; }
+      else { nNeither++; if (cur > E) nGreen++; sumR += (cur - E) / risk; }
+    }
+
+    var bands = [[Math.round(E * 100) / 100, Math.round(E * 100) / 100, Math.round(E * 100) / 100, Math.round(E * 100) / 100, Math.round(E * 100) / 100]];
+    var qs = [0.05, 0.25, 0.50, 0.75, 0.95];
+    for (var s2 = 0; s2 < H; s2++) {
+      var col = Array.prototype.slice.call(bandCols[s2]).sort(function(a, b) { return a - b; });
+      bands.push(qs.map(function(q) { return Math.round(tmPctSorted(col, q) * 100) / 100; }));
+    }
+    var srtC = Array.prototype.slice.call(closes).sort(function(a, b) { return a - b; });
+    var srtDd = Array.prototype.slice.call(ddArr).sort(function(a, b) { return a - b; });
+    var pTarget = nTarget / N, pStop = nStop / N, pNeither = nNeither / N, pGreen = nGreen / N;
+    var avgR = Math.round((sumR / N) * 1000) / 1000;
+    var loH = Math.round(tmPctSorted(srtC, 0.01) * 100) / 100;
+    var hiH = Math.round(tmPctSorted(srtC, 0.99) * 100) / 100;
+    var bins = new Array(24).fill(0);
+    var bw = (hiH - loH) / 24;
+    for (var k = 0; k < srtC.length; k++) {
+      var bi = bw > 0 ? Math.floor((srtC[k] - loH) / bw) : 0;
+      if (bi >= 0 && bi < 24) bins[bi]++;
+    }
+
+    var decided = pTarget + pStop;
+    var breakeven = 1.0 / (1.0 + Math.max(0.05, rTarget));
+    var vShort = "萬次區間震盪", vLevel = "neutral", vText = "", vNotes = [];
+    var decShare = null, edgePp = null;
+    if (decided <= 1e-9) {
+      vText = "萬次模擬在 " + H + " 日內皆未觸及目標或停損，勝負完全取決於到期收盤價。";
+    } else {
+      var share = pTarget / decided;
+      edgePp = Math.round((share - breakeven) * 1000) / 10;
+      decShare = Math.round(share * 1000) / 10;
+      var oneR = Math.abs(rTarget - 1.0) < 0.02;
+      if (Math.abs(edgePp) < 5.0) { vShort = oneR ? "萬次接近丟硬幣" : "萬次接近損平"; vLevel = "coin_flip"; }
+      else if (Math.abs(edgePp) < 15.0) { vShort = edgePp > 0 ? "萬次略偏多" : "萬次略偏空"; vLevel = edgePp > 0 ? "lean_bull" : "lean_bear"; }
+      else { vShort = edgePp > 0 ? "萬次顯著偏多" : "萬次顯著偏空"; vLevel = edgePp > 0 ? "strong_bull" : "strong_bear"; }
+      vText = vShort + "：在 " + rTarget.toFixed(2) + "R 風報比下，已分勝負路徑須達 " + (breakeven * 100).toFixed(1) + "% 先觸目標才損平，萬次實測為 " + decShare.toFixed(1) + "%（優勢 " + (edgePp >= 0 ? "+" : "") + edgePp.toFixed(1) + "pp；先觸目標 " + (pTarget * 100).toFixed(1) + "% vs 先觸停損 " + (pStop * 100).toFixed(1) + "%）。";
+      if (pNeither * 100 > 40.0) vNotes.push("萬次模擬有 " + (pNeither * 100).toFixed(1) + "% 在 " + H + " 個交易日到期時仍未觸價，最終損益取決於到期收盤。");
+      if (Math.abs(edgePp) >= 5.0 && avgR !== 0 && ((avgR > 0) !== (edgePp > 0))) vNotes.push("萬次平均期望為 " + (avgR >= 0 ? "+" : "") + avgR.toFixed(3) + "R，與先觸價勝率方向相反：未觸價到期路徑拉動了整體期望值。");
+    }
+
+    return {
+      available: true, replays: N, seed: seed || 19, horizon_days: H, pool_bars: pLen,
+      p_target: Math.round(pTarget * 10000) / 10000, p_stop: Math.round(pStop * 10000) / 10000,
+      p_neither: Math.round(pNeither * 10000) / 10000, p_green: Math.round(pGreen * 10000) / 10000,
+      p_target_pct: Math.round(pTarget * 1000) / 10, p_stop_pct: Math.round(pStop * 1000) / 10,
+      p_neither_pct: Math.round(pNeither * 1000) / 10, p_green_pct: Math.round(pGreen * 1000) / 10,
+      avg_R: avgR, r_at_target: Math.round(rTarget * 100) / 100,
+      breakeven_win_pct: Math.round(breakeven * 1000) / 10, decided_target_share_pct: decShare, edge_pp: edgePp,
+      median_close: Math.round(tmPctSorted(srtC, 0.50) * 100) / 100,
+      p5_close: Math.round(tmPctSorted(srtC, 0.05) * 100) / 100,
+      p25_close: Math.round(tmPctSorted(srtC, 0.25) * 100) / 100,
+      p75_close: Math.round(tmPctSorted(srtC, 0.75) * 100) / 100,
+      p95_close: Math.round(tmPctSorted(srtC, 0.95) * 100) / 100,
+      max_dd_p95_pct: Math.round(tmPctSorted(srtDd, 0.05) * 100) / 100,
+      bands: bands, hist: { lo: loH, hi: hiH, bins: bins },
+      verdict_short: vShort, verdict_level: vLevel, verdict: vText, verdict_notes: vNotes
+    };
+  }
+
+  function runHistReplayJs(ohlc, dates, stopPct, targetR, horizonDays) {
+    var bars = (Array.isArray(ohlc) ? ohlc : []).filter(function(b) { return Array.isArray(b) && b.length >= 4 && b[3] > 0; });
+    var n = bars.length, H = Math.max(1, Math.min(60, parseInt(horizonDays, 10) || 10));
+    if (n < H + 5 || !(stopPct > 0) || !(targetR > 0)) return { sessions: n, triggered: 0, target: 0, stop: 0, close: 0, green: 0, win_rate_pct: null, avg_R: null, trades: [] };
+    var frac = stopPct / 100.0, trades = [], i = 0;
+    while (i < n - H) {
+      var e = bars[i][3], sl = e * (1 - frac), risk = e - sl;
+      if (!(risk > 0)) { i++; continue; }
+      var tp = e + targetR * risk, oc = "close", ex = i + H;
+      for (var j = i + 1; j < Math.min(n, i + H + 1); j++) {
+        if (bars[j][2] <= sl) { oc = "stop"; ex = j; break; }
+        if (bars[j][1] >= tp) { oc = "target"; ex = j; break; }
+      }
+      var rv = oc === "target" ? targetR : (oc === "stop" ? -1.0 : (bars[ex][3] - e) / risk);
+      trades.push({ date: (dates && dates[i]) ? String(dates[i]) : ("T-" + (n - i)), entry: Math.round(e * 100) / 100, stop: Math.round(sl * 100) / 100, target: Math.round(tp * 100) / 100, outcome: oc, R: Math.round(rv * 100) / 100 });
+      i = ex + 1;
+    }
+    var trig = trades.length;
+    var nt = trades.filter(function(x) { return x.outcome === "target"; }).length;
+    var ns = trades.filter(function(x) { return x.outcome === "stop"; }).length;
+    var nc = trades.filter(function(x) { return x.outcome === "close"; }).length;
+    var ng = trades.filter(function(x) { return x.R > 0; }).length;
+    var avgR = trig ? Math.round((trades.reduce(function(a, x) { return a + x.R; }, 0) / trig) * 1000) / 1000 : null;
+    return { sessions: n, triggered: trig, target: nt, stop: ns, close: nc, green: ng, win_rate_pct: trig ? Math.round((ng / trig) * 1000) / 10 : null, avg_R: avgR, trades: trades.slice(-10) };
+  }
+
+  function evaluateTmPretradeJs(entry, stop, target, budgetNtd, maxLossNtd, maxPosPct, minRr, pack, mc) {
+    var E = Number(entry), SL = Number(stop), TP = Number(target);
+    var budget = Math.max(0, Number(budgetNtd || 500000));
+    var maxLoss = Math.max(0, Number(maxLossNtd || 10000));
+    var maxPos = Math.max(5, Math.min(100, Number(maxPosPct || 25)));
+    var minR = Math.max(0.5, Number(minRr || 1.5));
+    var isEtf = !!(pack && String(pack.code || splitActiveCode || "").indexOf("00") === 0);
+    var taxRate = isEtf ? 0.001 : 0.003;
+    var effFee = 0.001425 * 0.6;
+    var blocks = [], warns = [], checks = [];
+    if (!(SL > 0 && SL < E && E < TP)) {
+      blocks.push("多單價位必須滿足 停損價 < 進場價 < 目標價");
+      return { status: "BLOCK", blocks: blocks, warnings: warns, checks: [{ name: "價位結構", status: "BLOCK", detail: blocks[0] }], sizing: { shares: 0, lots: 0, odd_shares: 0, gross_buy_ntd: 0, pos_weight_pct: 0, est_max_loss_ntd: 0, est_net_profit_ntd: 0, net_rr: 0, binding_limit: "價位無效" } };
+    }
+    var risk = E - SL, rr = Math.round(((TP - E) / risk) * 100) / 100, rPct = Math.round((risk / E) * 10000) / 100;
+    if (rPct < 0.5) { blocks.push("停損距離過窄 (" + rPct.toFixed(2) + "% < 0.5%)"); checks.push({ name: "停損結構", status: "BLOCK", detail: "風險幅過窄" }); }
+    else if (rPct > 15.0) { warns.push("停損距離偏寬 (" + rPct.toFixed(1) + "% > 15%)"); checks.push({ name: "停損結構", status: "WARN", detail: "風險幅偏寬 -" + rPct.toFixed(1) + "%" }); }
+    else checks.push({ name: "停損結構", status: "PASS", detail: "每股風險 " + risk.toFixed(2) + " 元 (-" + rPct.toFixed(2) + "%)" });
+
+    if (rr < minR) { blocks.push("風報比 " + rr.toFixed(2) + "x 低於門檻 " + minR.toFixed(2) + "x"); checks.push({ name: "風報比", status: "BLOCK", detail: rr.toFixed(2) + "x < " + minR.toFixed(2) + "x" }); }
+    else checks.push({ name: "風報比", status: "PASS", detail: rr.toFixed(2) + "x ≥ " + minR.toFixed(2) + "x" });
+
+    var costStopPerSh = risk + E * effFee + SL * (effFee + taxRate);
+    var shLoss = Math.floor(maxLoss / Math.max(0.01, costStopPerSh));
+    var shPos = Math.floor((budget * maxPos / 100.0) / (E * (1 + effFee)));
+    var shCash = Math.floor((budget * 0.90) / (E * (1 + effFee)));
+    var cands = [["單筆最大虧損上限", shLoss], ["單檔權重上限(" + maxPos + "%)", shPos], ["現金緩衝(10%)", shCash]];
+    cands.sort(function(a, b) { return a[1] - b[1]; });
+    var bindLbl = cands[0][0], shares = Math.max(0, cands[0][1]);
+    var lots = Math.floor(shares / 1000), odd = shares % 1000;
+    var grossBuy = Math.round(shares * E);
+    var buyFee = shares > 0 ? Math.max(20, Math.round(grossBuy * effFee)) : 0;
+    var slGross = Math.round(shares * SL), slFee = shares > 0 ? Math.max(20, Math.round(slGross * effFee)) : 0, slTax = shares > 0 ? Math.round(slGross * taxRate) : 0;
+    var estMaxLoss = shares > 0 ? ((grossBuy + buyFee) - (slGross - slFee - slTax)) : 0;
+    var tpGross = Math.round(shares * TP), tpFee = shares > 0 ? Math.max(20, Math.round(tpGross * effFee)) : 0, tpTax = shares > 0 ? Math.round(tpGross * taxRate) : 0;
+    var estNetProfit = shares > 0 ? ((tpGross - tpFee - tpTax) - (grossBuy + buyFee)) : 0;
+    var posW = budget > 0 ? Math.round((grossBuy / budget) * 1000) / 10 : 0;
+    if (shares <= 0) { blocks.push("依單筆最大虧損與資金上限，可買股數為 0 股"); checks.push({ name: "倉位與虧損額度", status: "BLOCK", detail: "可買股數 0 股" }); }
+    else checks.push({ name: "倉位與虧損額度", status: "PASS", detail: shares.toLocaleString() + " 股 (" + lots + "張+" + odd + "股，受限於" + bindLbl + ")" });
+
+    var alerts = (pack && Array.isArray(pack.alerts)) ? pack.alerts : [];
+    var isDisp = alerts.some(function(a) { return a && a.type === "disposal"; });
+    var isNot = alerts.some(function(a) { return a && a.type === "notice"; });
+    var hasRf = !!(pack && Array.isArray(pack.red_flags) && pack.red_flags.length);
+    if (isDisp || hasRf) { blocks.push("處置股或重大紅旗警示"); checks.push({ name: "監理排雷", status: "BLOCK", detail: "處置／紅旗攔截" }); }
+    else if (isNot) { warns.push("官方注意股，短線波動大"); checks.push({ name: "監理排雷", status: "WARN", detail: "官方注意股" }); }
+    else checks.push({ name: "監理排雷", status: "PASS", detail: "無處置或重大紅旗" });
+
+    if (mc && mc.available) {
+      var ar = Number(mc.avg_R || 0);
+      if (mc.verdict_level === "strong_bear" || ar <= -0.15) {
+        blocks.push("萬次模擬顯著不利（" + mc.verdict_short + "，萬次期望 " + (ar >= 0 ? "+" : "") + ar.toFixed(3) + "R）");
+        checks.push({ name: "萬次模擬檢驗", status: "BLOCK", detail: mc.verdict_short + " · " + (ar >= 0 ? "+" : "") + ar.toFixed(3) + "R" });
+      } else if (mc.verdict_level === "lean_bear" || mc.verdict_level === "coin_flip" || ar < 0) {
+        warns.push("萬次模擬優勢有限（" + mc.verdict_short + "，萬次期望 " + (ar >= 0 ? "+" : "") + ar.toFixed(3) + "R）");
+        checks.push({ name: "萬次模擬檢驗", status: "WARN", detail: mc.verdict_short + " · " + (ar >= 0 ? "+" : "") + ar.toFixed(3) + "R" });
+      } else {
+        checks.push({ name: "萬次模擬檢驗", status: "PASS", detail: mc.verdict_short + " · " + (ar >= 0 ? "+" : "") + ar.toFixed(3) + "R" });
+      }
+    }
+    var status = blocks.length ? "BLOCK" : (warns.length ? "WARN" : "PASS");
+    return { status: status, blocks: blocks, warnings: warns, checks: checks, sizing: { shares: shares, lots: lots, odd_shares: odd, binding_limit: bindLbl, gross_buy_ntd: grossBuy, pos_weight_pct: posW, est_max_loss_ntd: estMaxLoss, est_net_profit_ntd: estNetProfit, net_rr: estMaxLoss > 0 ? Math.round((estNetProfit / estMaxLoss) * 100) / 100 : 0 } };
+  }
+
+  function renderTmFanChartSvg(mc, entry, stop, target) {
+    var bands = (mc && Array.isArray(mc.bands)) ? mc.bands : [];
+    if (bands.length < 2) return '<div class="small dim">資料不足以繪製萬次扇形圖</div>';
+    var W = 560, H = 240, padL = 52, padR = 56, padT = 22, padB = 28;
+    var vals = [entry, stop, target];
+    bands.forEach(function(b) { vals.push(b[0], b[4]); });
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var span = (hi - lo) || 1;
+    lo -= span * 0.06; hi += span * 0.06;
+    var n = bands.length - 1;
+    var xOf = function(i) { return padL + (i / n) * (W - padL - padR); };
+    var yOf = function(v) { return padT + ((hi - v) / (hi - lo)) * (H - padT - padB); };
+
+    var poly = function(hiIdx, loIdx) {
+      var pts = [];
+      for (var i = 0; i <= n; i++) pts.push(xOf(i).toFixed(1) + "," + yOf(bands[i][hiIdx]).toFixed(1));
+      for (var j = n; j >= 0; j--) pts.push(xOf(j).toFixed(1) + "," + yOf(bands[j][loIdx]).toFixed(1));
+      return pts.join(" ");
+    };
+    var medPts = [];
+    for (var m = 0; m <= n; m++) medPts.push(xOf(m).toFixed(1) + "," + yOf(bands[m][2]).toFixed(1));
+
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;" aria-label="萬次模擬機率扇形圖">';
+    // 水平參考格線
+    for (var g = 0; g <= 4; g++) {
+      var gv = lo + (hi - lo) * (g / 4);
+      var gy = yOf(gv).toFixed(1);
+      svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="var(--border)" stroke-width="0.8"/>';
+      svg += '<text x="' + (padL - 5) + '" y="' + (Number(gy) + 3.5) + '" text-anchor="end" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">' + gv.toFixed(1) + '</text>';
+    }
+    // P5-P95 (90%) & P25-P75 (50%) 機率扇形帶
+    svg += '<polygon points="' + poly(4, 0) + '" fill="rgba(59,130,246,0.16)" stroke="none"/>';
+    svg += '<polygon points="' + poly(3, 1) + '" fill="rgba(59,130,246,0.32)" stroke="none"/>';
+    svg += '<polyline points="' + medPts.join(" ") + '" fill="none" stroke="var(--accent-hi)" stroke-width="2.2"/>';
+
+    // 目標 / 進場 / 停損線
+    var lines = [
+      { v: target, c: "var(--up)", lbl: "目標 " + target.toFixed(1), dash: "5,3" },
+      { v: entry, c: "var(--ink-2)", lbl: "進場 " + entry.toFixed(1), dash: "2,2" },
+      { v: stop, c: "var(--down)", lbl: "停損 " + stop.toFixed(1), dash: "5,3" }
+    ];
+    lines.forEach(function(ln) {
+      var yy = yOf(ln.v).toFixed(1);
+      svg += '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" stroke="' + ln.c + '" stroke-width="1.3" stroke-dasharray="' + ln.dash + '"/>';
+      svg += '<text x="' + (W - padR + 4) + '" y="' + (Number(yy) + 3.5) + '" font-size="10" font-weight="700" fill="' + ln.c + '" font-family="var(--font-mono)">' + ln.lbl + '</text>';
+    });
+    // X 軸標籤
+    [0, Math.floor(n / 2), n].forEach(function(ti) {
+      svg += '<text x="' + xOf(ti).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">T+' + ti + '日</text>';
+    });
+    svg += '<text x="' + padL + '" y="13" font-size="10.5" font-weight="700" fill="var(--ink-2)">萬次機率扇形帶（深藍50% · 淺藍90% · 實線中位數）</text>';
+    svg += '</svg>';
+    return svg;
+  }
+
+  function renderTmHistSvg(mc, entry, stop, target) {
+    var h = mc && mc.hist;
+    if (!h || !Array.isArray(h.bins) || !h.bins.length) return '<div class="small dim">無終值分布資料</div>';
+    var W = 400, H = 240, padL = 34, padR = 14, padT = 24, padB = 34;
+    var bins = h.bins, nb = bins.length, maxC = Math.max.apply(null, bins) || 1;
+    var lo = Number(h.lo), hi = Number(h.hi), span = (hi - lo) || 1;
+    var barW = (W - padL - padR) / nb;
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;" aria-label="萬次到期終值分布直方圖">';
+    for (var i = 0; i < nb; i++) {
+      var midP = lo + ((i + 0.5) / nb) * span;
+      var bh = (bins[i] / maxC) * (H - padT - padB);
+      var bx = padL + i * barW;
+      var by = H - padB - bh;
+      var fill = midP >= entry ? "rgba(239,68,68,0.68)" : "rgba(16,185,129,0.65)";
+      svg += '<rect x="' + (bx + 1).toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + Math.max(2, barW - 2).toFixed(1) + '" height="' + Math.max(1, bh).toFixed(1) + '" rx="2" fill="' + fill + '"><title>' + midP.toFixed(2) + ' 元：' + bins[i] + ' 次</title></rect>';
+    }
+    var markX = function(v, col, lbl) {
+      if (v < lo || v > hi) return;
+      var xx = padL + ((v - lo) / span) * (W - padL - padR);
+      svg += '<line x1="' + xx.toFixed(1) + '" y1="' + padT + '" x2="' + xx.toFixed(1) + '" y2="' + (H - padB) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="4,2"/>';
+      svg += '<text x="' + xx.toFixed(1) + '" y="' + (H - padB + 12) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="' + col + '">' + lbl + '</text>';
+    };
+    markX(stop, "var(--down)", "停損");
+    markX(entry, "var(--ink)", "進場");
+    markX(target, "var(--up)", "目標");
+    svg += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">P1 ' + lo.toFixed(1) + '</text>';
+    svg += '<text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">P99 ' + hi.toFixed(1) + '</text>';
+    svg += '<text x="' + padL + '" y="14" font-size="10.5" font-weight="700" fill="var(--ink-2)">萬次到期價格分布（紅獲利／綠虧損）</text>';
+    svg += '</svg>';
+    return svg;
+  }
+
+  function syncTmInputsForStock(code, forceReset) {
+    var p = STOCK_SERIES && STOCK_SERIES[code];
+    if (!p) return;
+    var inE = document.getElementById("tm-in-entry");
+    var inSR = document.getElementById("tm-in-stop-rule");
+    var inSL = document.getElementById("tm-in-stop");
+    var inTR = document.getElementById("tm-in-target-rule");
+    var inTP = document.getElementById("tm-in-target");
+    if (!inE || !inSL || !inTP) return;
+    if (!forceReset && tmLastCode === code) return;
+    tmLastCode = code;
+    var plan = (p.tm && p.tm.plan && p.tm.plan.valid) ? p.tm.plan : null;
+    var e = plan ? Number(plan.entry) : tmTickRoundJs(p.close || 100, "nearest");
+    var sl = plan ? Number(plan.stop) : (p.ref_stop && p.ref_stop < e ? Number(p.ref_stop) : tmTickRoundJs(e * 0.94, "down"));
+    var tp = plan ? Number(plan.target) : (p.ref_target && p.ref_target > e ? Number(p.ref_target) : tmTickRoundJs(e + 2 * (e - sl), "up"));
+    inE.value = e.toFixed(2);
+    inSL.value = sl.toFixed(2);
+    inTP.value = tp.toFixed(2);
+    if (inSR) inSR.value = "default";
+    if (inTR) inTR.value = "default";
+  }
+
+  function applyTmRuleSelectors(code) {
+    var p = STOCK_SERIES && STOCK_SERIES[code];
+    var inE = document.getElementById("tm-in-entry");
+    var inSR = document.getElementById("tm-in-stop-rule");
+    var inSL = document.getElementById("tm-in-stop");
+    var inTR = document.getElementById("tm-in-target-rule");
+    var inTP = document.getElementById("tm-in-target");
+    if (!p || !inE || !inSL || !inTP) return;
+    var e = Number(inE.value || p.close || 0);
+    if (!(e > 0)) return;
+    var sr = inSR ? inSR.value : "default";
+    var atr = Number(p.atr14 || 0);
+    if (sr === "default") {
+      var dSl = (p.tm && p.tm.plan && p.tm.plan.stop) ? Number(p.tm.plan.stop) : (p.ref_stop || e * 0.94);
+      inSL.value = tmTickRoundJs(dSl < e ? dSl : e * 0.94, "down").toFixed(2);
+    } else if (sr === "atr15") {
+      inSL.value = tmTickRoundJs(e - (atr > 0 ? 1.5 * atr : e * 0.045), "down").toFixed(2);
+    } else if (sr === "atr20") {
+      inSL.value = tmTickRoundJs(e - (atr > 0 ? 2.0 * atr : e * 0.06), "down").toFixed(2);
+    } else if (sr === "pct5") {
+      inSL.value = tmTickRoundJs(e * 0.95, "down").toFixed(2);
+    } else if (sr === "pct8") {
+      inSL.value = tmTickRoundJs(e * 0.92, "down").toFixed(2);
+    }
+    var sl = Number(inSL.value || 0);
+    var risk = Math.max(0.01, e - sl);
+    var tr = inTR ? inTR.value : "default";
+    if (tr === "default") {
+      var dTp = (p.tm && p.tm.plan && p.tm.plan.target) ? Number(p.tm.plan.target) : (p.ref_target || e + 2 * risk);
+      inTP.value = tmTickRoundJs(dTp > e ? dTp : e + 2 * risk, "up").toFixed(2);
+    } else if (tr === "1R" || tr === "1.5R" || tr === "2R" || tr === "3R") {
+      var rm = parseFloat(tr);
+      inTP.value = tmTickRoundJs(e + rm * risk, "up").toFixed(2);
+    }
+  }
+
+  function renderWbTimeMachine(code, forceCustomRun) {
+    var box = document.getElementById("wb-tm-content");
+    if (!box) return;
+    var p = STOCK_SERIES && STOCK_SERIES[code];
+    if (!p) { box.innerHTML = '<div class="warn-box">找不到個股歷史日K資料</div>'; return; }
+    syncTmInputsForStock(code, false);
+
+    var entry = Number((document.getElementById("tm-in-entry") || {}).value || p.close || 0);
+    var stop = Number((document.getElementById("tm-in-stop") || {}).value || 0);
+    var target = Number((document.getElementById("tm-in-target") || {}).value || 0);
+    var horizon = parseInt((document.getElementById("tm-in-horizon") || {}).value, 10) || 10;
+    var budget = Number((document.getElementById("tm-in-budget") || {}).value || 500000);
+    var maxLoss = Number((document.getElementById("tm-in-maxloss") || {}).value || 10000);
+    var maxPos = Number((document.getElementById("tm-in-maxpos") || {}).value || 25);
+    var minRr = Number((document.getElementById("tm-in-minrr") || {}).value || 1.5);
+
+    var usePre = (!forceCustomRun && p.tm && p.tm.available && p.tm.plan &&
+      Math.abs(Number(p.tm.plan.entry) - entry) < 0.01 &&
+      Math.abs(Number(p.tm.plan.stop) - stop) < 0.01 &&
+      Math.abs(Number(p.tm.plan.target) - target) < 0.01 &&
+      Number(p.tm.mc.horizon_days) === horizon);
+
+    var mc = usePre ? p.tm.mc : runClientTimeMachine10k(p.ohlc, entry, stop, target, horizon, 10000, 19);
+    var riskPct = (entry > 0 && stop > 0 && entry > stop) ? ((entry - stop) / entry * 100.0) : 0;
+    var rMult = (entry > stop && target > entry) ? ((target - entry) / (entry - stop)) : 0;
+    var hist = usePre ? p.tm.history : runHistReplayJs(p.ohlc, p.dates, riskPct, rMult, horizon);
+    var pretrade = evaluateTmPretradeJs(entry, stop, target, budget, maxLoss, maxPos, minRr, p, mc);
+    var setups = (p.tm && Array.isArray(p.tm.setups)) ? p.tm.setups : [];
+
+    var setupHtml = '<div class="tm-setup-strip"><span class="small dim" style="font-weight:600;">🔍 日線經典形態掃描：</span>' +
+      (setups.length
+        ? setups.map(function(s) { return '<span class="wb-pat-pill ' + escHtml(s.tone || "bull") + '" title="' + escHtml(s.detail || "") + '">' + escHtml(s.label) + '</span>'; }).join("")
+        : '<span class="small dim">今日無特殊突破／旗形／超賣反彈觸發（正常整理）</span>') +
+      '</div>';
+
+    if (!mc || !mc.available) {
+      box.innerHTML = setupHtml + '<div class="warn-box">⚠️ 無法執行萬次模擬：' + escHtml((mc && mc.reason) || "請確認停損價 < 進場價 < 目標價且歷史日K ≥ 20 根") + '</div>';
+      return;
+    }
+
+    var vTone = (mc.verdict_level === "strong_bull" || mc.verdict_level === "lean_bull") ? "bull"
+      : ((mc.verdict_level === "strong_bear" || mc.verdict_level === "lean_bear") ? "bear" : "neutral");
+    var notesHtml = (Array.isArray(mc.verdict_notes) && mc.verdict_notes.length)
+      ? ('<div class="small dim" style="margin-top:4px;">' + mc.verdict_notes.map(function(x) { return "• " + escHtml(x); }).join("<br/>") + '</div>')
+      : "";
+
+    var kpiHtml = '<div class="tm-kpi-grid">' +
+      '<div class="tm-kpi"><div class="lbl">萬次先觸目標</div><div class="val up">' + Number(mc.p_target_pct).toFixed(1) + '%</div><div class="sub">損平門檻 ' + Number(mc.breakeven_win_pct || 50).toFixed(1) + '%</div></div>' +
+      '<div class="tm-kpi"><div class="lbl">萬次先觸停損</div><div class="val down">' + Number(mc.p_stop_pct).toFixed(1) + '%</div><div class="sub">保守停損優先判定</div></div>' +
+      '<div class="tm-kpi"><div class="lbl">萬次收紅勝率</div><div class="val ' + (mc.p_green_pct >= 50 ? "up" : "down") + '">' + Number(mc.p_green_pct).toFixed(1) + '%</div><div class="sub">未觸價 ' + Number(mc.p_neither_pct).toFixed(1) + '%</div></div>' +
+      '<div class="tm-kpi"><div class="lbl">萬次平均期望R</div><div class="val ' + (mc.avg_R > 0 ? "up" : (mc.avg_R < 0 ? "down" : "")) + '">' + (mc.avg_R >= 0 ? "+" : "") + Number(mc.avg_R).toFixed(3) + 'R</div><div class="sub">目標倍數 ' + Number(mc.r_at_target).toFixed(2) + 'R</div></div>' +
+      '<div class="tm-kpi"><div class="lbl">萬次到期中位價</div><div class="val">' + Number(mc.median_close).toFixed(2) + '</div><div class="sub">P5 ' + Number(mc.p5_close).toFixed(1) + ' ~ P95 ' + Number(mc.p95_close).toFixed(1) + '</div></div>' +
+      '<div class="tm-kpi"><div class="lbl">萬次P95最大回撤</div><div class="val down">' + Number(mc.max_dd_p95_pct).toFixed(1) + '%</div><div class="sub">樣本池 ' + mc.pool_bars + ' 根日K</div></div>' +
+      '</div>';
+
+    var verdictHtml = '<div class="tm-verdict-box ' + vTone + '">' +
+      '<div><b>🎯 ' + escHtml(mc.verdict) + '</b></div>' + notesHtml +
+      '<div class="small dim" style="margin-top:4px;">註：萬次模擬以 ' + escHtml(code) + ' 自身近 ' + mc.pool_bars + ' 根歷史日K重抽樣 ' + Number(mc.replays).toLocaleString() + ' 次（Seed ' + mc.seed + ' 可重現）；屬風險現實檢驗，非未來漲跌保證。</div>' +
+      '</div>';
+
+    var chartsHtml = '<div class="tm-charts-grid">' +
+      '<div class="wb-card">' + renderTmFanChartSvg(mc, entry, stop, target) + '</div>' +
+      '<div class="wb-card">' + renderTmHistSvg(mc, entry, stop, target) + '</div>' +
+      '</div>';
+
+    // 左下：歷史同規則真實回放
+    var histRows = (hist && Array.isArray(hist.trades) && hist.trades.length)
+      ? hist.trades.slice().reverse().slice(0, 6).map(function(tr) {
+          var ocLbl = tr.outcome === "target" ? '<span class="badge ok">觸目標</span>' : (tr.outcome === "stop" ? '<span class="badge bad">觸停損</span>' : '<span class="badge">到期收</span>');
+          return '<tr><td class="l mono">' + escHtml(tr.date) + '</td><td class="mono">' + Number(tr.entry).toFixed(1) + '</td><td>' + ocLbl + '</td><td class="mono ' + (tr.R > 0 ? "up" : "down") + '">' + (tr.R >= 0 ? "+" : "") + Number(tr.R).toFixed(2) + 'R</td></tr>';
+        }).join("")
+      : '<tr><td colspan="4" class="l dim">歷史樣本不足</td></tr>';
+
+    var histHtml = '<div class="wb-card">' +
+      '<div class="wb-card-title"><span>📜 同規則近一年真實歷史回放（對照萬次模擬）</span><span class="small mono dim">共 ' + (hist ? hist.triggered : 0) + ' 次</span></div>' +
+      '<div class="small mono" style="margin-bottom:8px;">觸目標 <b class="up">' + (hist ? hist.target : 0) + '</b> ｜ 觸停損 <b class="down">' + (hist ? hist.stop : 0) + '</b> ｜ 到期收 <b>' + (hist ? hist.close : 0) + '</b> ｜ 歷史勝率 <b>' + (hist && hist.win_rate_pct !== null ? hist.win_rate_pct + "%" : "–") + '</b> ｜ 歷史均R <b>' + (hist && hist.avg_R !== null ? ((hist.avg_R >= 0 ? "+" : "") + hist.avg_R.toFixed(3) + "R") : "–") + '</b></div>' +
+      '<table style="font-size:12px;"><thead><tr><th class="l">進場日</th><th>進場價</th><th>結果</th><th>報酬R</th></tr></thead><tbody>' + histRows + '</tbody></table>' +
+      '</div>';
+
+    // 右下：台股倉位精算 ＋ 進場前風控閘門
+    var sz = pretrade.sizing || {};
+    var checksHtml = (pretrade.checks || []).map(function(ck) {
+      return '<div class="tm-check-row"><span><b>' + escHtml(ck.name) + '</b></span><span class="small mono">' + escHtml(ck.detail) + ' <span class="tm-gate-badge tm-gate-' + escHtml(ck.status) + '" style="padding:0 6px;font-size:11px;">' + escHtml(ck.status) + '</span></span></div>';
+    }).join("");
+    var gateHtml = '<div class="wb-card">' +
+      '<div class="wb-card-title"><span>🛡️ 台股倉位精算 ＆ 進場前風控閘門</span><span class="tm-gate-badge tm-gate-' + escHtml(pretrade.status) + '">' + escHtml(pretrade.status) + '</span></div>' +
+      '<div class="small mono" style="margin-bottom:8px;padding:7px 9px;border-radius:7px;background:var(--surface);border:1px solid var(--border);">' +
+      '建議買進：<b>' + Number(sz.shares || 0).toLocaleString() + ' 股</b>（<b>' + (sz.lots || 0) + ' 張 + ' + (sz.odd_shares || 0) + ' 股</b> · 金額 NT$' + Number(sz.gross_buy_ntd || 0).toLocaleString() + ' · 佔資金 ' + (sz.pos_weight_pct || 0) + '%）<br/>' +
+      '停損實虧(含稅費)：<b class="down">-NT$' + Number(sz.est_max_loss_ntd || 0).toLocaleString() + '</b> ｜ 達標淨利(含稅費)：<b class="up">+NT$' + Number(sz.est_net_profit_ntd || 0).toLocaleString() + '</b>（稅後淨風報 <b>' + (sz.net_rr || 0) + 'x</b>）' +
+      '</div>' +
+      checksHtml +
+      '</div>';
+
+    box.innerHTML = setupHtml + kpiHtml + verdictHtml + chartsHtml + '<div class="tm-bottom-grid">' + histHtml + gateHtml + '</div>';
+  }
+
   // --- 8. 工作台分頁切換與事件繫結 ---
   function renderActiveWorkbenchTab(code) {
     if (!code) return;
-    ["basic", "lab", "radar", "starlink", "fundamental"].forEach(function(t) {
+    ["basic", "lab", "radar", "starlink", "fundamental", "timemachine"].forEach(function(t) {
       var el = document.getElementById(t === "basic" ? "split-basic-pane" : ("wb-pane-" + t));
       if (el) el.style.display = (t === wbActiveTab) ? "" : "none";
     });
@@ -1647,6 +2214,7 @@ PRO_WORKBENCH_JS = r"""
     else if (wbActiveTab === "radar") renderWbRadar(code);
     else if (wbActiveTab === "starlink") renderWbStarlink(code);
     else if (wbActiveTab === "fundamental") renderWbFundamental(code, false);
+    else if (wbActiveTab === "timemachine") renderWbTimeMachine(code, false);
   }
   window.renderActiveWorkbenchTab = renderActiveWorkbenchTab;
 
@@ -1780,4 +2348,46 @@ PRO_WORKBENCH_JS = r"""
       if (splitActiveCode) renderWbFundamental(splitActiveCode, true);
     });
   }
+
+  var tmRunBtn = document.getElementById("tm-run-btn");
+  if (tmRunBtn) {
+    tmRunBtn.addEventListener("click", function() {
+      if (splitActiveCode) {
+        renderWbTimeMachine(splitActiveCode, true);
+        showToast("⚡ 已完成 " + splitActiveCode + " 萬次模擬 (10,000次) 與進場前風控檢驗");
+      }
+    });
+  }
+  var tmResetBtn = document.getElementById("tm-reset-btn");
+  if (tmResetBtn) {
+    tmResetBtn.addEventListener("click", function() {
+      if (splitActiveCode) {
+        syncTmInputsForStock(splitActiveCode, true);
+        renderWbTimeMachine(splitActiveCode, false);
+      }
+    });
+  }
+  var tmStopSel = document.getElementById("tm-in-stop-rule");
+  var tmTargetSel = document.getElementById("tm-in-target-rule");
+  var tmHorizonSel = document.getElementById("tm-in-horizon");
+  [tmStopSel, tmTargetSel].forEach(function(el) {
+    if (el) el.addEventListener("change", function() {
+      if (splitActiveCode) {
+        applyTmRuleSelectors(splitActiveCode);
+        renderWbTimeMachine(splitActiveCode, true);
+      }
+    });
+  });
+  if (tmHorizonSel) {
+    tmHorizonSel.addEventListener("change", function() {
+      if (splitActiveCode) renderWbTimeMachine(splitActiveCode, true);
+    });
+  }
+  ["tm-in-stop", "tm-in-target"].forEach(function(id) {
+    var inp = document.getElementById(id);
+    if (inp) inp.addEventListener("input", function() {
+      var sel = document.getElementById(id === "tm-in-stop" ? "tm-in-stop-rule" : "tm-in-target-rule");
+      if (sel) sel.value = "custom";
+    });
+  });
 """

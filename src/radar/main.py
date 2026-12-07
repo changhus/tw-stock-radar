@@ -23,6 +23,7 @@ from radar.engines.scoring import (
     extract_series_1y,
 )
 from radar.engines.screener import apply_technical_audit_to_screener, screen_quality_trend_stocks
+from radar.engines.time_machine import build_stock_time_machine_pack
 from radar.engines.dsa_bridge import build_dsa_bridge_export, write_dsa_bridge_export
 from radar.engines.technicals import compute_technicals
 from radar.fetchers.cache import LocalDiskCache
@@ -436,6 +437,24 @@ def run_daily_radar(
             industry=(val_snap.industry if val_snap and val_snap.industry else ""),
             name=item.name,
         )
+        tm_stop = ai_draft.stop_loss if (ai_draft and ai_draft.stop_loss) else factors.ref_stop_loss
+        tm_target = ai_draft.target_price if (ai_draft and ai_draft.target_price) else factors.ref_target_price
+        is_etf_tm = item.code.upper().startswith("00")
+        is_disp_tm = any(a.alert_type == "disposal" and a.is_active for a in (reg_alerts or []))
+        is_not_tm = any(a.alert_type == "notice" for a in (reg_alerts or []))
+        tm_pack = build_stock_time_machine_pack(
+            ohlc_1y=ohlc_1y,
+            dates_1y=dates_1y,
+            entry=tech.close,
+            stop=tm_stop,
+            target=tm_target,
+            support_20d=tech.support_20d,
+            atr14=tech.atr14,
+            is_etf=is_etf_tm,
+            is_disposal=is_disp_tm,
+            is_notice=is_not_tm,
+            has_red_flag=bool(risk.red_flags),
+        )
         records.append(
             StockReportRecord(
                 item=item,
@@ -460,6 +479,7 @@ def run_daily_radar(
                 regulatory_alerts=reg_alerts,
                 tf_metrics=tf_metrics,
                 constitution_tags=constitution_tags,
+                time_machine=tm_pack,
                 factors=factors,
                 risk=risk,
                 ai_draft=ai_draft,

@@ -118,6 +118,7 @@ def render_chart_detail_modal() -> str:
           <div id="cm-header-left"></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span id="cm-extra-actions" style="display:inline-flex;gap:6px;align-items:center;"></span>
+            <button type="button" class="btn" id="cm-open-tm-btn" title="開啟萬次模擬（10,000次歷史重抽樣扇形圖）、歷史規則回放與台股倉位風控計劃">⏱️ 萬次模擬</button>
             <button type="button" class="btn primary" id="cm-open-wb-btn" title="開啟 K 線工作台（週月K／布林／型態／畫線）、多維雷達、產業星鏈與基本面四圖">🛠️ 專業工作台（畫線／雷達／星鏈）</button>
             <button type="button" class="btn" id="cm-open-split-btn">🖥️ 左右分欄看盤室</button>
             <button type="button" class="btn" id="close-cm-btn">關閉</button>
@@ -2003,6 +2004,16 @@ PRO_VIEWS_JS = r"""
       cmTfKey = b.getAttribute("data-cm-key") || "1m";
       cmBarsCount = parseInt(b.getAttribute("data-cm-bars"), 10) || 22;
       renderChartDetailModal();
+    });
+  }
+
+  var cmOpenTmBtn = document.getElementById("cm-open-tm-btn");
+  if (cmOpenTmBtn) {
+    cmOpenTmBtn.addEventListener("click", function() {
+      if (cmModalEl) cmModalEl.classList.remove("open");
+      if (typeof window.openStockInWorkbench === "function" && cmActiveCode) {
+        window.openStockInWorkbench(cmActiveCode, "timemachine");
+      }
     });
   }
 

@@ -13,6 +13,7 @@ from radar.engines.chart_analytics import (
 )
 from radar.engines.scoring import compute_constitution_signals, compute_sector_concentration
 from radar.engines.screener import SCREENER_THEME_ORDER, classify_screener_themes
+from radar.engines.time_machine import build_stock_time_machine_pack
 from radar.fetchers.registry import BUILTIN_FALLBACK_REGISTRY, infer_security_type
 from radar.reporters.portfolio_m5 import (
     PORTFOLIO_M5_CSS,
@@ -1034,11 +1035,34 @@ def render_html_report(
                 "w400_wow": r.tdcc.whale_400_wow_diff,
                 "w1000_wow": r.tdcc.whale_1000_wow_diff,
             }
+        tm_pack = r.time_machine
+        if tm_pack is None and r.tech is not None and len(ohlc_src) >= 21:
+            _tm_sl = (r.ai_draft.stop_loss if (r.ai_draft and r.ai_draft.stop_loss) else (r.factors.ref_stop_loss if r.factors else None))
+            _tm_tp = (r.ai_draft.target_price if (r.ai_draft and r.ai_draft.target_price) else (r.factors.ref_target_price if r.factors else None))
+            tm_pack = build_stock_time_machine_pack(
+                ohlc_1y=ohlc_src,
+                dates_1y=r.ohlc_dates_1y,
+                entry=r.tech.close,
+                stop=_tm_sl,
+                target=_tm_tp,
+                support_20d=r.tech.support_20d,
+                atr14=r.tech.atr14,
+                is_etf=r.item.code.upper().startswith("00"),
+                is_disposal=any(a.alert_type == "disposal" and a.is_active for a in (r.regulatory_alerts or [])),
+                is_notice=any(a.alert_type == "notice" for a in (r.regulatory_alerts or [])),
+                has_red_flag=bool(r.risk and r.risk.red_flags),
+            )
         stock_series_payload[r.item.code] = {
+            "code": r.item.code,
             "name": r.item.name,
             "market": r.item.market,
             "close": r.tech.close if r.tech else 0.0,
             "pct": r.tech.pct_change if r.tech else 0.0,
+            "atr14": r.tech.atr14 if r.tech else None,
+            "support_20d": r.tech.support_20d if r.tech else None,
+            "ref_stop": (r.ai_draft.stop_loss if (r.ai_draft and r.ai_draft.stop_loss) else (r.factors.ref_stop_loss if r.factors else None)),
+            "ref_target": (r.ai_draft.target_price if (r.ai_draft and r.ai_draft.target_price) else (r.factors.ref_target_price if r.factors else None)),
+            "tm": tm_pack,
             "prev_close": r.prev_close,
             "day_open": r.day_open,
             "day_high": r.day_high,
@@ -1461,6 +1485,36 @@ def render_html_report(
             (f' <span class="badge bad">🚫處置 {_esc(a.period or a.measures)}</span>' if (a.alert_type == "disposal" and a.is_active) else f' <span class="badge warn">⚠️注意({a.count}次)</span>')
             for a in (r.regulatory_alerts or [])
         )
+        card_tm_pack = stock_series_payload.get(r.item.code, {}).get("tm")
+        card_tm_mc = card_tm_pack.get("mc") if isinstance(card_tm_pack, dict) else None
+        card_tm_pre = card_tm_pack.get("pretrade") if isinstance(card_tm_pack, dict) else None
+        card_tm_setups = card_tm_pack.get("setups") if isinstance(card_tm_pack, dict) else []
+        if isinstance(card_tm_mc, dict) and card_tm_mc.get("available"):
+            _tm_st = str((card_tm_pre or {}).get("status") or "PASS")
+            _tm_setup_pills = "".join(
+                f' <span class="badge accent" style="padding:1px 6px;font-size:11.5px;" title="{_esc(str(s.get("detail") or ""))}">{_esc(str(s.get("label") or ""))}</span>'
+                for s in (card_tm_setups or [])
+            )
+            card_tm_html = (
+                f'<div class="sub-panel" style="margin-top:10px;">'
+                f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">'
+                f'<h4 class="subhead" style="margin:0;">⏱️ 萬次模擬（10,000次歷史日K重抽樣 · {int(card_tm_mc.get("horizon_days", 10))}日）'
+                f' <span class="tm-gate-badge tm-gate-{_esc(_tm_st)}">{_esc(_tm_st)}</span>{_tm_setup_pills}</h4>'
+                f'<button type="button" class="btn primary sc-open-tm-btn no-print" data-tm-code="{_esc(r.item.code)}" style="padding:3px 10px;font-size:13px;">⏱️ 開啟互動萬次模擬與風控</button>'
+                f'</div>'
+                f'<div class="small mono" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">'
+                f'<span>萬次先觸目標 <b class="up">{float(card_tm_mc.get("p_target_pct", 0)):.1f}%</b></span>'
+                f'<span>萬次先觸停損 <b class="down">{float(card_tm_mc.get("p_stop_pct", 0)):.1f}%</b></span>'
+                f'<span>萬次收紅勝率 <b>{float(card_tm_mc.get("p_green_pct", 0)):.1f}%</b></span>'
+                f'<span>萬次平均期望 <b>{float(card_tm_mc.get("avg_R", 0)):+.3f}R</b></span>'
+                f'<span>萬次到期中位價 <b>{float(card_tm_mc.get("median_close", 0)):.2f}</b>（P5 {float(card_tm_mc.get("p5_close", 0)):.1f} ~ P95 {float(card_tm_mc.get("p95_close", 0)):.1f}）</span>'
+                f'<span>萬次P95最大回撤 <b class="down">{float(card_tm_mc.get("max_dd_p95_pct", 0)):.1f}%</b></span>'
+                f'</div>'
+                f'<div class="small dim" style="margin-top:4px;">{_esc(str(card_tm_mc.get("verdict") or ""))}</div>'
+                f'</div>'
+            )
+        else:
+            card_tm_html = ""
         detail_cards.append(f"""
         <article class="panel stock-card" id="stock-{_esc(r.item.code)}" data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(card_grps_attr)}">
           <div class="sec-head">
@@ -1484,6 +1538,7 @@ def render_html_report(
             <div class="p-cell"><div class="lbl">Python 複算風報比</div><div class="val mono">{f"{rr:.2f}x" if rr is not None else "–"}</div></div>
             <div class="p-cell"><div class="lbl">風險調整綜合分</div><div class="val mono">{r.risk.adjusted_score:.1f} / 100</div></div>
           </div>
+          {card_tm_html}
 
           <div class="sub-panel sc-chart-panel" data-sc-code="{_esc(r.item.code)}" style="margin-top:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
@@ -8651,6 +8706,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       '<div>' + formulaLine + '</div>' +
       (tfInfo.length ? ('<div>⏱️ ' + escHtml(tfInfo.join(" ｜ ")) + '</div>') : '') +
       (fundInfo.length ? ('<div>📊 ' + escHtml(fundInfo.join(" ｜ ")) + '</div>') : '') +
+      ((pack.tm && pack.tm.mc && pack.tm.mc.available)
+        ? ('<div style="margin-top:2px;">⏱️ <b>萬次模擬</b>：目標 <b class="up">' + Number(pack.tm.mc.p_target_pct).toFixed(1) + '%</b> · 停損 <b class="down">' + Number(pack.tm.mc.p_stop_pct).toFixed(1) + '%</b> · 勝率 <b>' + Number(pack.tm.mc.p_green_pct).toFixed(1) + '%</b> · 期望 <b>' + (Number(pack.tm.mc.avg_R) >= 0 ? '+' : '') + Number(pack.tm.mc.avg_R).toFixed(2) + 'R</b>（' + escHtml(pack.tm.mc.verdict_short || '') + '）</div>')
+        : '') +
       '<div style="margin-top:2px;">🛡️ 嚴選安全閥門檻（≥60）：' + (safetyOk ? '<b style="color:var(--down);">✓ 通過</b>' : '<b style="color:var(--warn);">✗ 未達標</b>') + '</div>' +
       '</div>' + flagHtml;
   }}
@@ -8746,6 +8804,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
     window.addEventListener("scroll", hideScorePopover, {{ passive: true }});
   }}
+
+  document.addEventListener("click", function(e) {{
+    var tmBtn = e.target.closest(".sc-open-tm-btn[data-tm-code]");
+    if (tmBtn && typeof window.openStockInWorkbench === "function") {{
+      window.openStockInWorkbench(tmBtn.getAttribute("data-tm-code"), "timemachine");
+    }}
+  }});
 
 {PRO_VIEWS_JS}
 {PRO_WORKBENCH_JS}
