@@ -3,112 +3,95 @@ watchlist:
     name: "台積電"
     market: "TW"
     en_keywords: "TSMC semiconductor"
-    groups: ["自選股1", "自選股3"]
+    groups: ["自選股3", "自選股4", "Mignon"]
   - code: "0050"
     name: "元大台灣50"
     market: "TW"
     en_keywords: "Taiwan TAIEX stock market"
-    groups: ["自選股1", "自選股3"]
+    groups: ["自選股3", "自選股4", "Mignon"]
   - code: "2308"
     name: "台達電"
     market: "TW"
     en_keywords: "Delta Electronics AI power"
-    groups: ["自選股1", "自選股3"]
-  - code: "8069"
-    name: "元太"
-    market: "TWO"
-    en_keywords: "E Ink e-paper"
-  - code: "2412"
-    name: "中華電"
-    market: "TW"
-  - code: "2303"
-    name: "聯電"
-    market: "TW"
-  - code: "6263"
-    name: "普萊德"
-    market: "TWO"
-  - code: "2317"
-    name: "鴻海"
-    market: "TW"
-    groups: ["自選股1", "自選股3"]
-  - code: "7717"
-    name: "萊德光電-KY"
-    market: "TWO"
-  - code: "00981A"
-    name: "主動統一台股增長"
-    market: "TW"
-    groups: ["自選股1", "自選股3"]
-  - code: "4967"
-    name: "十銓"
-    market: "TW"
-  - code: "8110"
-    name: "華東"
-    market: "TW"
-  - code: "6139"
-    name: "亞翔"
-    market: "TW"
-  - code: "3090"
-    name: "日電貿"
-    market: "TW"
-  - code: "6414"
-    name: "樺漢"
-    market: "TW"
-  - code: "2408"
-    name: "南亞科"
-    market: "TW"
+    groups: ["自選股3", "自選股4", "Mignon"]
   - code: "2393"
     name: "億光"
     market: "TW"
+    groups: ["自選股5"]
   - code: "009816"
     name: "凱基台灣TOP50"
     market: "TW"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "009815"
     name: "大華美國MAG7+"
     market: "TWO"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "00990A"
     name: "主動元大AI新經濟"
     market: "TW"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "009823"
     name: "群益S&P500"
     market: "TWO"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "009824"
     name: "群益美國科技巨頭"
     market: "TW"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "00407A"
     name: "主動凱基台灣"
     market: "TW"
-    groups: ["自選股3"]
+    groups: ["自選股3", "自選股4", "Mignon"]
   - code: "6125"
     name: "廣運"
     market: "TWO"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "2344"
     name: "華邦電"
     market: "TW"
-    groups: ["自選股3"]
+    groups: ["自選股5", "Mignon"]
   - code: "2002"
     name: "中鋼"
     market: "TW"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "2454"
     name: "聯發科"
     market: "TW"
     en_keywords: "MediaTek IC design"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "2379"
     name: "瑞昱"
     market: "TW"
-    groups: ["自選股3"]
+    groups: ["自選股3", "自選股4", "Mignon"]
   - code: "8261"
     name: "富鼎"
     market: "TW"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
   - code: "5425"
     name: "台半"
     market: "TWO"
-    groups: ["自選股3"]
+    groups: ["自選股3", "Mignon"]
+  - code: "7765"
+    name: "中華資安"
+    market: "TW"
+    groups: ["自選股5"]
+  - code: "6811"
+    name: "宏碁資訊"
+    market: "TWO"
+    groups: ["自選股5"]
+  - code: "4927"
+    name: "泰鼎-KY"
+    market: "TW"
+    groups: ["自選股5"]
+  - code: "2072"
+    name: "世紀能源"
+    market: "TW"
+    groups: ["自選股5"]
+  - code: "2317"
+    name: "鴻海"
+    market: "TW"
+    groups: ["Mignon"]
+  - code: "00981A"
+    name: "主動統一台股增長"
+    market: "TW"
+    groups: ["Mignon"]
