@@ -623,7 +623,7 @@ def test_five_audit_fixes_bobo_status_60m_lots_etf_margin_breakout_sell_and_ui()
         macd_hist=0.5, atr14=2.0, support_20d=98.0, resistance_20d=108.0, tech_score=4, tech_reasons=["多頭突破"],
     )
     t60_bull = TechSnapshot60m(code="2330", formation="多方排列", ma20=106.0, ma60=103.0, ma240=98.0, close=108.0, bars_count=300)
-    rec_bo = _record("2330", name="台積電")
+    rec_bo = _record("2330", name="台積電", bobo=None)
     rec_bo = rec_bo.model_copy(update={"tech": tech_breakout, "tech_60m": t60_bull})
     pf_bo = PortfolioSummary(as_of_date="2026-12-08", rows=[_hrow("2330", 108.0, 8.0)])
     assert build_sell_list({"2330": rec_bo}, pf_bo, 20.0) == []
