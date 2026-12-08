@@ -13,6 +13,12 @@ from radar.ai.strata_client import StrataAnalyst
 from radar.backtest import run_ledger_backtest
 from radar.engines.action_lists import build_buy_list, build_sell_list
 from radar.engines.low_zone import compute_low_zone, low_zone_thresholds_from_settings
+from radar.engines.ma_xinfa import (
+    build_ma_tui_tui_card,
+    compute_market_margin_state,
+    evaluate_bobo_cao,
+    ma_xinfa_thresholds_from_settings,
+)
 from radar.engines.market_board import compute_hot_rankings, compute_market_breadth
 from radar.engines.portfolio import compute_portfolio_summary
 from radar.engines.scoring import (
@@ -32,6 +38,7 @@ from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
 from radar.fetchers.global_markets import fetch_global_market_quotes, fetch_us_close_series_1y
+from radar.fetchers.margin_market import fetch_total_margin_money
 from radar.fetchers.margin_tdcc import MarginFetcher, TdccFetcher
 from radar.fetchers.market_overview import MarketOverviewFetcher
 from radar.fetchers.market_snapshot import FullMarketSnapshotFetcher
@@ -58,7 +65,9 @@ from radar.schemas import (
     GateResult,
     LowZoneState,
     MarketDashboardData,
+    MarketMarginState,
     MarketScreenerResult,
+    MaTuiTuiCard,
     PortfolioSummary,
     StockReportRecord,
 )
@@ -564,6 +573,8 @@ def run_daily_radar(
     screener_res: Optional[MarketScreenerResult] = None
     market_dashboard: Optional[MarketDashboardData] = None
     low_zone_state: Optional[LowZoneState] = None
+    market_margin_state: Optional[MarketMarginState] = None
+    ma_tui_tui_card: Optional[MaTuiTuiCard] = None
     vix_value: Optional[float] = None
     all_market_rows = []
     market_price_map: dict[str, float] = {k: v[0] for k, v in known_price_map.items()}
@@ -748,6 +759,98 @@ def run_daily_radar(
         except Exception as exc:
             print(f"  -> 全市場初篩略過（{exc}）")
 
+    # 2.1c 馬克羊心法：市場層融資閘門（波波操）＋個股「波波操」標籤
+    # 抓取全市場融資融券總量（FinMind）＋上市每檔融資餘額（TWSE MI_MARGN），
+    # 以 engines/ma_xinfa.py 確定性計算市場閘門；任一資料缺失時閘門不通過，
+    # 標籤顯示「資料不足」，絕不編數字。初篩略過時仍嘗試計算（僅缺全市場收盤
+    # 價時維持率估算為 None，融資餘額 5 日變化仍可由總量表算出）。
+    try:
+        mx_th = ma_xinfa_thresholds_from_settings(settings)
+        mx_cfg = settings.get("ma_xinfa", {}) or {}
+        mx_end = datetime.date.today()
+        mx_start = mx_end - datetime.timedelta(days=int(mx_cfg.get("history_days", 21)))
+        mm_records, mm_health = fetch_total_margin_money(cache, mx_start, mx_end)
+        if not mm_records:
+            print(f"  -> 全市場融資總量抓取為空（{mm_health.error or '無資料'}），波波操市場閘門顯示資料不足")
+        tw_lots = margin_fetcher.get_tw_margin_lots(ref_date=latest_tdate)
+        close_map = {
+            row.code.upper(): row.close
+            for row in (all_market_rows or [])
+            if getattr(row, "close", 0) and row.close > 0
+        }
+        market_margin_state = compute_market_margin_state(
+            mm_records,
+            tw_lots,
+            close_map,
+            trade_date=latest_tdate,
+            maintenance_ratio_gate_pct=float(mx_th["maintenance_ratio_gate_pct"]),
+            margin_money_drop_5d_pct=float(mx_th["margin_money_drop_5d_pct"]),
+        )
+        print(
+            f"  -> 波波操市場閘門完成（{market_margin_state.trade_date}："
+            f"維持率估算 {market_margin_state.maintenance_ratio_estimate}%／"
+            f"融資餘額 5 日 {market_margin_state.margin_money_5d_change_pct}%／"
+            f"{'通過' if market_margin_state.market_gate_passed else '未通過'}"
+            f"／{market_margin_state.data_status}）"
+        )
+
+        def _apply_bobo_to_pick(pk):  # type: ignore[no-untyped-def]
+            return pk.model_copy(update={
+                "bobo_cao": evaluate_bobo_cao(
+                    code=pk.code,
+                    name=pk.name,
+                    industry=pk.industry or "",
+                    close=pk.close,
+                    forward_eps=None,
+                    trailing_pe=pk.pe_ratio,
+                    revenue_yoy_pct=pk.rev_yoy_pct,
+                    revenue_cum_yoy_pct=pk.rev_cum_yoy_pct,
+                    market_state=market_margin_state,
+                    trade_date=latest_tdate,
+                    thresholds=mx_th,
+                ),
+            })
+
+        if screener_res is not None:
+            screener_res = screener_res.model_copy(update={
+                "add_picks": [_apply_bobo_to_pick(p) for p in screener_res.add_picks],
+                "hold_picks": [_apply_bobo_to_pick(p) for p in screener_res.hold_picks],
+                "watch_picks": [_apply_bobo_to_pick(p) for p in screener_res.watch_picks],
+                "industry_top_picks": {
+                    k_ind: [_apply_bobo_to_pick(p) for p in v_list]
+                    for k_ind, v_list in (screener_res.industry_top_picks or {}).items()
+                },
+            })
+        bobo_tagged = 0
+        for idx_r, rec in enumerate(records):
+            if rec.tech is None:
+                continue
+            info = registry.lookup(rec.item.code) if registry is not None else None
+            ind = ""
+            if info is not None and info.industry:
+                ind = info.industry
+            elif rec.valuation is not None and rec.valuation.industry:
+                ind = rec.valuation.industry
+            tag = evaluate_bobo_cao(
+                code=rec.item.code,
+                name=rec.item.name,
+                industry=ind,
+                close=rec.tech.close,
+                forward_eps=rec.valuation.forward_eps if rec.valuation else None,
+                trailing_pe=rec.valuation.pe_ratio if rec.valuation else None,
+                revenue_yoy_pct=rec.revenue.yoy_pct if rec.revenue else None,
+                revenue_cum_yoy_pct=rec.revenue.cum_yoy_pct if rec.revenue else None,
+                market_state=market_margin_state,
+                trade_date=latest_tdate,
+                thresholds=mx_th,
+            )
+            if tag.tagged:
+                bobo_tagged += 1
+            records[idx_r] = rec.model_copy(update={"bobo_cao": tag})
+        print(f"  -> 波波操標籤完成（自選股 {bobo_tagged} 檔符合三層閘門）")
+    except Exception as exc:
+        print(f"  -> 波波操標籤略過（{exc}）")
+
     # 2.2 組合 M1 大盤籌碼儀表板（加權/櫃買/台指期/類股/美股期貨/VIX與美債/全市場漲跌分布/6大熱股排行）
     try:
         mo_fetcher = MarketOverviewFetcher(
@@ -782,6 +885,29 @@ def run_daily_radar(
             )
         except Exception as exc:
             print(f"  -> 低位區判斷略過（{exc}）")
+        # 2.2b 馬克羊心法「馬推推」監控卡：兩個招式皆需即時報價（系統未接 feed，
+        # 一律顯示「待即時報價」）；日資料只能事後標出「出現過跌停日」
+        # （加權指數單日收盤跌幅達 9% 的日期，取自 TAIEX 一年日 K）。
+        try:
+            mx_th2 = ma_xinfa_thresholds_from_settings(settings)
+            taiex_closes: list[tuple[str, float]] = []
+            taiex_q = next((q for q in major_idx if q.symbol == "TAIEX"), None)
+            if taiex_q is not None and taiex_q.ohlc_1y and taiex_q.dates_1y:
+                for d_str, row in zip(taiex_q.dates_1y, taiex_q.ohlc_1y):
+                    if row and len(row) >= 4 and row[3]:
+                        taiex_closes.append((str(d_str)[:10], float(row[3])))
+            ma_tui_tui_card = build_ma_tui_tui_card(
+                trade_date=latest_tdate,
+                taiex_closes=taiex_closes,
+                realtime_feed_available=False,
+                limit_down_daily_pct=float(mx_th2["limit_down_daily_pct"]),
+            )
+            print(
+                f"  -> 馬推推監控卡完成（即時報價：{ma_tui_tui_card.realtime_feed_status}；"
+                f"事後跌停日：{ma_tui_tui_card.limit_down_dates or '無'}）"
+            )
+        except Exception as exc:
+            print(f"  -> 馬推推監控卡略過（{exc}）")
         if major_idx or macro_idx or breadth_snap or hot_ranks:
             market_dashboard = MarketDashboardData(
                 generated_at=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -794,6 +920,8 @@ def run_daily_radar(
                 hot_rankings=hot_ranks,
                 usd_twd_rate=usd_twd_rate,
                 low_zone=low_zone_state,
+                ma_tui_tui=ma_tui_tui_card,
+                market_margin=market_margin_state,
             )
             br_txt = (
                 f"漲 {breadth_snap.up_count} / 跌 {breadth_snap.down_count} (漲停 {breadth_snap.limit_up_count} / 跌停 {breadth_snap.limit_down_count})"

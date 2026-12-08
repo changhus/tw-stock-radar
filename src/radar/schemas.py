@@ -116,6 +116,95 @@ class PcrDailyRecord(BaseModel):
     volume_pcr_ma5: Optional[float] = None
 
 
+class MarketMarginDaily(BaseModel):
+    """全市場融資融券總量單日紀錄（上市）。
+
+    來源：FinMind TaiwanStockTotalMarginPurchaseShortSale（免費層級，無需 token）。
+    name=MarginPurchaseMoney 為上市融資餘額「金額」（元）；
+    name=MarginPurchase 為上市融資餘額（張）；name=ShortSale 為上市融券餘額（張）。
+    2026-12-07 驗證：MarginPurchaseMoney TodayBalance=427,640,528,000 元，
+    與公開報導之上市融資餘額 4,276.4 億元一致。
+    """
+
+    date: str
+    margin_money_balance: Optional[int] = None
+    margin_lots_balance: Optional[int] = None
+    short_lots_balance: Optional[int] = None
+
+
+class MarketMarginState(BaseModel):
+    """馬克羊心法「波波操」市場閘門狀態（純確定性計算；詳見 docs/ma-xinfa.md）。
+
+    市場閘門須同時通過：大盤融資維持率（估算值）＜130%，且融資餘額金額
+    5 個交易日減少 ≥5%（「大幅減少」的明確定義）。
+    維持率為估算值：證交所未每日公布全市場整戶維持率，FinMind 的
+    TaiwanTotalExchangeMarginMaintenance 需付費層級；本值以公開資料估算——
+    分子＝上市每檔融資今日餘額（張）×1000×當日收盤價之總和（TWSE MI_MARGN），
+    分母＝上市融資餘額金額（FinMind MarginPurchaseMoney）。不同平台算法
+    結果會有數個百分點差異，本值僅供閘門參考，不得視為官方數字。
+    任一數據缺失時對應閘門不通過，data_status 註明「資料不足」，絕不編數字。
+    """
+
+    trade_date: str = ""
+    maintenance_ratio_estimate: Optional[float] = None
+    margin_money_balance: Optional[int] = None
+    margin_money_5d_change_pct: Optional[float] = None
+    margin_money_history_days: int = 0
+    maintenance_ratio_gate: bool = False
+    margin_drop_gate: bool = False
+    market_gate_passed: bool = False
+    data_status: str = "資料不足"
+    source: str = (
+        "FinMind TaiwanStockTotalMarginPurchaseShortSale + "
+        "TWSE MI_MARGN + 全市場收盤價（維持率為估算值，非官方公布）"
+    )
+    notes: list[str] = Field(default_factory=list)
+
+
+class MaTuiTuiCard(BaseModel):
+    """馬克羊心法「馬推推」市場層級監控卡（事件套利；詳見 docs/ma-xinfa.md）。
+
+    兩個招式皆需即時報價（期貨各規格買賣價、TXO 各履約價報價），目前系統
+    沒有這個 feed；未接通時 realtime_feed_status 為「待即時報價」，
+    絕不編造即時觸發訊號。日資料只能事後標記：limit_down_dates 列出
+    最近兩個交易日中加權指數單日收盤跌幅達 9% 的日期（大盤跌停日，
+    僅為事後標記，不代表當下可交易；盤中觸及跌停無法由日資料觀測）。
+    display_lines / risk_notes 為卡片固定顯示文字（中文原文），
+    「穩賺不賠」僅作暱稱，顯示中不得寫成保證獲利。
+    """
+
+    trade_date: str = ""
+    realtime_feed_status: str = "待即時報價"
+    limit_down_dates: list[str] = Field(default_factory=list)
+    display_lines: list[str] = Field(default_factory=list)
+    risk_notes: list[str] = Field(default_factory=list)
+    source: str = "日資料（加權指數收盤）；即時報價 feed 未接通"
+
+
+class BoboCaoTag(BaseModel):
+    """馬克羊心法「波波操」個股標籤（季節性＋籌碼洗盤波段多單；詳見 docs/ma-xinfa.md）。
+
+    三層閘門缺一不可：市場閘門（大盤融資維持率估算值＜130% 且融資餘額金額
+    5 個交易日減少 ≥5%）、季節閘門（12 月）、個股條件（低估值代理＋強剛需
+    電子鏈，避開高本益比夢想股）。forward PE 系統沒有，本益比為代理指標：
+    pe_proxy 優先用 forward EPS（收盤價／forward EPS），缺時用 trailing PE，
+    pe_proxy_kind 註明來源。季節性與籌碼訊號是歷史傾向，不是保證。
+    """
+
+    tagged: bool = False
+    market_gate_passed: bool = False
+    season_gate_passed: bool = False
+    stock_gate_passed: bool = False
+    maintenance_ratio_estimate: Optional[float] = None
+    margin_money_5d_change_pct: Optional[float] = None
+    pe_proxy: Optional[float] = None
+    pe_proxy_kind: str = ""
+    revenue_yoy_pct: Optional[float] = None
+    industry: str = ""
+    reasons: list[str] = Field(default_factory=list)
+    data_status: str = "資料不足"
+
+
 class LowZoneState(BaseModel):
     """低位區綜合判斷：TAIFEX 台指選 PCR（5 日均、單日）＋美股 VIX（全球恐慌輸入）。
 
@@ -219,6 +308,10 @@ class MarketDashboardData(BaseModel):
     hot_rankings: dict[str, list[HotStockItem]] = Field(default_factory=dict)
     usd_twd_rate: float = 32.5
     low_zone: Optional[LowZoneState] = None
+    # 馬克羊心法「馬推推」市場層級監控卡（事件套利；即時報價未接通時顯示「待即時報價」）。
+    ma_tui_tui: Optional[MaTuiTuiCard] = None
+    # 馬克羊心法「波波操」市場閘門狀態（全市場融資維持率估算＋融資餘額變化）。
+    market_margin: Optional[MarketMarginState] = None
 
 
 class DailyMarginRecord(BaseModel):
@@ -515,6 +608,8 @@ class StockReportRecord(BaseModel):
     ai_attempts: int = 0
     ai_elapsed_sec: float = 0.0
     ai_error: Optional[str] = None
+    # 馬克羊心法「波波操」個股標籤（同 ScreenerPick.bobo_cao；None 表示未計算）。
+    bobo_cao: Optional[BoboCaoTag] = None
 
 
 class SectorExposureItem(BaseModel):
@@ -658,6 +753,9 @@ class ScreenerPick(BaseModel):
     blade_formation: Optional[str] = None
     blade_reclaimed_ma240: bool = False
     blade_broke_ma60: bool = False
+    # 馬克羊心法「波波操」個股標籤：三層閘門（市場／季節／個股）全過才 tagged；
+    # 由 main.py 以 engines/ma_xinfa.py 確定性計算後填入，None 表示未計算。
+    bobo_cao: Optional[BoboCaoTag] = None
 
 
 class MarketScreenerResult(BaseModel):

@@ -627,15 +627,22 @@ PRO_WORKBENCH_JS = r"""
     if (!mainStage || !STOCK_SERIES || !STOCK_SERIES[code]) return;
     var p = STOCK_SERIES[code];
     // 三刀流（60 分 K）面板：張飛藍／關羽綠／劉備橘；資料來自 STOCK_SERIES[code].tech_60m（伺服器端注入）
+    // 波波操徽章：資料來自 STOCK_SERIES[code].bobo_cao（伺服器端三層閘門確定性計算），與三刀流並列。
     var bladeStrip = document.getElementById("wb-lab-blade-strip");
     if (bladeStrip) {
       var t60 = p.tech_60m || null;
+      var boboHtml = "";
+      if (p.bobo_cao && p.bobo_cao.tagged) {
+        var boboTip = Array.isArray(p.bobo_cao.reasons) ? p.bobo_cao.reasons.join("；") : "波波操：市場／季節／個股三層閘門皆通過";
+        boboHtml = ' <span class="badge ok" title="' + escHtml(boboTip) + '">🌊 波波操</span>';
+      }
       if (t60) {
         var fNum60 = function(v) { return (v === null || v === undefined) ? "–" : Number(v).toFixed(2); };
         var fCls60 = (t60.formation === "多方排列") ? "ok" : (t60.formation === "空方排列" ? "bad" : (t60.formation === "糾結" ? "accent" : ""));
         bladeStrip.innerHTML =
           '<div class="small mono" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
           '<span class="badge ' + fCls60 + '">三刀流（60分K）· ' + escHtml(t60.formation || "資料不足") + '</span>' +
+          boboHtml +
           '<span>張飛 <b style="color:#3B82F6;">' + fNum60(t60.ma20) + '</b></span>' +
           '<span>關羽 <b style="color:#22C55E;">' + fNum60(t60.ma60) + '</b></span>' +
           '<span>劉備 <b style="color:#F59E0B;">' + fNum60(t60.ma240) + '</b></span>' +
@@ -644,7 +651,7 @@ PRO_WORKBENCH_JS = r"""
           (t60.broke_ma60 ? '<span class="badge bad">跌破小綠</span>' : '') +
           '</div>';
       } else {
-        bladeStrip.innerHTML = '<div class="small dim mono">三刀流（60分K）：資料不足</div>';
+        bladeStrip.innerHTML = '<div class="small dim mono">三刀流（60分K）：資料不足</div>' + (boboHtml ? '<div class="small mono" style="margin-top:4px;">' + boboHtml + '</div>' : '');
       }
     }
     var rs = wbResampleOhlcv(p.ohlc || [], p.dates || [], p.vols || [], wbLabPeriod);

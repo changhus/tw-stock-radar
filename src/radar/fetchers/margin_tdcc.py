@@ -257,6 +257,18 @@ class MarginFetcher:
             raw_tw = self._get_json("margin_twse_daily", TWSE_MARGIN_URL)
             self._tw_map = parse_twse_margin_rows(raw_tw, default_date=inferred_date) if isinstance(raw_tw, list) else {}
 
+    def get_tw_margin_lots(self, ref_date: str = "") -> dict[str, int]:
+        """上市每檔融資今日餘額（張）{code: lots}，供全市場融資維持率估算的
+        分子使用（每檔餘額張數 × 1000 × 當日收盤價之總和 ÷ 融資餘額金額）。
+        資料來自 TWSE MI_MARGN 官方表（與 get_for_stock 共用快取）；抓不到時
+        回傳空 dict，呼叫端須顯示「資料不足」，絕不編數字。"""
+        self._ensure_official(ref_date=ref_date)
+        return {
+            code: int(snap.margin_balance or 0)
+            for code, snap in (self._tw_map or {}).items()
+            if snap.margin_balance
+        }
+
     def get_for_stock(
         self,
         code: str,

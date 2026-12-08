@@ -38,6 +38,7 @@ from radar.schemas import (
     BacktestReport,
     BladeFormationType,
     BLADE_COLORS,
+    BoboCaoTag,
     DividendRecord,
     GlobalMarketQuote,
     HoldingLot,
@@ -427,6 +428,41 @@ def _render_blade_cell_from_snapshot(t60: Optional[TechSnapshot60m]) -> str:
     return _render_blade_cell_html(t60.formation, t60.reclaimed_ma240, t60.broke_ma60)
 
 
+def _render_bobo_badge_html(tag: Optional[BoboCaoTag]) -> str:
+    """馬克羊心法「波波操」個股標籤：三層閘門（市場／季節／個股）全過才顯示
+    「🌊 波波操」徽章；未通過或資料不足時不顯示徽章（不以缺資料冒充訊號）。
+    title 帶三層閘門通過原因；季節性與籌碼訊號是歷史傾向，不是保證。
+    """
+    if tag is None or not tag.tagged:
+        return ""
+    reasons = "；".join(tag.reasons or [])
+    title = _esc(reasons) if reasons else "波波操：市場／季節／個股三層閘門皆通過"
+    return f' <span class="badge ok" title="{title}">🌊 波波操</span>'
+
+
+def _render_bobo_detail_line_html(tag: Optional[BoboCaoTag]) -> str:
+    """01 詳情窗格用波波操閘門狀態行：符合者顯示徽章＋原因；未符合者顯示
+    三層閘門各自通過與否（缺資料誠實標示，不編數字）。"""
+    if tag is None:
+        return ""
+    if tag.tagged:
+        reasons = "；".join(tag.reasons or [])
+        return (
+            f'<div class="small" style="margin-top:6px;">🌊 <b>波波操</b> '
+            f'<span class="badge ok">符合三層閘門</span> '
+            f'<span class="dim">{_esc(reasons)}</span></div>'
+        )
+    gates = (
+        f"市場{'✓' if tag.market_gate_passed else '✗'}／"
+        f"季節{'✓' if tag.season_gate_passed else '✗'}／"
+        f"個股{'✓' if tag.stock_gate_passed else '✗'}"
+    )
+    return (
+        f'<div class="small dim" style="margin-top:6px;">🌊 波波操：未符合'
+        f'（{gates}；{tag.data_status}）</div>'
+    )
+
+
 def _render_action_lists_html(screener: Optional[MarketScreenerResult]) -> str:
     """一鍵選／一鍵賣清單（02 區頂部）。買進須三層皆過；賣出僅限持股、任一觸發即列入。
 
@@ -626,7 +662,7 @@ def _render_screener_section(
             f'<td class="mono">{yoy_html}</td>'
             f'<td class="mono col-scr-chips"><div>{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</div><div class="small dim" style="font-size:11px;">合計 {_fmt_lots(p.foreign_5d_lots + p.trust_5d_lots)}張</div></td>'
             f'<td class="mono col-scr-score score-hover-cell" data-scr-score-code="{_esc(p.code)}" aria-label="{_esc(scr_score_tip)}"><b>{p.score:.1f}</b></td>'
-            f'<td class="l col-scr-blade">{_render_blade_cell_html(p.blade_formation, p.blade_reclaimed_ma240, p.blade_broke_ma60)}</td>'
+            f'<td class="l col-scr-blade">{_render_blade_cell_html(p.blade_formation, p.blade_reclaimed_ma240, p.blade_broke_ma60)}{_render_bobo_badge_html(p.bobo_cao)}</td>'
             f'<td class="l col-scr-reasons">{reasons_html}</td>'
             f'<td class="no-print col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">＋自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="{_esc(p.code)}" title="以 {_esc(p.name)} 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>'
             f'</tr>'
@@ -1282,6 +1318,7 @@ def render_html_report(
             "macd": r.macd_1y,
             "intraday": r.intraday_5m,
             "tech_60m": r.tech_60m.model_dump() if r.tech_60m else None,
+            "bobo_cao": r.bobo_cao.model_dump() if r.bobo_cao else None,
             "chart_60m": r.chart_60m.model_dump() if r.chart_60m else None,
             "chips_daily": chips_daily_arr,
             "margin": margin_obj,
@@ -1519,7 +1556,7 @@ def render_html_report(
             f'<td class="kline-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
             f'<td class="macd-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_macd_svg(macd_20)}</td>'
             f'<td class="mono tf-score score-hover-cell" data-ov-score-code="{_esc(r.item.code)}" aria-label="{_esc(ov_score_tip)}"><b>{r.risk.adjusted_score:.1f}</b></td>'
-            f'<td class="l tf-blade">{_render_blade_cell_from_snapshot(r.tech_60m)}</td>'
+            f'<td class="l tf-blade">{_render_blade_cell_from_snapshot(r.tech_60m)}{_render_bobo_badge_html(r.bobo_cao)}</td>'
             f'<td class="mono tf-bias">{bias_html}</td>'
             f'<td class="mono dim">{pe_txt}</td>'
             f'<td class="mono tf-chips col-chips">{f5_html} / {t5_html}{ch_note}</td>'
@@ -1756,6 +1793,7 @@ def render_html_report(
               <h4 class="subhead">技術面與波動結構（技術分 {r.tech.tech_score:+d}）</h4>
               <div class="small mono dim">MA5 {r.tech.ma5} · MA10 {r.tech.ma10} · MA20 {r.tech.ma20} · MA60 {r.tech.ma60 or "不足"}</div>
               {blade_html}
+              {_render_bobo_detail_line_html(r.bobo_cao)}
               <div class="small mono dim" style="margin-bottom:6px;">KD({r.tech.kd_k}/{r.tech.kd_d}) · RSI14 {r.tech.rsi14} · ATR14 {r.tech.atr14} · 20日回撤 {r.factors.max_drawdown_20d_pct}% · 上方套牢 {r.factors.overhead_supply_pct}%</div>
               <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">{bias_badge}{bull_badge}{b4_buy_html}{b4_sell_html}</div>
               <ul class="bullet-list">{tech_reasons_li}</ul>
@@ -3708,12 +3746,22 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var scoreTip = "02 初篩評分 " + Number(dynScore).toFixed(1) + "（基準 5 日 " + Number(p.score || 0).toFixed(1) + "）｜" + reasonsTxt;
       // 三刀流（60 分 K）儲存格：只吃 SCREENER_INDUSTRIES payload 的 blade_* 欄位
       //（伺服器端自 TechSnapshot60m 複製）；無資料顯示「資料不足」，絕不以日線 MA 冒充。
+      // 波波操徽章吃 payload 的 bobo_cao（伺服器端三層閘門確定性計算），與三刀流並列；
+      // 三刀流缺資料時徽章仍顯示（兩者獨立）。
       var bladeCellHtml = (function() {{
-        if (!p.blade_formation || p.blade_formation === "資料不足") return '<span class="dim">資料不足</span>';
-        var bc = (p.blade_formation === "多方排列") ? "ok" : ((p.blade_formation === "空方排列") ? "bad" : ((p.blade_formation === "糾結") ? "accent" : ""));
-        var h = '<span class="badge ' + bc + '">三刀流 · ' + escHtml(p.blade_formation) + '</span>';
-        if (p.blade_reclaimed_ma240) h += ' <span class="badge ok">收復小橘</span>';
-        if (p.blade_broke_ma60) h += ' <span class="badge bad">跌破小綠</span>';
+        var h = '';
+        if (!p.blade_formation || p.blade_formation === "資料不足") {{
+          h = '<span class="dim">資料不足</span>';
+        }} else {{
+          var bc = (p.blade_formation === "多方排列") ? "ok" : ((p.blade_formation === "空方排列") ? "bad" : ((p.blade_formation === "糾結") ? "accent" : ""));
+          h = '<span class="badge ' + bc + '">三刀流 · ' + escHtml(p.blade_formation) + '</span>';
+          if (p.blade_reclaimed_ma240) h += ' <span class="badge ok">收復小橘</span>';
+          if (p.blade_broke_ma60) h += ' <span class="badge bad">跌破小綠</span>';
+        }}
+        if (p.bobo_cao && p.bobo_cao.tagged) {{
+          var boboTip = Array.isArray(p.bobo_cao.reasons) ? p.bobo_cao.reasons.join("；") : "波波操：市場／季節／個股三層閘門皆通過";
+          h += ' <span class="badge ok" title="' + escHtml(boboTip) + '">🌊 波波操</span>';
+        }}
         return h;
       }})();
       return '<tr data-scr-code="' + escHtml(p.code) + '" data-scr-cat="' + catKey + '"' + (isPinned ? ' class="scr-row-pinned"' : '') + '>' +

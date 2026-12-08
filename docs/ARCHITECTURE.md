@@ -12,6 +12,8 @@
 [src/radar/fetchers/]  (Network I/O + Local Disk Cache + SourceHealth tracking)
   price.py · chips.py · fundamentals.py · valuation.py · margin_tdcc.py
   market_overview.py · market_snapshot.py · global_markets.py · regulatory.py · mops.py · news.py
+  options_pcr.py     — TAIFEX 台指選 PCR 日資料（FinMind TXO）
+  margin_market.py   — 全市場融資融券總量日資料（FinMind；供波波操市場閘門）
             │  (Typed Pydantic models via src/radar/schemas.py)
             ▼
 [src/radar/engines/]   (100% Network-Free, Pure Deterministic Quantitative Math)
@@ -24,6 +26,9 @@
   screener.py        — Whole-market 1,900+ stock 3-track screener + institutional liquidity filters
   portfolio.py       — TWSE official tick breakeven, integer-floor broker fee/tax, gift cash-cost split
   market_board.py    — Market dashboard & macro regime classification
+  low_zone.py        — 低位區綜合判斷（TAIFEX 台指選 PCR＋VIX；百分位校準，尚未驗證）
+  ma_xinfa.py        — 馬克羊心法：馬推推事件套利監控卡（即時報價未接通時顯示「待即時報價」）、
+                       波波操三層閘門（市場融資閘門／12 月／低估值強剛需電子鏈）；詳見 docs/ma-xinfa.md
             │
             ▼
 [src/radar/ai/]        (Optional Local LLM — Strata Verified Gate; NEVER computes raw math)

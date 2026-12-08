@@ -313,6 +313,40 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             f"</div>"
         )
 
+    # 2.7 馬克羊心法「馬推推」事件套利監控卡（市場層級，非個股標籤）。
+    # 兩個招式皆需即時報價（期貨各規格買賣價、TXO 各履約價報價），系統目前
+    # 沒有這個 feed；未接通時一律顯示「待即時報價」，絕不編造即時觸發訊號。
+    # 日資料只能事後標出「出現過跌停日」（見卡片內文）。「穩賺不賠」僅為暱稱，
+    # 顯示中不得寫成保證獲利。
+    ma_tui_tui_html = ""
+    mt = dashboard.ma_tui_tui
+    if mt is not None:
+        from radar.engines.ma_xinfa import MA_TUI_TUI_NICKNAME_NOTE, MA_TUI_TUI_TITLE
+
+        feed_cls = "accent" if mt.realtime_feed_status == "待即時報價" else "ok"
+        lines_html = "".join(
+            f'<div class="small" style="margin-top:4px;">{_e(ln)}</div>'
+            for ln in (mt.display_lines or [])
+            if ln
+        )
+        risks_html = "".join(
+            f'<div class="small dim" style="margin-top:4px;">{_e(rn)}</div>'
+            for rn in (mt.risk_notes or [])
+        )
+        ma_tui_tui_html = (
+            f'<div class="sub-panel" id="ma-tui-tui-box" style="margin-top:12px;">'
+            f'<div class="sec-head" style="margin-bottom:8px;">'
+            f'<h4 class="subhead" style="margin:0;">{_e(MA_TUI_TUI_TITLE)}</h4>'
+            f'<span class="badge {feed_cls}" style="font-size:14px;">即時報價：{_e(mt.realtime_feed_status)}</span>'
+            f"</div>"
+            f'<div class="small dim">{_e(MA_TUI_TUI_NICKNAME_NOTE)}</div>'
+            f"{lines_html}"
+            f"{risks_html}"
+            f'<div class="small dim" style="margin-top:6px;">交易日 {_e(mt.trade_date or "–")} · '
+            f"來源 {_e(mt.source)}</div>"
+            f"</div>"
+        )
+
     # 3. 台指期三大法人淨未平倉
     fc_html = ""
     fc = dashboard.futures_chips
@@ -437,6 +471,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
       <div class="mkt-card-grid">{"".join(major_cards)}</div>
       {macro_html}
       {low_zone_html}
+      {ma_tui_tui_html}
       {sector_strip}
       {fc_html}
       {bottom_grid}

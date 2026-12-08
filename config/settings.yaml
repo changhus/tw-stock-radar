@@ -59,6 +59,24 @@ low_zone:
   # PCR 抓取回溯天數（日曆天；需 >= 10 個交易日以算出 5 日均）
   history_days: 90
 
+ma_xinfa:
+  # 馬克羊心法（馬推推／波波操）門檻；詳見 docs/ma-xinfa.md
+  # 市場閘門：大盤融資維持率「估算值」低於此值（證交所未每日公布全市場整戶
+  # 維持率；估算式＝Σ每檔融資餘額張數×收盤價÷融資餘額金額，僅供閘門參考）
+  maintenance_ratio_gate_pct: 130.0
+  # 「大幅減少」定義：融資餘額金額 5 個交易日減少達此比例（%）
+  margin_money_drop_5d_pct: 5.0
+  # 季節閘門月份：12 月統計上漲機率高
+  season_month: 12
+  # 個股低估值代理門檻：本益比代理值（forward EPS 優先，缺時用 trailing PE）
+  max_pe_proxy: 20.0
+  # 高本益比夢想股排除線：代理值高於此值排除（光通訊為例，另以關鍵字排除）
+  dream_pe_proxy: 30.0
+  # 大盤跌停日事後標記：加權指數單日收盤跌幅達此比例（%）
+  limit_down_daily_pct: 9.0
+  # 全市場融資融券總量抓取回溯天數（日曆天；需 >= 10 個交易日以算出 5 日變化）
+  history_days: 21
+
 portfolio:
   default_fee_discount: 0.6
   min_fee_regular: 20
