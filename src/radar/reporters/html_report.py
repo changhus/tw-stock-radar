@@ -3613,7 +3613,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var chipsHtml = pinnedScrCodes.map(function(c) {{
       var p = findScrPickByCodeJs(c);
       var nm = p ? p.name : ((typeof lookupLocalDir === "function" && lookupLocalDir(c)) ? lookupLocalDir(c).name : c);
-      return '<span class="scr-pin-chip">📌 ' + escHtml(nm) + ' <span class="mono dim" style="font-size:11.5px;">' + escHtml(c) + '</span>' +
+      var mk = (p && p.market) ? p.market : "TW";
+      return '<span class="scr-pin-chip"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(c) + '" data-stock-name="' + escHtml(nm) + '" data-stock-market="' + escHtml(mk) + '" title="點擊在右欄即時顯示詳細資料">📌 ' + escHtml(nm) + ' <span class="mono dim" style="font-size:11.5px;">' + escHtml(c) + '</span></a>' +
         '<button type="button" class="scr-pin-chip-x" data-scr-unpin="' + escHtml(c) + '" title="解除固定 ' + escHtml(nm) + '">×</button></span>';
     }}).join("");
     var twinBtnLbl = pinnedScrCodes.length >= 2

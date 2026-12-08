@@ -619,7 +619,7 @@ def render_screener_pro_mode_tabs_and_panes(
         wl_tag = ' <span class="badge bad">自選命中</span>' if in_wl else ""
         disp_rows += (
             f'<tr class="{"alert-hit-row" if in_wl else ""}">'
-            f'<td class="l"><b>{_e(x.name)}</b> <span class="mono dim small">{_e(x.code)}.{_e(x.market)}</span>{wl_tag}</td>'
+            f'<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_e(x.code)}" data-stock-name="{_e(x.name)}" data-stock-market="{_e(x.market)}" title="點擊在右欄即時顯示詳細資料"><b>{_e(x.name)}</b></a> <span class="mono dim small">{_e(x.code)}.{_e(x.market)}</span>{wl_tag}</td>'
             f'<td class="mono">{_e(x.period or "–")}</td>'
             f'<td><span class="badge bad">{_e(x.measures or "處置")}</span></td>'
             f'<td class="l small">{_e(x.reason or "–")}</td>'
@@ -634,7 +634,7 @@ def render_screener_pro_mode_tabs_and_panes(
         close_txt = f"{x.close:.2f}" if x.close is not None else "–"
         not_rows += (
             f'<tr class="{"alert-hit-row" if in_wl else ""}">'
-            f'<td class="l"><b>{_e(x.name)}</b> <span class="mono dim small">{_e(x.code)}.{_e(x.market)}</span>{wl_tag}</td>'
+            f'<td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_e(x.code)}" data-stock-name="{_e(x.name)}" data-stock-market="{_e(x.market)}" title="點擊在右欄即時顯示詳細資料"><b>{_e(x.name)}</b></a> <span class="mono dim small">{_e(x.code)}.{_e(x.market)}</span>{wl_tag}</td>'
             f'<td class="mono">{close_txt}</td>'
             f'<td class="mono"><span class="badge warn">累計 {x.count} 次</span></td>'
             f'<td class="l small">{_e(x.reason or "–")}</td>'
