@@ -49,7 +49,7 @@ watchlist:
   - code: "2344"
     name: "華邦電"
     market: "TW"
-    groups: ["自選股5", "Mignon"]
+    groups: ["自選股4", "自選股5", "Mignon"]
   - code: "2002"
     name: "中鋼"
     market: "TW"
@@ -74,7 +74,7 @@ watchlist:
   - code: "7765"
     name: "中華資安"
     market: "TW"
-    groups: ["自選股5"]
+    groups: ["自選股4", "自選股5"]
   - code: "6811"
     name: "宏碁資訊"
     market: "TWO"
@@ -95,3 +95,35 @@ watchlist:
     name: "主動統一台股增長"
     market: "TW"
     groups: ["Mignon"]
+  - code: "3529"
+    name: "力旺"
+    market: "TW"
+    groups: ["自選股4"]
+  - code: "3704"
+    name: "合勤控"
+    market: "TW"
+    groups: ["自選股4"]
+  - code: "4919"
+    name: "新唐"
+    market: "TW"
+    groups: ["自選股4"]
+  - code: "5274"
+    name: "信驊"
+    market: "TW"
+    groups: ["自選股4"]
+  - code: "6245"
+    name: "立端"
+    market: "TW"
+    groups: ["自選股4"]
+  - code: "6526"
+    name: "達發"
+    market: "TW"
+    groups: ["自選股4"]
+  - code: "6590"
+    name: "普鴻"
+    market: "TW"
+    groups: ["自選股4"]
+  - code: "8272"
+    name: "全景軟體"
+    market: "TWO"
+    groups: ["自選股4"]
