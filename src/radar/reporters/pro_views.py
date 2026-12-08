@@ -282,6 +282,37 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             f"</div>"
         )
 
+    # 2.6 低位區綜合判斷：TAIFEX 台指選 PCR（成交量比）＋美股 VIX（全球恐慌輸入）
+    low_zone_html = ""
+    lz = dashboard.low_zone
+    if lz is not None:
+        state_cls = {
+            "正常": "ok",
+            "恐慌區": "accent",
+            "投降日": "bad",
+            "資料不足": "",
+        }.get(lz.state, "")
+        fmt = lambda v: f"{v:.2f}" if v is not None else "–"
+        notes_html = "".join(f'<div class="small dim">{_e(n)}</div>' for n in (lz.notes or []))
+        low_zone_html = (
+            f'<div class="sub-panel" id="low-zone-box" style="margin-top:12px;">'
+            f'<div class="sec-head" style="margin-bottom:8px;">'
+            f'<h4 class="subhead" style="margin:0;">🧭 低位區綜合判斷（台指選 PCR ＋ VIX）</h4>'
+            f'<span class="badge {state_cls}" style="font-size:14px;">{ _e(lz.state)}</span>'
+            f"</div>"
+            f'<div class="br-kpi-grid">'
+            f'<div class="br-kpi"><div class="small dim">台指選成交量 PCR（單日）</div><div class="br-kpi-num mono">{fmt(lz.volume_pcr)}</div></div>'
+            f'<div class="br-kpi"><div class="small dim">成交量 PCR 5 日均</div><div class="br-kpi-num mono">{fmt(lz.volume_pcr_ma5)}</div></div>'
+            f'<div class="br-kpi"><div class="small dim">未平倉量 PCR（參考）</div><div class="br-kpi-num mono">{fmt(lz.oi_pcr)}</div></div>'
+            f'<div class="br-kpi"><div class="small dim">VIX（美股）</div><div class="br-kpi-num mono">{fmt(lz.vix)}</div></div>'
+            f"</div>"
+            f'<div class="small dim" style="margin-top:6px;">門檻：恐慌區＝5 日均 ≥ {lz.panic_ma5_threshold:.2f}；'
+            f'投降日＝單日 ≥ {lz.capitulation_day_threshold:.2f} 且 VIX ≥ {lz.vix_capitulation_threshold:.0f}；'
+            f"交易日 {_e(lz.trade_date or '–')} · 樣本 {lz.history_days} 日 · 來源 {_e(lz.source)}</div>"
+            f"{notes_html}"
+            f"</div>"
+        )
+
     # 3. 台指期三大法人淨未平倉
     fc_html = ""
     fc = dashboard.futures_chips
@@ -405,6 +436,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
       </div>
       <div class="mkt-card-grid">{"".join(major_cards)}</div>
       {macro_html}
+      {low_zone_html}
       {sector_strip}
       {fc_html}
       {bottom_grid}
@@ -1188,6 +1220,25 @@ PRO_VIEWS_JS = r"""
         : '<span class="badge warn">⚠️ 注意股(' + escHtml(a.count || 1) + '次)</span>';
     }).join(" ");
     if (hdr) {
+      // 三刀流（60 分 K）：張飛藍／關羽綠／劉備橘；資料來自 STOCK_SERIES[code].tech_60m（伺服器端注入）
+      var bladeHtml = "";
+      var t60 = p.tech_60m || null;
+      if (t60) {
+        var fNum = function(v) { return (v === null || v === undefined) ? "–" : Number(v).toFixed(2); };
+        var fCls = (t60.formation === "多方排列") ? "ok" : (t60.formation === "空方排列" ? "bad" : (t60.formation === "糾結" ? "accent" : ""));
+        bladeHtml =
+          '<div class="small mono" style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+          '<span class="badge ' + fCls + '">三刀流（60分K）· ' + escHtml(t60.formation || "資料不足") + '</span>' +
+          '<span>張飛 <b style="color:#3B82F6;">' + fNum(t60.ma20) + '</b></span>' +
+          '<span>關羽 <b style="color:#22C55E;">' + fNum(t60.ma60) + '</b></span>' +
+          '<span>劉備 <b style="color:#F59E0B;">' + fNum(t60.ma240) + '</b></span>' +
+          '<span class="dim">' + escHtml(t60.last_bar || "") + ' · ' + Number(t60.bars_count || 0) + '根</span>' +
+          (t60.reclaimed_ma240 ? '<span class="badge ok">收復小橘</span>' : '') +
+          (t60.broke_ma60 ? '<span class="badge bad">跌破小綠</span>' : '') +
+          '</div>';
+      } else {
+        bladeHtml = '<div class="small dim mono" style="margin-top:6px;">三刀流（60分K）：資料不足</div>';
+      }
       hdr.innerHTML =
         '<div>' +
         '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
@@ -1202,7 +1253,7 @@ PRO_VIEWS_JS = r"""
         '<span>量 <b>' + Number(p.vol_lots || 0).toLocaleString() + '</b> 張</span>' +
         '<span>量增減 <b>' + (volDiff !== null ? fmtSignedHtml(volDiff, true) : "–") + '</b></span>' +
         '<span>PE <b>' + (p.pe ? Number(p.pe).toFixed(1) : "–") + '</b></span>' +
-        '</div></div>' +
+        '</div>' + bladeHtml + '</div>' +
         '<div style="text-align:right;">' +
         '<div class="mono" style="font-size:26px;font-weight:700;">' + Number(p.close || 0).toFixed(2) + '</div>' +
         '<div class="mono">' + fmtSignedHtml(p.pct, true) + ' · <a href="#stock-' + escHtml(code) + '" class="small">跳至深度卡片 ↓</a></div>' +

@@ -11,6 +11,13 @@ RiskLevelType = Literal["low", "medium", "high"]
 SecurityCategoryType = Literal["stock", "etf", "bond_etf"]
 ScreenerActionType = Literal["建議加碼", "建議續抱", "趨勢觀察"]
 
+# 三刀流（60 分 K）顏色固定不變：張飛 20MA 藍、關羽 60MA 綠、劉備 240MA 橘。
+# 台股 09:00–13:30 一天約 4 根完整 60 分 K 加一根 30 分鐘尾巴，
+# 故 240MA ≈ 53–60 個交易日 ≈ 季線（海外期貨近 24 小時交易，同名均線對應天數不同）。
+BLADE_COLORS: dict[str, str] = {"ma20": "#3B82F6", "ma60": "#22C55E", "ma240": "#F59E0B"}
+BladeFormationType = Literal["多方排列", "空方排列", "糾結", "資料不足"]
+LowZoneStateType = Literal["正常", "恐慌區", "投降日", "資料不足"]
+
 
 class WatchlistItem(BaseModel):
     code: str
@@ -91,6 +98,93 @@ class HotStockItem(BaseModel):
     whale_1000_pct: Optional[float] = None
 
 
+class PcrDailyRecord(BaseModel):
+    """台指選（TXO）單日 Put/Call 彙總。成交量比為主指標（含夜盤），未平倉量比僅供參考。
+
+    來源：FinMind TaiwanOptionDaily（data_id=TXO），以 date 彙總全部 call_put 與
+    trading_session（日盤 position＋夜盤 after_market），與期交所公布之成交量比一致
+    （2026-12-01 驗證：1.1584＝115.84%；2026-12-02：0.9732＝97.32%）。
+    """
+
+    date: str
+    put_volume: int = 0
+    call_volume: int = 0
+    volume_pcr: Optional[float] = None
+    put_oi: int = 0
+    call_oi: int = 0
+    oi_pcr: Optional[float] = None
+    volume_pcr_ma5: Optional[float] = None
+
+
+class LowZoneState(BaseModel):
+    """低位區綜合判斷：TAIFEX 台指選 PCR（5 日均、單日）＋美股 VIX（全球恐慌輸入）。
+
+    門檻以百分位法校準（FinMind TXO，2024-01-02～2026-12-07，709 個交易日）：
+    單日成交量 PCR p50=1.00／p90=1.17／p95=1.22；5 日均 p50=1.00／p90=1.10／p95=1.13。
+    恐慌區＝5 日均 >= 1.10；投降日＝單日 >= 1.22 且同日 VIX >= 30。
+    重要限制：台股三次重挫日（2024-08-05、2025-04-07、2026-07-29）單日 PCR 為
+    0.69／0.91／1.00，均未達投降門檻；本訊號尚未驗證為台股底部指標，門檻為暫定值，
+    詳見 docs/LOW_ZONE_CALIBRATION.md，不得單獨作為買進依據。
+    """
+
+    trade_date: str = ""
+    state: LowZoneStateType = "資料不足"
+    volume_pcr: Optional[float] = None
+    volume_pcr_ma5: Optional[float] = None
+    oi_pcr: Optional[float] = None
+    vix: Optional[float] = None
+    panic_ma5_threshold: float = 1.10
+    capitulation_day_threshold: float = 1.22
+    vix_capitulation_threshold: float = 30.0
+    history_days: int = 0
+    source: str = "FinMind TaiwanOptionDaily (TXO)"
+    notes: list[str] = Field(default_factory=list)
+
+
+class TechSnapshot60m(BaseModel):
+    """60 分 K 三刀流快照（另立於日線 TechSnapshot 之外，避免與日線 MA240＝年線混淆）。
+
+    張飛 20MA（藍）／關羽 60MA（綠）／劉備 240MA（橘）。台股 09:00–13:30 一天約
+    4 根完整 60 分 K 加一根 30 分鐘尾巴，故 240MA ≈ 53–60 個交易日 ≈ 季線。
+    樣本不足時 ma240 為 None、formation 為「資料不足」，絕不編數字。
+    """
+
+    code: str
+    date: str = ""
+    last_bar: str = ""
+    bars_count: int = 0
+    close: Optional[float] = None
+    ma20: Optional[float] = None
+    ma60: Optional[float] = None
+    ma240: Optional[float] = None
+    formation: BladeFormationType = "資料不足"
+    above_ma20: Optional[bool] = None
+    above_ma60: Optional[bool] = None
+    above_ma240: Optional[bool] = None
+    reclaimed_ma240: bool = False
+    broke_ma60: bool = False
+    notes: list[str] = Field(default_factory=list)
+
+
+class ActionListPick(BaseModel):
+    """一鍵選／一鍵賣清單的單一條目。買進需三層皆過（市場層／個股層／風險層），
+    賣出任一觸發條件成立即列入；reasons 逐條列出通過／觸發的條件，方便核對。"""
+
+    code: str
+    name: str
+    market: MarketType = "TW"
+    action: Literal["買進", "賣出"]
+    score: Optional[float] = None
+    close: Optional[float] = None
+    pct_change: Optional[float] = None
+    gates_passed: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+    stop_loss: Optional[float] = None
+    target_price: Optional[float] = None
+    risk_reward: Optional[float] = None
+    unrealized_roi_pct: Optional[float] = None
+
+
 class MarketDashboardData(BaseModel):
     generated_at: str = ""
     trade_date: str = ""
@@ -101,6 +195,7 @@ class MarketDashboardData(BaseModel):
     breadth: Optional[MarketBreadthSnapshot] = None
     hot_rankings: dict[str, list[HotStockItem]] = Field(default_factory=dict)
     usd_twd_rate: float = 32.5
+    low_zone: Optional[LowZoneState] = None
 
 
 class DailyMarginRecord(BaseModel):
@@ -378,6 +473,7 @@ class StockReportRecord(BaseModel):
     volumes_1y: list[int] = Field(default_factory=list)
     macd_1y: list[list[float]] = Field(default_factory=list)
     intraday_5m: list[list[object]] = Field(default_factory=list)
+    tech_60m: Optional[TechSnapshot60m] = None
     prev_close: Optional[float] = None
     day_open: Optional[float] = None
     day_high: Optional[float] = None
@@ -542,6 +638,8 @@ class MarketScreenerResult(BaseModel):
     add_picks: list[ScreenerPick] = Field(default_factory=list)
     hold_picks: list[ScreenerPick] = Field(default_factory=list)
     watch_picks: list[ScreenerPick] = Field(default_factory=list)
+    buy_list: list[ActionListPick] = Field(default_factory=list)
+    sell_list: list[ActionListPick] = Field(default_factory=list)
     industry_top_picks: dict[str, list[ScreenerPick]] = Field(default_factory=dict)
     theme_counts: dict[str, int] = Field(default_factory=dict)
     disposal_list: list[RegulatoryAlertItem] = Field(default_factory=list)
@@ -610,6 +708,7 @@ class RadarDsaBridgeExportV1(BaseModel):
     industry_top_picks: dict[str, list[RadarDsaBridgePick]] = Field(default_factory=dict)
     disposal_codes: list[str] = Field(default_factory=list)
     notice_codes: list[str] = Field(default_factory=list)
+    watchlist: list[WatchlistItem] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 
 

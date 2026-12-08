@@ -36,6 +36,8 @@ from radar.reporters.pro_views import (
 from radar.reporters.pro_workbench import PRO_WORKBENCH_CSS, PRO_WORKBENCH_JS
 from radar.schemas import (
     BacktestReport,
+    BladeFormationType,
+    BLADE_COLORS,
     DividendRecord,
     GlobalMarketQuote,
     HoldingLot,
@@ -44,6 +46,7 @@ from radar.schemas import (
     PortfolioSummary,
     RealizedTrade,
     StockReportRecord,
+    TechSnapshot60m,
     WatchlistItem,
 )
 
@@ -343,6 +346,89 @@ def _factor_bar(label: str, score: float) -> str:
     )
 
 
+def _render_blade_line_html(t60: Optional[TechSnapshot60m]) -> str:
+    """三刀流（60 分 K）單行顯示：張飛藍／關羽綠／劉備橘固定色，樣本不足顯示「資料不足」。"""
+    if t60 is None:
+        return '<div class="small mono dim">三刀流（60分K）：資料不足</div>'
+    fmt = lambda v: f"{v:.2f}" if v is not None else "–"
+    form_cls = {"多方排列": "ok", "空方排列": "bad", "糾結": "accent"}.get(t60.formation, "")
+    badges = f'<span class="badge {form_cls}">三刀流 · {_esc(t60.formation)}</span>'
+    if t60.reclaimed_ma240:
+        badges += ' <span class="badge ok">收復小橘</span>'
+    if t60.broke_ma60:
+        badges += ' <span class="badge bad">跌破小綠</span>'
+    return (
+        f'<div class="small mono" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
+        f"{badges}"
+        f'<span>張飛 <b style="color:{BLADE_COLORS["ma20"]};">{fmt(t60.ma20)}</b></span>'
+        f'<span>關羽 <b style="color:{BLADE_COLORS["ma60"]};">{fmt(t60.ma60)}</b></span>'
+        f'<span>劉備 <b style="color:{BLADE_COLORS["ma240"]};">{fmt(t60.ma240)}</b></span>'
+        f'<span class="dim">{_esc(t60.last_bar)} · {t60.bars_count}根 · 240MA ≈ 季線</span>'
+        f"</div>"
+    )
+
+
+def _render_action_lists_html(screener: Optional[MarketScreenerResult]) -> str:
+    """一鍵選／一鍵賣清單（02 區頂部）。買進須三層皆過；賣出僅限持股、任一觸發即列入。"""
+    if screener is None or (not screener.buy_list and not screener.sell_list):
+        return (
+            '<div class="sub-panel" id="action-lists-box" style="margin-bottom:12px;">'
+            '<h4 class="subhead" style="margin-bottom:6px;">🎯 一鍵選／一鍵賣清單</h4>'
+            '<div class="small dim">目前無符合條件的買進或賣出標的。買進需三層皆過：'
+            "市場層低位區達「恐慌區」或「投降日」＋個股層三刀流收復小橘或多頭排列且日線站上 MA20／MA60"
+            "＋風險層停損明確且風險報酬比 ≥ 1.5；賣出清單僅列持股。</div>"
+            "</div>"
+        )
+
+    def _rows(picks, is_buy: bool) -> str:
+        rows = ""
+        for p in picks:
+            close_txt = f"{p.close:.2f}" if p.close is not None else "–"
+            score_txt = f"{p.score:.1f}" if p.score is not None else "–"
+            rr_txt = f"{p.risk_reward:.2f}" if p.risk_reward is not None else "–"
+            stop_txt = f"{p.stop_loss:.2f}" if p.stop_loss is not None else "–"
+            tgt_txt = f"{p.target_price:.2f}" if p.target_price is not None else "–"
+            roi_txt = f"{p.unrealized_roi_pct:+.1f}%" if p.unrealized_roi_pct is not None else "–"
+            reasons = "<br>".join(_esc(x) for x in p.reasons)
+            if is_buy:
+                extra = f'<td class="mono">{stop_txt}</td><td class="mono">{tgt_txt}</td><td class="mono">{rr_txt}</td>'
+            else:
+                extra = f'<td class="mono">{roi_txt}</td>'
+            rows += (
+                f'<tr><td class="l"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" '
+                f'data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}">'
+                f"<b>{_esc(p.name)}</b></a> <span class=\"mono dim small\">{_esc(p.code)}.{_esc(p.market)}</span></td>"
+                f'<td class="mono"><b>{close_txt}</b></td>'
+                f'<td class="mono">{score_txt}</td>'
+                f"{extra}"
+                f'<td class="l small">{reasons}</td></tr>'
+            )
+        return rows
+
+    buy_html = ""
+    if screener.buy_list:
+        buy_html = (
+            '<div class="scroll" style="max-height:300px;margin-bottom:10px;"><table>'
+            "<thead><tr><th class=\"l\">買進標的</th><th>收盤</th><th>評分</th><th>停損</th><th>目標</th><th>風報比</th><th class=\"l\">通過條件</th></tr></thead>"
+            f"<tbody>{_rows(screener.buy_list, True)}</tbody></table></div>"
+        )
+    sell_html = ""
+    if screener.sell_list:
+        sell_html = (
+            '<div class="scroll" style="max-height:300px;"><table>'
+            "<thead><tr><th class=\"l\">賣出標的（持股）</th><th>現價</th><th>評分</th><th>未實現報酬率</th><th class=\"l\">觸發條件</th></tr></thead>"
+            f"<tbody>{_rows(screener.sell_list, False)}</tbody></table></div>"
+        )
+    return (
+        '<div class="sub-panel" id="action-lists-box" style="margin-bottom:12px;">'
+        f'<h4 class="subhead" style="margin-bottom:6px;">🎯 一鍵選／一鍵賣清單（買進 {len(screener.buy_list)} 檔／賣出 {len(screener.sell_list)} 檔）</h4>'
+        '<div class="small dim" style="margin-bottom:8px;">買進：市場層低位區「恐慌區／投降日」＋個股層三刀流收復小橘或多頭排列、日線站上 MA20／MA60、評分達標＋風險層停損明確、風險報酬比 ≥ 1.5（收盤價代理估算）。賣出：僅限持股，任一觸發即列入。'
+        "低位區門檻為百分位暫定值、尚未驗證為台股底部指標，詳見 00 區低位區區塊。</div>"
+        f"{buy_html}{sell_html}"
+        "</div>"
+    )
+
+
 def _render_global_markets_section(global_markets: Optional[list[GlobalMarketQuote]]) -> str:
     if not global_markets:
         return ""
@@ -404,12 +490,13 @@ def _render_screener_section(
         or screener.notice_list
     )
     if not has_any_scr or screener is None:
-        return """
+        return f"""
         <section class="panel" id="screener">
           <div class="sec-head">
             <h2>02 · 全市場趨勢績優股雷達、自由選股器與官方處置／注意排雷</h2>
             <span class="badge">尚無篩選資料</span>
           </div>
+          {_render_action_lists_html(screener)}
           <div class="small dim">請執行 <code>run_daily_no_ai.bat</code>、<code>run_daily_radar.bat</code> 或 <code>run_screener.bat</code> 自動掃描全台股上市櫃 1,800+ 檔標的。</div>
         </section>
         """
@@ -475,6 +562,7 @@ def _render_screener_section(
         )
 
     notes_li = "".join(f"<li>{_esc(n)}</li>" for n in screener.notes)
+    action_lists_html = _render_action_lists_html(screener)
     return f"""
     <section class="panel" id="screener">
       <div class="sec-head">
@@ -484,6 +572,7 @@ def _render_screener_section(
         </div>
       </div>
       {scr_mode_tabs}
+      {action_lists_html}
       <div id="scr-pane-curated">
         <div class="warn-box" style="padding:7px 11px;font-size:13.5px;margin-bottom:8px;">
           🛡️ <b>防誤判提醒</b>：本表僅為「財報＋法人初篩候選」，並非直接下單明牌！買進前請務必先加入 01 自選股，確認同時符合三道安全閥（<b>綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 成交額 ≥ 5 億或 ≥ 5,000 張</b>）再分批低接。
@@ -1108,6 +1197,7 @@ def render_html_report(
             "vols": r.volumes_1y,
             "macd": r.macd_1y,
             "intraday": r.intraday_5m,
+            "tech_60m": r.tech_60m.model_dump() if r.tech_60m else None,
             "chips_daily": chips_daily_arr,
             "margin": margin_obj,
             "tdcc": tdcc_obj,
@@ -1468,6 +1558,7 @@ def render_html_report(
             ai_block = f'<div class="warn-box">目前為純量化規則降級模式（{_esc(r.ai_error or "未啟用 Strata")}），以下價位由 ATR 與 20 日支撐壓力確定性計算。</div>'
 
         tech_reasons_li = "".join(f"<li>{_esc(x)}</li>" for x in r.tech.tech_reasons)
+        blade_html = _render_blade_line_html(r.tech_60m)
         mode_badge = '<span class="badge accent">Strata 已驗證</span>' if r.ai_mode == "strata_verified" else '<span class="badge warn">規則降級</span>'
 
         bias_badge = (
@@ -1565,6 +1656,7 @@ def render_html_report(
             <div class="sub-panel">
               <h4 class="subhead">技術面與波動結構（技術分 {r.tech.tech_score:+d}）</h4>
               <div class="small mono dim">MA5 {r.tech.ma5} · MA10 {r.tech.ma10} · MA20 {r.tech.ma20} · MA60 {r.tech.ma60 or "不足"}</div>
+              {blade_html}
               <div class="small mono dim" style="margin-bottom:6px;">KD({r.tech.kd_k}/{r.tech.kd_d}) · RSI14 {r.tech.rsi14} · ATR14 {r.tech.atr14} · 20日回撤 {r.factors.max_drawdown_20d_pct}% · 上方套牢 {r.factors.overhead_supply_pct}%</div>
               <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">{bias_badge}{bull_badge}{b4_buy_html}{b4_sell_html}</div>
               <ul class="bullet-list">{tech_reasons_li}</ul>

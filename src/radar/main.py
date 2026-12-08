@@ -11,6 +11,8 @@ from typing import Any, Mapping, Optional
 import yaml
 from radar.ai.strata_client import StrataAnalyst
 from radar.backtest import run_ledger_backtest
+from radar.engines.action_lists import build_buy_list, build_sell_list
+from radar.engines.low_zone import compute_low_zone, low_zone_thresholds_from_settings
 from radar.engines.market_board import compute_hot_rankings, compute_market_breadth
 from radar.engines.portfolio import compute_portfolio_summary
 from radar.engines.scoring import (
@@ -25,7 +27,7 @@ from radar.engines.scoring import (
 from radar.engines.screener import apply_technical_audit_to_screener, screen_quality_trend_stocks
 from radar.engines.time_machine import build_stock_time_machine_pack
 from radar.engines.dsa_bridge import build_dsa_bridge_export, write_dsa_bridge_export
-from radar.engines.technicals import compute_technicals
+from radar.engines.technicals import compute_technicals, compute_technicals_60m
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
@@ -35,7 +37,13 @@ from radar.fetchers.market_overview import MarketOverviewFetcher
 from radar.fetchers.market_snapshot import FullMarketSnapshotFetcher
 from radar.fetchers.mops import MopsFetcher, mops_to_news_items
 from radar.fetchers.news import fetch_stock_news
-from radar.fetchers.price import fetch_intraday_5m_map, fetch_latest_close_map, fetch_price_history
+from radar.fetchers.options_pcr import fetch_pcr_daily
+from radar.fetchers.price import (
+    fetch_60m_history_map,
+    fetch_intraday_5m_map,
+    fetch_latest_close_map,
+    fetch_price_history,
+)
 from radar.fetchers.registry import SecurityRegistry
 from radar.fetchers.regulatory import RegulatoryAlertFetcher
 from radar.fetchers.valuation import fetch_valuation_snapshot
@@ -47,13 +55,14 @@ from radar.reporters.markdown_report import render_markdown_report, write_markdo
 from radar.schemas import (
     BacktestReport,
     GateResult,
+    LowZoneState,
     MarketDashboardData,
     MarketScreenerResult,
     PortfolioSummary,
     StockReportRecord,
 )
 from radar.timer import LiveSpinnerTimer, format_duration
-from radar.verifiers.data_gate import verify_input_data
+from radar.verifiers.data_gate import verify_input_data, verify_pcr_records
 from radar.watchlist_store import load_watchlist, save_watchlist
 
 
@@ -508,9 +517,30 @@ def run_daily_radar(
     except Exception as exc:
         print(f"  -> 自選股當日 5 分 K 走勢略過（{exc}）")
 
+    # 1.6 批次抓取自選股 60 分 K 並計算三刀流（張飛 20MA／關羽 60MA／劉備 240MA）
+    try:
+        wl_targets_60m = [(r.item.code, r.item.market) for r in records if r.tech is not None]
+        if wl_targets_60m:
+            bars_60m_map = fetch_60m_history_map(wl_targets_60m)
+            hit_60m = 0
+            for idx_r, rec in enumerate(records):
+                bars_60m = bars_60m_map.get(rec.item.code.upper())
+                if bars_60m is not None and not bars_60m.empty:
+                    try:
+                        tech_60m = compute_technicals_60m(bars_60m, rec.item.code)
+                        records[idx_r] = rec.model_copy(update={"tech_60m": tech_60m})
+                        hit_60m += 1
+                    except Exception:
+                        continue
+            print(f"  -> 自選股 60 分 K 三刀流完成（命中 {hit_60m} / {len(wl_targets_60m)} 檔）")
+    except Exception as exc:
+        print(f"  -> 自選股 60 分 K 三刀流略過（{exc}）")
+
     # 2. 全市場趨勢績優股初篩 + 官方處置/注意排雷 + M1 大盤籌碼與 6 大熱股排行
     screener_res: Optional[MarketScreenerResult] = None
     market_dashboard: Optional[MarketDashboardData] = None
+    low_zone_state: Optional[LowZoneState] = None
+    vix_value: Optional[float] = None
     all_market_rows = []
     market_price_map: dict[str, float] = {k: v[0] for k, v in known_price_map.items()}
     trade_dates = [r.tech.date for r in records if r.tech is not None]
@@ -669,6 +699,31 @@ def run_daily_radar(
         major_idx, sector_idx, macro_idx, futures_chips, usd_twd_rate = mo_fetcher.fetch_full()
         breadth_snap = compute_market_breadth(all_market_rows, trade_date=latest_tdate) if all_market_rows else None
         hot_ranks = compute_hot_rankings(all_market_rows, top_n=20) if all_market_rows else {}
+        # 2.2a 低位區綜合判斷：TAIFEX 台指選 PCR（FinMind TXO）＋美股 VIX（全球恐慌輸入）
+        vix_value = next((q.close for q in macro_idx if q.symbol == "^VIX"), None)
+        try:
+            lz_cfg = settings.get("low_zone", {})
+            lz_history_days = int(lz_cfg.get("history_days", 90))
+            lz_end = datetime.date.today()
+            lz_start = lz_end - datetime.timedelta(days=lz_history_days)
+            pcr_records, pcr_health = fetch_pcr_daily(cache, lz_start, lz_end)
+            pcr_gate = verify_pcr_records(pcr_records, pcr_health)
+            if not pcr_gate.passed:
+                print(f"  -> 台指選 PCR 資料守門員未通過：{'; '.join(pcr_gate.blocking_errors)}")
+            panic_ma5, cap_day, vix_cap = low_zone_thresholds_from_settings(settings)
+            low_zone_state = compute_low_zone(
+                pcr_records,
+                vix_value,
+                panic_ma5=panic_ma5,
+                capitulation_day=cap_day,
+                vix_capitulation=vix_cap,
+            )
+            print(
+                f"  -> 低位區判斷完成（{low_zone_state.trade_date}：{low_zone_state.state}，"
+                f"PCR 5 日均 {low_zone_state.volume_pcr_ma5}，單日 {low_zone_state.volume_pcr}，VIX {vix_value}）"
+            )
+        except Exception as exc:
+            print(f"  -> 低位區判斷略過（{exc}）")
         if major_idx or macro_idx or breadth_snap or hot_ranks:
             market_dashboard = MarketDashboardData(
                 generated_at=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -680,6 +735,7 @@ def run_daily_radar(
                 breadth=breadth_snap,
                 hot_rankings=hot_ranks,
                 usd_twd_rate=usd_twd_rate,
+                low_zone=low_zone_state,
             )
             br_txt = (
                 f"漲 {breadth_snap.up_count} / 跌 {breadth_snap.down_count} (漲停 {breadth_snap.limit_up_count} / 跌停 {breadth_snap.limit_down_count})"
@@ -770,6 +826,40 @@ def run_daily_radar(
         except Exception as exc:
             print(f"  -> 回測略過（{exc}）")
 
+    # 4.5 一鍵選／一鍵賣清單（市場層低位區＋個股層三刀流＋風險層 R/R；賣出僅限持股）
+    if screener_res is not None:
+        try:
+            records_by_code = {r.item.code.upper(): r for r in records}
+            buy_list = build_buy_list(
+                screener_res.add_picks,
+                records_by_code,
+                low_zone_state,
+                min_risk_reward=min_rr,
+            )
+            disposal_codes = {
+                str(a.code).strip().upper()
+                for a in (screener_res.disposal_list or [])
+                if a.code
+            }
+            notice_codes = {
+                str(a.code).strip().upper()
+                for a in (screener_res.notice_list or [])
+                if a.code
+            }
+            sell_list = build_sell_list(
+                records_by_code,
+                portfolio_summary,
+                vix_value,
+                disposal_codes=disposal_codes,
+                notice_codes=notice_codes,
+            )
+            screener_res = screener_res.model_copy(
+                update={"buy_list": buy_list, "sell_list": sell_list}
+            )
+            print(f"  -> 一鍵選／一鍵賣清單完成（買進 {len(buy_list)} 檔／賣出 {len(sell_list)} 檔）")
+        except Exception as exc:
+            print(f"  -> 一鍵選／一鍵賣清單略過（{exc}）")
+
     elapsed = round(time.time() - t0, 2)
     today_str = datetime.date.today().strftime("%Y-%m-%d")
     generated_at = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -834,7 +924,9 @@ def run_daily_radar(
     os.replace(tmp_audit, audit_path)
 
     if screener_res is not None:
-        bridge_payload = build_dsa_bridge_export(screener_res, trade_date=latest_tdate)
+        bridge_payload = build_dsa_bridge_export(
+            screener_res, trade_date=latest_tdate, watchlist=items
+        )
         bridge_latest = out_base / "exports" / "radar_screener_latest.json"
         bridge_dated = out_base / "exports" / f"radar_screener_{today_str}.json"
         write_dsa_bridge_export(bridge_latest, bridge_payload)

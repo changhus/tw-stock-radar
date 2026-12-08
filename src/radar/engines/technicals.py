@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import Optional
 import numpy as np
 import pandas as pd
-from radar.schemas import TechSnapshot
+from radar.schemas import BladeFormationType, TechSnapshot, TechSnapshot60m
 
 
 def compute_technicals(
@@ -215,4 +215,98 @@ def compute_technicals(
         best_four_sell=best_four_sell,
         tech_score=tech_score,
         tech_reasons=reasons,
+    )
+
+
+def compute_technicals_60m(df: pd.DataFrame, code: str) -> TechSnapshot60m:
+    """60 分 K 三刀流快照（純離線、確定性）。
+
+    張飛 20MA（藍）／關羽 60MA（綠）／劉備 240MA（橘）；台股 09:00–13:30 一天約
+    4 根完整 60 分 K 加一根 30 分鐘尾巴，故 240MA ≈ 53–60 個交易日 ≈ 季線。
+    陣型：多方排列（收盤＞20MA＞60MA＞240MA）／空方排列（收盤＜20MA＜60MA＜240MA）／
+    其餘為糾結；任一均線樣本不足時為「資料不足」，絕不編數字。
+    收復小橘＝前一根收盤在 240MA 之下、本根站上；跌破小綠＝前一根收盤在 60MA 之上、
+    本根跌破。df 需含 Close 欄位與時間索引（DatetimeIndex 或可解析字串）。
+    """
+    if df is None or df.empty:
+        return TechSnapshot60m(code=code, notes=["60 分 K 資料為空"])
+    work = df.copy()
+    if isinstance(work.columns, pd.MultiIndex):
+        work.columns = work.columns.get_level_values(0)
+    if "Close" not in work.columns:
+        return TechSnapshot60m(code=code, notes=["60 分 K 缺少 Close 欄位"])
+    close = work["Close"].astype(float).dropna()
+    if close.empty:
+        return TechSnapshot60m(code=code, notes=["60 分 K 收盤價皆為空值"])
+    if (close <= 0).any():
+        return TechSnapshot60m(code=code, notes=["60 分 K 收盤價含非正數"])
+
+    n = len(close)
+    ma20_s = close.rolling(20).mean()
+    ma60_s = close.rolling(60).mean()
+    ma240_s = close.rolling(240).mean()
+
+    def _last(series: pd.Series) -> Optional[float]:
+        val = series.iloc[-1]
+        return round(float(val), 2) if pd.notna(val) else None
+
+    ma20 = _last(ma20_s)
+    ma60 = _last(ma60_s)
+    ma240 = _last(ma240_s)
+    c_now = round(float(close.iloc[-1]), 2)
+
+    notes: list[str] = []
+    if n < 240:
+        notes.append(f"60 分 K 僅 {n} 根，未滿 240 根（劉備 240MA ≈ 季線，樣本不足不計）")
+    if n < 60:
+        notes.append(f"60 分 K 僅 {n} 根，未滿 60 根（關羽 60MA 樣本不足）")
+
+    above_ma20 = bool(c_now > ma20) if ma20 is not None else None
+    above_ma60 = bool(c_now > ma60) if ma60 is not None else None
+    above_ma240 = bool(c_now > ma240) if ma240 is not None else None
+
+    formation: BladeFormationType = "資料不足"
+    if ma20 is not None and ma60 is not None and ma240 is not None:
+        if c_now > ma20 > ma60 > ma240:
+            formation = "多方排列"
+        elif c_now < ma20 < ma60 < ma240:
+            formation = "空方排列"
+        else:
+            formation = "糾結"
+
+    reclaimed_ma240 = False
+    if ma240 is not None and n >= 2 and pd.notna(ma240_s.iloc[-2]):
+        reclaimed_ma240 = bool(
+            float(close.iloc[-2]) < float(ma240_s.iloc[-2]) and c_now >= ma240
+        )
+    broke_ma60 = False
+    if ma60 is not None and n >= 2 and pd.notna(ma60_s.iloc[-2]):
+        broke_ma60 = bool(
+            float(close.iloc[-2]) > float(ma60_s.iloc[-2]) and c_now <= ma60
+        )
+
+    last_idx = close.index[-1]
+    if hasattr(last_idx, "strftime"):
+        last_bar = str(last_idx)[:16]
+        date_str = str(last_idx)[:10]
+    else:
+        last_bar = str(last_idx)[:16]
+        date_str = str(last_idx)[:10]
+
+    return TechSnapshot60m(
+        code=code,
+        date=date_str,
+        last_bar=last_bar,
+        bars_count=n,
+        close=c_now,
+        ma20=ma20,
+        ma60=ma60,
+        ma240=ma240,
+        formation=formation,
+        above_ma20=above_ma20,
+        above_ma60=above_ma60,
+        above_ma240=above_ma240,
+        reclaimed_ma240=reclaimed_ma240,
+        broke_ma60=broke_ma60,
+        notes=notes,
     )

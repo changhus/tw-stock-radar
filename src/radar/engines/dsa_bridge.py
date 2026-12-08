@@ -16,6 +16,7 @@ from radar.schemas import (
     RadarDsaBridgeExportV1,
     RadarDsaBridgePick,
     ScreenerPick,
+    WatchlistItem,
 )
 
 
@@ -99,8 +100,14 @@ def build_dsa_bridge_export(
     *,
     trade_date: str = "",
     scope: str = "all",
+    watchlist: list[WatchlistItem] | None = None,
 ) -> RadarDsaBridgeExportV1:
-    """Build deterministic v1 bridge payload from a MarketScreenerResult."""
+    """Build deterministic v1 bridge payload from a MarketScreenerResult.
+
+    ``watchlist``（自選股清單，config/watchlist.yaml，已公開在 repo）可一併匯出，
+    供 DSA 端對齊自選股。持股（config/holdings.yaml）絕對不要傳入——
+    此 JSON 會發布到公開 Pages。
+    """
     disposal_codes = sorted(
         {
             _canonical_tw_code(a.code, a.market)
@@ -131,6 +138,11 @@ def build_dsa_bridge_export(
             )
 
     inferred_date = trade_date or (str(screener.generated_at or "")[:10])
+    notes = list(screener.notes or [])
+    if watchlist:
+        notes.append(
+            f"watchlist：自選股 {len(watchlist)} 檔（config/watchlist.yaml；持股未匯出）"
+        )
     return RadarDsaBridgeExportV1(
         generated_at=screener.generated_at,
         trade_date=inferred_date,
@@ -142,7 +154,8 @@ def build_dsa_bridge_export(
         industry_top_picks=industry_top,
         disposal_codes=disposal_codes,
         notice_codes=notice_codes,
-        notes=list(screener.notes or []),
+        watchlist=list(watchlist or []),
+        notes=notes,
     )
 
 

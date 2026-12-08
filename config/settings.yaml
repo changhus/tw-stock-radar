@@ -36,6 +36,22 @@ screener:
   top_n_hold: 50
   top_n_industry: 35
 
+low_zone:
+  # TAIFEX 台指選成交量 PCR 門檻（百分位法校準，暫定、待驗證）
+  # 來源：FinMind TaiwanOptionDaily（TXO），2024-01-02～2026-12-07，709 個交易日
+  # 單日成交量 PCR：p50=1.00／p90=1.17／p95=1.22／p99=1.30
+  # 5 日均成交量 PCR：p50=1.00／p90=1.10／p95=1.13／p99=1.19
+  # 注意：台股三次重挫日（2024-08-05、2025-04-07、2026-07-29）單日 PCR 為
+  # 0.69／0.91／1.00，均未達投降門檻；樣本內 5 日反彈最強的反而是低 PCR 區間
+  # （單日 <= 0.75：+4.21%，n=16）。本訊號尚未驗證為台股底部指標，
+  # 門檻為百分位暫定值，僅供參考，不得單獨作為買進依據。
+  # 詳見 docs/LOW_ZONE_CALIBRATION.md；與 DSA 對齊時以此檔數值為準。
+  panic_ma5: 1.10
+  capitulation_day: 1.22
+  vix_capitulation: 30.0
+  # PCR 抓取回溯天數（日曆天；需 >= 10 個交易日以算出 5 日均）
+  history_days: 90
+
 portfolio:
   default_fee_discount: 0.6
   min_fee_regular: 20

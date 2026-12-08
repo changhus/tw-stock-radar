@@ -230,6 +230,7 @@ def render_workbench_subtabs_and_panes() -> tuple[str, str]:
       <div class="wb-stage" id="wb-lab-main-stage"></div>
       <div class="wb-stage" id="wb-lab-sub-stage" style="margin-top:8px;"></div>
       <div class="wb-pattern-strip" id="wb-lab-pattern-strip"></div>
+      <div class="wb-blade-strip" id="wb-lab-blade-strip" style="margin-top:8px;"></div>
     </div>
 
     <div id="wb-pane-radar" style="display:none;">
@@ -625,6 +626,27 @@ PRO_WORKBENCH_JS = r"""
     var patStrip = document.getElementById("wb-lab-pattern-strip");
     if (!mainStage || !STOCK_SERIES || !STOCK_SERIES[code]) return;
     var p = STOCK_SERIES[code];
+    // 三刀流（60 分 K）面板：張飛藍／關羽綠／劉備橘；資料來自 STOCK_SERIES[code].tech_60m（伺服器端注入）
+    var bladeStrip = document.getElementById("wb-lab-blade-strip");
+    if (bladeStrip) {
+      var t60 = p.tech_60m || null;
+      if (t60) {
+        var fNum60 = function(v) { return (v === null || v === undefined) ? "–" : Number(v).toFixed(2); };
+        var fCls60 = (t60.formation === "多方排列") ? "ok" : (t60.formation === "空方排列" ? "bad" : (t60.formation === "糾結" ? "accent" : ""));
+        bladeStrip.innerHTML =
+          '<div class="small mono" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+          '<span class="badge ' + fCls60 + '">三刀流（60分K）· ' + escHtml(t60.formation || "資料不足") + '</span>' +
+          '<span>張飛 <b style="color:#3B82F6;">' + fNum60(t60.ma20) + '</b></span>' +
+          '<span>關羽 <b style="color:#22C55E;">' + fNum60(t60.ma60) + '</b></span>' +
+          '<span>劉備 <b style="color:#F59E0B;">' + fNum60(t60.ma240) + '</b></span>' +
+          '<span class="dim">' + escHtml(t60.last_bar || "") + ' · ' + Number(t60.bars_count || 0) + '根 · 240MA ≈ 季線</span>' +
+          (t60.reclaimed_ma240 ? '<span class="badge ok">收復小橘</span>' : '') +
+          (t60.broke_ma60 ? '<span class="badge bad">跌破小綠</span>' : '') +
+          '</div>';
+      } else {
+        bladeStrip.innerHTML = '<div class="small dim mono">三刀流（60分K）：資料不足</div>';
+      }
+    }
     var rs = wbResampleOhlcv(p.ohlc || [], p.dates || [], p.vols || [], wbLabPeriod);
     if (!rs.ohlc.length) {
       mainStage.innerHTML = '<div class="small dim" style="padding:18px;text-align:center;">尚無足夠 K 線資料</div>';

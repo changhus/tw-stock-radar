@@ -480,6 +480,64 @@ def fetch_intraday_5m_map(
     return out
 
 
+def fetch_60m_history_map(
+    targets: list[tuple[str, MarketType]],
+    period: str = "6mo",
+) -> dict[str, pd.DataFrame]:
+    """批次抓取自選股 60 分 K 歷史（供三刀流 MA20/60/240 計算）。
+
+    yfinance ``interval="60m"``，period 預設 6 個月（約 26 週 × 5 日 × 4.5 根 ≈ 580 根，
+    理論上可覆蓋 240 根；Yahoo 實際回溯可能不足——樣本不足時下游比照 MA60 的
+    None／「資料不足」模式，絕不編數字）。台股 09:00–13:30 一天約 4 根完整 60 分 K
+    加一根 30 分鐘尾巴（13:00–13:30），故 240MA ≈ 53–60 個交易日 ≈ 季線。
+    回傳每檔一個 DataFrame（Open/High/Low/Close/Volume，時間索引轉為 naive Asia/Taipei）。
+    """
+    if not targets:
+        return {}
+    sym_to_code: dict[str, str] = {}
+    symbols: list[str] = []
+    for code, market in targets:
+        sym = f"{code}.{market}"
+        if sym not in sym_to_code:
+            sym_to_code[sym] = code.upper()
+            symbols.append(sym)
+    try:
+        df = yf.download(
+            tickers=symbols,
+            period=period,
+            interval="60m",
+            group_by="ticker",
+            auto_adjust=False,
+            progress=False,
+            threads=True,
+        )
+    except Exception:
+        return {}
+    if df is None or df.empty:
+        return {}
+
+    is_multi = isinstance(df.columns, pd.MultiIndex)
+    out: dict[str, pd.DataFrame] = {}
+    for sym, code in sym_to_code.items():
+        try:
+            sub = df[sym] if (is_multi and sym in df.columns.get_level_values(0)) else (df if not is_multi else None)
+            if sub is None or "Close" not in sub.columns:
+                continue
+            sub = sub.dropna(subset=["Close"])
+            if sub.empty:
+                continue
+            sub = sub.copy()
+            if hasattr(sub.index, "tz") and sub.index.tz is not None:
+                try:
+                    sub.index = sub.index.tz_convert("Asia/Taipei").tz_localize(None)
+                except Exception:
+                    pass
+            out[code] = sub
+        except Exception:
+            continue
+    return out
+
+
 def fetch_batch_close_history(
     targets: list[tuple[str, MarketType]],
     *,

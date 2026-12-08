@@ -84,3 +84,62 @@ def verify_input_data(
         warnings=warnings,
         source_health=source_healths,
     )
+
+
+def verify_pcr_records(
+    records: list["PcrDailyRecord"],
+    health: Optional[SourceHealth] = None,
+    reference_date: Optional[datetime.date] = None,
+    max_lag_calendar_days: int = 6,
+) -> DataGateResult:
+    """台指選 PCR 序列守門員（D01 時效／D02 數值有效性；沿用 D01/D02/D03 編號）。
+
+    - 空序列 → blocking（D03）。
+    - 最新交易日落後基準日超過上限 → blocking（D01）。
+    - 最新日成交量 PCR 缺失或非正 → blocking（D02）。
+    - 5 日均缺失（樣本不足 5 個交易日）→ warning，不阻擋（低位區改顯示「資料不足」）。
+    - 來源 health 不 ok → warning（PCR 為輔助訊號，不阻擋主流程）。
+    """
+    from radar.schemas import PcrDailyRecord  # 延遲匯入，避免循環依賴
+
+    blocking: list[str] = []
+    warnings: list[str] = []
+    ref_date = reference_date or datetime.date.today()
+    source_healths: list[SourceHealth] = [health] if health is not None else []
+
+    if not records:
+        blocking.append("D03 違規：台指選 PCR 資料為空")
+        return DataGateResult(
+            passed=False,
+            blocking_errors=blocking,
+            warnings=warnings,
+            source_health=source_healths,
+        )
+
+    latest = records[-1]
+    try:
+        latest_date = datetime.date.fromisoformat(latest.date[:10])
+    except ValueError:
+        blocking.append("D01 違規：台指選 PCR 無法解析最新交易日期")
+        latest_date = None
+    if latest_date is not None:
+        lag_days = (ref_date - latest_date).days
+        if lag_days > max_lag_calendar_days:
+            blocking.append(
+                f"D01 違規：台指選 PCR 最新交易日 {latest_date} 落後基準日 "
+                f"{ref_date} 達 {lag_days} 天（上限 {max_lag_calendar_days} 天）"
+            )
+    if latest.volume_pcr is None or latest.volume_pcr <= 0:
+        blocking.append("D02 違規：台指選 PCR 最新日成交量比缺失或非正數")
+    if latest.volume_pcr_ma5 is None:
+        warnings.append("D02 提醒：台指選 PCR 樣本不足 5 個交易日，5 日均暫缺")
+    if health is not None and not health.ok:
+        warnings.append(
+            f"D05 警示：[options_pcr] 取得失敗（{health.error}），低位區判斷改用快取資料"
+        )
+    return DataGateResult(
+        passed=len(blocking) == 0,
+        blocking_errors=blocking,
+        warnings=warnings,
+        source_health=source_healths,
+    )
