@@ -283,6 +283,7 @@ class StrataAnalyst:
         base_url: str,
         model_id: str,
         api_key: Optional[str] = None,
+        api_key_fallback: Optional[str] = None,
         timeout_sec: int = 180,
         connect_timeout_sec: int = 15,
         token_timeout_sec: int = 90,
@@ -301,6 +302,11 @@ class StrataAnalyst:
         self.base_url = base_url.rstrip("/")
         self.model_id = model_id
         self.api_key = (api_key or "").replace("\ufeff", "").strip() or None
+        # Groq 第二組 key（備援）：第一組回 401／403／429 時改用，重試一次。
+        # 紀錄檔只寫「第一組／第二組」代號，絕不印出金鑰值。
+        self.api_key_fallback = (api_key_fallback or "").replace("\ufeff", "").strip() or None
+        self._fallback_used = False
+        self.api_key_slot = 1
         self.timeout_sec = timeout_sec
         self.connect_timeout_sec = connect_timeout_sec
         self.token_timeout_sec = token_timeout_sec
@@ -402,7 +408,22 @@ class StrataAnalyst:
     def _call_model(self, messages: list[dict[str, str]], label: str) -> str:
         if self._transport is not None:
             return self._transport(messages)
+        try:
+            return self._call_model_once(messages, label)
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else 0
+            if status in (401, 403, 429) and self.api_key_fallback and not self._fallback_used:
+                # 第一組 key 失效（無效／被撤銷／rate limit）：改用第二組重試一次。
+                # 第二組也失敗時讓例外繼續往上，由 analyze_stock 降級為規則模式。
+                print(f"  -> 第一組 Groq key 失效（HTTP {status}），改用第二組 key 重試...")
+                self.api_key = self.api_key_fallback
+                self.api_key_fallback = None
+                self._fallback_used = True
+                self.api_key_slot = 2
+                return self._call_model_once(messages, label)
+            raise
 
+    def _call_model_once(self, messages: list[dict[str, str]], label: str) -> str:
         attempts_extras = [True, False] if self._extra_params_supported else [False]
         last_exc: Optional[Exception] = None
 

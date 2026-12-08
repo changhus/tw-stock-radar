@@ -86,16 +86,23 @@ def resolve_runtime_config(
     paths_cfg = settings.get("paths", {}) or {}
 
     groq_key = (env.get("GROQ_API_KEY") or "").lstrip("\ufeff").strip()
+    groq_key_2 = (env.get("GROQ_API_KEY_2") or "").lstrip("\ufeff").strip()
     gemini_key = (env.get("GEMINI_API_KEY") or "").lstrip("\ufeff").strip()
     custom_key = (env.get("RADAR_LLM_API_KEY") or "").lstrip("\ufeff").strip()
     custom_base = (env.get("RADAR_LLM_BASE_URL") or "").lstrip("\ufeff").strip()
     custom_model = (env.get("RADAR_LLM_MODEL") or "").lstrip("\ufeff").strip()
 
-    api_key = custom_key or groq_key or gemini_key or None
+    # Groq 雙 key：第一組缺失／為空時直接用第二組；兩組皆有時第二組為備援。
+    # 備援金鑰一律來自環境變數（本機 .env／雲端 GitHub Secret），絕不寫入設定檔。
+    groq_active = groq_key or groq_key_2 or ""
+    groq_fallback = groq_key_2 if (groq_key and groq_key_2 and groq_key_2 != groq_key) else None
+    groq_slot = 1 if groq_key else (2 if groq_key_2 else 0)
+
+    api_key = custom_key or groq_active or gemini_key or None
     if custom_base:
         base_url = custom_base.rstrip("/")
         provider = "cloud_openai"
-    elif groq_key or (custom_key.startswith("gsk_")):
+    elif groq_active or (custom_key.startswith("gsk_")):
         base_url = GROQ_OPENAI_BASE_URL
         provider = "groq"
     elif gemini_key:
@@ -134,11 +141,20 @@ def resolve_runtime_config(
     else:
         request_delay_sec = 0.0
 
+    # 備援僅在目前使用的 key 來自 GROQ_API_KEY／GROQ_API_KEY_2 時有效；
+    # 自訂 RADAR_LLM_API_KEY 覆寫時不啟用，避免掩蓋設定錯誤。
+    groq_pair_active = provider == "groq" and groq_active != "" and api_key == groq_active
+
     return {
         "provider": provider,
         "base_url": base_url,
         "model_id": model_id,
         "api_key": api_key,
+        # Groq 第二組 key（備援）：第一組回 401／403／429 時改用，重試一次。
+        # 未設定第二組時為 None，行為與舊版完全相同。
+        "api_key_fallback": groq_fallback if groq_pair_active else None,
+        # 目前使用的 Groq key 是第幾組（1／2；未使用 GROQ pair 時為 0），只寫代號。
+        "api_key_slot": groq_slot if groq_pair_active else 0,
         "use_stream": False if is_cloud else bool(strata_cfg.get("use_stream", True)),
         "request_delay_sec": request_delay_sec,
         "cache_dir": cache_dir,
@@ -239,6 +255,7 @@ def run_daily_radar(
             base_url=str(runtime["base_url"]),
             model_id=model_id,
             api_key=runtime["api_key"],
+            api_key_fallback=runtime.get("api_key_fallback"),
             timeout_sec=int(strata_cfg.get("total_timeout_sec", strata_cfg.get("timeout_sec", 180))),
             connect_timeout_sec=int(strata_cfg.get("connect_timeout_sec", 15)),
             token_timeout_sec=int(strata_cfg.get("token_timeout_sec", 90)),
@@ -256,6 +273,11 @@ def run_daily_radar(
         if use_ai
         else None
     )
+    if analyst is not None and runtime["provider"] == "groq":
+        print(
+            f"  [LLM] Groq（使用第 {runtime['api_key_slot']} 組 key；"
+            f"第二組備援：{'已設定' if runtime.get('api_key_fallback') else '未設定'}）"
+        )
 
     # 1. 載入自選股並以官方台股主檔自動校正簡稱與上市/上櫃別
     wl_path = project_root / "config" / "watchlist.yaml"

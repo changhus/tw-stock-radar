@@ -24,12 +24,16 @@
 - 將 `E:\Mdrive\0 gu\tw_stock_radar` 內的檔案推送到該儲存庫。
 
 ### 3. 填入 GitHub Secrets
-進入 Repo 的 **Settings → Secrets and variables → Actions → New repository secret**，新增 2 組：
+進入 Repo 的 **Settings → Secrets and variables → Actions → New repository secret**，新增 4 組：
 
 | Secret 名稱 | 填入內容 |
 | :--- | :--- |
+| `GROQ_API_KEY` | 第一組 Groq 金鑰（`gsk_...`，雲端 AI 主力） |
+| `GROQ_API_KEY_2` | 第二組 Groq 金鑰（備援；第一組缺失、401／403／429 時自動改用，重試一次） |
 | `GEMINI_API_KEY` | 剛申請的 Google AI Studio 金鑰（`AIza...`） |
 | `RADAR_NOTIFY_URLS` | 剛複製的 Discord Webhook 完整網址（`https://discord.com/api/webhooks/...`） |
+
+> **Groq 雙 key 備援規則**：第一組缺失／為空、或呼叫回 401（無效或被撤銷）／403／429（rate limit）時，自動改用第二組重試一次；第二組也失敗時，降級為純量化規則模式（與無 key 時相同）。未設定第二組時，行為與舊版完全相同。紀錄檔只寫「第一組／第二組 key」代號，絕不印出金鑰值。
 
 ### 4. 開啟 GitHub Pages（Public Repo）
 - 進入 Repo 的 **Settings → Pages**

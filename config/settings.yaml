@@ -1,3 +1,10 @@
+# LLM 雙 key 備援（Groq）：
+#   第一組 GROQ_API_KEY（優先）、第二組 GROQ_API_KEY_2（備援）。
+#   第一組缺失／為空、或呼叫回 401／403／429 時，自動改用第二組重試一次；
+#   第二組也失敗時，降級為純量化規則模式（與無 key 時相同）。
+#   兩組 key 一律以環境變數提供（本機 .env／雲端 GitHub Secrets），
+#   絕對不要把金鑰值寫進本檔案或 commit 進 repo。
+#   未設定第二組時，行為與舊版完全相同。
 strata:
   base_url: "http://127.0.0.1:47831/v1"
   model_id: "unsloth-ud-q4_k_xl"
