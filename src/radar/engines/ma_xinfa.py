@@ -337,6 +337,7 @@ def evaluate_bobo_cao(
 
     tag = BoboCaoTag(industry=industry or "")
     reasons: list[str] = []
+    missing_data = False
 
     # 市場閘門
     tag.market_gate_passed = bool(market_state and market_state.market_gate_passed)
@@ -349,9 +350,9 @@ def evaluate_bobo_cao(
             f"{tag.maintenance_ratio_estimate}%＜130%，融資餘額金額 5 日減少 "
             f"{abs(tag.margin_money_5d_change_pct or 0):.1f}%"
         )
-    elif market_state is None or market_state.data_status == "資料不足":
+    elif market_state is None or market_state.data_status in ("資料不足", "部分缺失"):
         reasons.append("市場閘門未通過：融資維持率／融資餘額資料不足")
-        tag.data_status = "資料不足"
+        missing_data = True
     else:
         reasons.append(
             "市場閘門未通過：維持率估算值 "
@@ -408,12 +409,12 @@ def evaluate_bobo_cao(
             detail.append("屬高本益比夢想股（光通訊為例），排除")
         if pe_val is None:
             detail.append("本益比缺資料（代理值無法計算）")
-            tag.data_status = "資料不足"
+            missing_data = True
         elif pe_val > max_pe:
             detail.append(f"本益比代理值 {pe_val}＞{max_pe:.0f}")
         if rev_yoy is None:
             detail.append("營收 YoY 缺資料")
-            tag.data_status = "資料不足"
+            missing_data = True
         elif rev_yoy <= 0:
             detail.append(f"營收 YoY {rev_yoy:+.1f}% 未＞0")
         reasons.append("個股條件未通過：" + "；".join(detail))
@@ -423,7 +424,8 @@ def evaluate_bobo_cao(
     )
     if tag.tagged:
         reasons.append(BOBO_CAO_WARNING)
-    if tag.data_status != "資料不足":
-        tag.data_status = "完整" if tag.tagged else "條件未符"
+    tag.data_status = (
+        "資料不足" if missing_data else ("完整" if tag.tagged else "條件未符")
+    )
     tag.reasons = reasons
     return tag

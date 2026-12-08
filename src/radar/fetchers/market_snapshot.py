@@ -68,6 +68,7 @@ class FullMarketSnapshotFetcher:
         self.tdcc_fetcher = tdcc_fetcher
         self.timeout_sec = timeout_sec
         self.ttl_minutes = ttl_minutes
+        self.twse_all_closes: dict[str, float] = {}
 
     def _fetch_cached_list(self, cache_key: str, url: str) -> list[dict[str, Any]]:
         if self.cache is not None:
@@ -253,7 +254,8 @@ class FullMarketSnapshotFetcher:
                 )
             )
 
-        # 上市
+        # 上市（同步記錄全部上市證券含 ETF 收盤價供大盤融資維持率估算分子對齊分母）
+        twse_all_closes: dict[str, float] = {}
         for row in twse_daily:
             if not isinstance(row, dict):
                 continue
@@ -261,10 +263,13 @@ class FullMarketSnapshotFetcher:
             code = str(cleaned.get("Code") or "").strip().upper()
             name = str(cleaned.get("Name") or code).strip()
             close = _f(cleaned.get("ClosingPrice"))
+            if code and close is not None and close > 0:
+                twse_all_closes[code] = round(close, 2)
             chg = _f(cleaned.get("Change"))
             vol_shares = _i(cleaned.get("TradeVolume"))
             val_ntd = _f(cleaned.get("TradeValue")) or 0.0
             _append_row(code, name, "TW", close, chg, int(round(vol_shares / 1000.0)), val_ntd / 1e6)
+        self.twse_all_closes = twse_all_closes
 
         # 上櫃
         for row in tpex_daily:
@@ -280,3 +285,26 @@ class FullMarketSnapshotFetcher:
             _append_row(code, name, "TWO", close, chg, int(round(vol_shares / 1000.0)), val_ntd / 1e6)
 
         return candidates
+
+    def get_twse_all_closes(self) -> dict[str, float]:
+        """回傳全上市證券（含普通股與 ETF）最新收盤價字典，供大盤融資維持率分子對齊 MarginPurchaseMoney 分母。"""
+        if self.twse_all_closes:
+            return dict(self.twse_all_closes)
+        twse_csv = self._fetch_twse_daily_csv()
+        twse_api = self._fetch_cached_list("mkt_twse_daily", TWSE_DAILY_URL)
+        twse_daily = (
+            twse_csv
+            if (twse_csv and (not twse_api or self._max_roc_date(twse_csv) >= self._max_roc_date(twse_api)))
+            else twse_api
+        )
+        out: dict[str, float] = {}
+        for row in twse_daily:
+            if not isinstance(row, dict):
+                continue
+            cleaned = {str(k).strip(): v for k, v in row.items()}
+            code = str(cleaned.get("Code") or "").strip().upper()
+            close = _f(cleaned.get("ClosingPrice"))
+            if code and close is not None and close > 0:
+                out[code] = round(close, 2)
+        self.twse_all_closes = out
+        return dict(out)

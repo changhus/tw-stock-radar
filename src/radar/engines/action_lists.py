@@ -165,7 +165,28 @@ def build_sell_list(
                 if tech.support_20d is not None and current_price < tech.support_20d:
                     triggers.append(f"現價 {current_price:.2f} 跌破 20 日低點 {tech.support_20d:.2f}（停損代理）")
                 if tech.resistance_20d is not None and current_price >= tech.resistance_20d:
-                    triggers.append(f"現價 {current_price:.2f} 觸及 20 日高點 {tech.resistance_20d:.2f}（停利代理）")
+                    bias20 = (
+                        ((current_price - tech.ma20) / tech.ma20 * 100.0)
+                        if (tech.ma20 is not None and tech.ma20 > 0)
+                        else None
+                    )
+                    t60_ref = record.tech_60m
+                    t60_strong = bool(
+                        t60_ref is not None
+                        and (t60_ref.formation == "多方排列" or t60_ref.reclaimed_ma240)
+                    )
+                    daily_strong = bool(
+                        tech.tech_score >= 2
+                        and (tech.ma5 is None or current_price >= tech.ma5)
+                        and (tech.ma20 is not None and current_price > tech.ma20)
+                        and (tech.ma60 is None or current_price > tech.ma60)
+                    )
+                    if bias20 is not None and bias20 >= 12.0:
+                        triggers.append(
+                            f"現價 {current_price:.2f} 觸及 20 日高點且月乖離過熱 +{bias20:.1f}%（分批停利代理）"
+                        )
+                    elif not (t60_strong and daily_strong):
+                        triggers.append(f"現價 {current_price:.2f} 觸及 20 日高點 {tech.resistance_20d:.2f}（停利代理）")
         if code in disposal_codes:
             triggers.append("列入處置股")
         if code in notice_codes:

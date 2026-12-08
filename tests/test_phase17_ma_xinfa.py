@@ -553,3 +553,97 @@ def test_rendered_inline_js_parses_with_node_after_ma_xinfa() -> None:
             tmp = f.name
         res = subprocess.run(["node", "--check", tmp], capture_output=True, text=True)
         assert res.returncode == 0, res.stderr
+
+
+def test_five_audit_fixes_bobo_status_60m_lots_etf_margin_breakout_sell_and_ui() -> None:
+    """回歸測試：涵蓋 5 項實盤健檢修正。"""
+    from radar.engines.action_lists import build_sell_list
+    from radar.engines.technicals import build_60m_chart
+    from radar.schemas import HoldingLot, HoldingPnLRow, PortfolioSummary, TechSnapshot, TechSnapshot60m
+
+    # 1. BoboCaoTag.data_status：資料齊全時不應永遠卡在「資料不足」
+    tag_pass = evaluate_bobo_cao(
+        code="2303", name="聯電", industry="半導體業", close=50.0,
+        forward_eps=3.0, trailing_pe=16.7, revenue_yoy_pct=8.0, revenue_cum_yoy_pct=10.0,
+        market_state=_passing_market_state(), trade_date="2026-12-08",
+    )
+    assert tag_pass.tagged is True
+    assert tag_pass.data_status == "完整"
+
+    st_high = compute_market_margin_state(
+        _money_records(), {"2330": 1000}, {"2330": 141_000.0}, trade_date="2026-12-08",
+    )
+    tag_unmet = evaluate_bobo_cao(
+        code="2379", name="瑞昱", industry="半導體業", close=480.0,
+        forward_eps=None, trailing_pe=16.5, revenue_yoy_pct=32.0, revenue_cum_yoy_pct=17.0,
+        market_state=st_high, trade_date="2026-12-08",
+    )
+    assert tag_unmet.tagged is False
+    assert tag_unmet.stock_gate_passed is True
+    assert tag_unmet.data_status == "條件未符"
+
+    # 2. build_60m_chart：Yahoo 原始股數須正確換算成「張」（÷1000）
+    idx = pd.date_range("2026-11-02 09:00", periods=30, freq="60min")
+    df_60m = pd.DataFrame(
+        {"Open": [500.0] * 30, "High": [505.0] * 30, "Low": [498.0] * 30, "Close": [502.0] * 30, "Volume": [477_045.0] * 30},
+        index=idx,
+    )
+    chart_60m = build_60m_chart(df_60m, "2379")
+    assert chart_60m is not None
+    assert chart_60m.volumes[-1] == 477
+
+    # 3. 大盤融資維持率分子包含 ETF 收盤價（不因普通股過濾而漏計）
+    st_with_etf = compute_market_margin_state(
+        _money_records(),
+        {"2330": 1000, "0050": 100_000},
+        {"2330": 1000.0, "0050": 200.0},
+        trade_date="2026-12-08",
+    )
+    st_no_etf = compute_market_margin_state(
+        _money_records(),
+        {"2330": 1000, "0050": 100_000},
+        {"2330": 1000.0},
+        trade_date="2026-12-08",
+    )
+    assert st_with_etf.maintenance_ratio_estimate is not None
+    assert st_no_etf.maintenance_ratio_estimate is not None
+    assert st_with_etf.maintenance_ratio_estimate > st_no_etf.maintenance_ratio_estimate + 15.0
+
+    # 4. 一鍵賣清單：創 20 日新高之強勢多頭領漲股（未過熱）不應被誤列賣出；非強勢或月乖離過熱者仍觸發
+    def _hrow(code: str, price: float, roi: float) -> HoldingPnLRow:
+        return HoldingPnLRow(
+            lot=HoldingLot(lot_id="L1", code=code, name=f"測{code}", market="TW", buy_date="2026-11-01", buy_price=100.0, shares=1000),
+            current_price=price, price_date="2026-12-08", buy_gross=100000, buy_fee_used=142,
+            buy_fee_is_auto=True, total_cost=100142, tax_rate_pct=0.3, net_roi_pct=roi, breakeven_price=100.5, cash_cost=100142,
+        )
+
+    tech_breakout = TechSnapshot(
+        date="2026-12-08", close=108.0, pct_change=2.5, volume_lots=5000, vol_ma5_lots=4000,
+        ma5=106.0, ma10=104.0, ma20=102.0, ma60=96.0, kd_k=70.0, kd_d=65.0, rsi14=62.0,
+        macd_hist=0.5, atr14=2.0, support_20d=98.0, resistance_20d=108.0, tech_score=4, tech_reasons=["多頭突破"],
+    )
+    t60_bull = TechSnapshot60m(code="2330", formation="多方排列", ma20=106.0, ma60=103.0, ma240=98.0, close=108.0, bars_count=300)
+    rec_bo = _record("2330", name="台積電")
+    rec_bo = rec_bo.model_copy(update={"tech": tech_breakout, "tech_60m": t60_bull})
+    pf_bo = PortfolioSummary(as_of_date="2026-12-08", rows=[_hrow("2330", 108.0, 8.0)])
+    assert build_sell_list({"2330": rec_bo}, pf_bo, 20.0) == []
+
+    # 月乖離過熱 >= 12% 觸及 20 日高點 -> 仍應觸發分批停利代理
+    tech_hot = tech_breakout.model_copy(update={"close": 116.0, "resistance_20d": 116.0})
+    rec_hot = rec_bo.model_copy(update={"tech": tech_hot})
+    sold_hot = build_sell_list({"2330": rec_hot}, PortfolioSummary(as_of_date="2026-12-08", rows=[_hrow("2330", 116.0, 16.0)]), 20.0)
+    assert len(sold_hot) == 1 and any("乖離過熱" in r for r in sold_hot[0].reasons)
+
+    # 5. 00 區顯示波波操市場層融資閘門卡 ＋ 回到頂端按鈕改置右下角不遮擋左欄卡片文字
+    dash = _dashboard_with_card(build_ma_tui_tui_card(trade_date="2026-12-08"))
+    dash = dash.model_copy(update={"market_margin": st_high})
+    html_ui = render_html_report(
+        records=[_record("2379", name="瑞昱", bobo=tag_unmet)],
+        generated_at="2026-12-08 17:00:00", model_id="test", elapsed_sec=0.5,
+        market_dashboard=dash,
+    )
+    assert 'id="bobo-market-gate-box"' in html_ui
+    assert "150.0%" in html_ui
+    assert "市場閘門未通過" in html_ui
+    assert "條件未符" in html_ui
+    assert "#back-to-top-btn { position: fixed; right: 18px;" in html_ui

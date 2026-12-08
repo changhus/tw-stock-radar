@@ -2111,7 +2111,8 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 #wl-tbody tr.wl-dragging {{ opacity: 0.45; background: var(--accent-soft); }}
 #wl-tbody tr.wl-drag-over {{ outline: 2px solid var(--accent-hi); background: var(--accent-soft); }}
 .wl-batch-bar {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-top: 8px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
-#back-to-top-btn {{ position: fixed; left: 20px; bottom: 52px; z-index: 260; box-shadow: 0 8px 24px rgba(0,0,0,0.32); padding: 8px 16px; font-size: 14.5px; border-radius: 999px; }}
+#back-to-top-btn {{ position: fixed; right: 18px; bottom: 52px; z-index: 260; box-shadow: 0 6px 18px rgba(0,0,0,0.28); padding: 6px 12px; font-size: 13px; border-radius: 999px; opacity: 0.86; transition: opacity 0.15s ease; }}
+#back-to-top-btn:hover {{ opacity: 1; }}
 .grp-modal-box {{ max-width: 540px; }}
 .grp-quick-pills {{ display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 14px; }}
 .grp-check-grid {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }}

@@ -347,6 +347,34 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             f"</div>"
         )
 
+    # 2.8 馬克羊心法「波波操」市場層融資閘門監控卡（大盤融資維持率估算＋上市融資餘額 5 日變化）
+    market_margin_html = ""
+    mm = dashboard.market_margin
+    if mm is not None:
+        mm_badge_cls = "ok" if mm.market_gate_passed else ("warn" if mm.data_status != "完整" else "neutral")
+        mm_badge_txt = "市場閘門通過" if mm.market_gate_passed else (mm.data_status if mm.data_status != "完整" else "市場閘門未通過")
+        ratio_str = f"{mm.maintenance_ratio_estimate:.1f}%" if mm.maintenance_ratio_estimate is not None else "–"
+        bal_str = f"{mm.margin_money_balance / 1e8:,.1f} 億" if mm.margin_money_balance is not None else "–"
+        chg5_str = f"{mm.margin_money_5d_change_pct:+.2f}%" if mm.margin_money_5d_change_pct is not None else "–"
+        ratio_cls = "up" if mm.maintenance_ratio_gate else ""
+        chg5_cls = "up" if mm.margin_drop_gate else ""
+        mm_notes = "".join(f'<div class="small dim" style="margin-top:3px;">{_e(n)}</div>' for n in (mm.notes or []))
+        market_margin_html = (
+            f'<div class="sub-panel" id="bobo-market-gate-box" style="margin-top:12px;">'
+            f'<div class="sec-head" style="margin-bottom:8px;">'
+            f'<h4 class="subhead" style="margin:0;">🌊 波波操 · 市場層融資閘門（含上市普通股＋ETF 融資估算）</h4>'
+            f'<span class="badge {mm_badge_cls}" style="font-size:14px;">{_e(mm_badge_txt)}</span>'
+            f"</div>"
+            f'<div class="br-kpi-grid">'
+            f'<div class="br-kpi"><div class="small dim">大盤融資維持率（估算）</div><div class="br-kpi-num mono {ratio_cls}">{ratio_str}</div><div class="small dim">門檻 &lt; 130%</div></div>'
+            f'<div class="br-kpi"><div class="small dim">上市融資餘額金額</div><div class="br-kpi-num mono">{bal_str}</div><div class="small dim">FinMind 總量表</div></div>'
+            f'<div class="br-kpi"><div class="small dim">融資餘額 5 日變化</div><div class="br-kpi-num mono {chg5_cls}">{chg5_str}</div><div class="small dim">門檻 ≤ -5%</div></div>'
+            f'<div class="br-kpi"><div class="small dim">維持率／減幅雙閘門</div><div class="br-kpi-num mono">{"✓" if mm.maintenance_ratio_gate else "✗"} / {"✓" if mm.margin_drop_gate else "✗"}</div><div class="small dim">基準日 {_e(mm.trade_date or "–")}</div></div>'
+            f"</div>"
+            f"{mm_notes}"
+            f"</div>"
+        )
+
     # 3. 台指期三大法人淨未平倉
     fc_html = ""
     fc = dashboard.futures_chips
@@ -472,6 +500,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
       {macro_html}
       {low_zone_html}
       {ma_tui_tui_html}
+      {market_margin_html}
       {sector_strip}
       {fc_html}
       {bottom_grid}

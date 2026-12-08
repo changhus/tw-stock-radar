@@ -577,6 +577,7 @@ def run_daily_radar(
     ma_tui_tui_card: Optional[MaTuiTuiCard] = None
     vix_value: Optional[float] = None
     all_market_rows = []
+    twse_all_closes: dict[str, float] = {}
     market_price_map: dict[str, float] = {k: v[0] for k, v in known_price_map.items()}
     trade_dates = [r.tech.date for r in records if r.tech is not None]
     latest_tdate = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
@@ -596,6 +597,7 @@ def run_daily_radar(
                     timeout_sec=int(f_cfg.get("http_timeout_sec", 15)),
                 )
                 all_market_rows = mkt_fetcher.fetch_all_common_stocks()
+                twse_all_closes = mkt_fetcher.get_twse_all_closes()
                 for row in all_market_rows:
                     if row.close > 0:
                         market_price_map.setdefault(row.code.upper(), row.close)
@@ -773,11 +775,13 @@ def run_daily_radar(
         if not mm_records:
             print(f"  -> 全市場融資總量抓取為空（{mm_health.error or '無資料'}），波波操市場閘門顯示資料不足")
         tw_lots = margin_fetcher.get_tw_margin_lots(ref_date=latest_tdate)
-        close_map = {
-            row.code.upper(): row.close
-            for row in (all_market_rows or [])
-            if getattr(row, "close", 0) and row.close > 0
-        }
+        close_map = dict(twse_all_closes)
+        for row in (all_market_rows or []):
+            if getattr(row, "market", "") == "TW" and getattr(row, "close", 0) and row.close > 0:
+                close_map.setdefault(row.code.upper(), row.close)
+        for rec_c in records:
+            if rec_c.item.market == "TW" and rec_c.tech is not None and rec_c.tech.close > 0:
+                close_map.setdefault(rec_c.item.code.upper(), rec_c.tech.close)
         market_margin_state = compute_market_margin_state(
             mm_records,
             tw_lots,
