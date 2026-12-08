@@ -85,6 +85,7 @@ jobs:
       - name: 執行台股 AI 雷達掃描並推播至 Discord
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEY_2: ${{ secrets.GROQ_API_KEY_2 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RADAR_NOTIFY_URLS: ${{ secrets.RADAR_NOTIFY_URLS }}
           RADAR_NOTIFY_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.send_notify || vars.RADAR_NOTIFY_ENABLED || 'true' }}
@@ -93,7 +94,7 @@ jobs:
           RADAR_RUN_LABEL: ${{ steps.meta.outputs.run_label }}
         run: |
           EXTRA_ARGS=""
-          if [ "${{ inputs.use_ai }}" = "false" ] || { [ -z "$GROQ_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; }; then
+          if [ "${{ inputs.use_ai }}" = "false" ] || { [ -z "$GROQ_API_KEY" ] && [ -z "$GROQ_API_KEY_2" ] && [ -z "$GEMINI_API_KEY" ]; }; then
             echo "未偵測到雲端 AI 金鑰或手動關閉 AI，切換為純量化規則模式 (--no-ai)"
             EXTRA_ARGS="--no-ai"
           fi
