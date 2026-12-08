@@ -1,0 +1,52 @@
+# tw-stock-radar
+
+> 台股 AI 雷達：每日盤後確定性量化掃描（評分、篩選、低位區 PCR 狀態機），本機 Strata LLM 只做解讀、絕不計算指標；每日產出視覺化日報與機器可讀 bridge JSON。
+
+## Docs
+
+- [AGENTS.md — 工程規範與紅線（engines 禁聯網、確定性計算、缺資料誠實顯示）](https://github.com/changhus/tw-stock-radar/blob/main/AGENTS.md)
+- [docs/ARCHITECTURE.md — 架構總覽](https://github.com/changhus/tw-stock-radar/blob/main/docs/ARCHITECTURE.md)
+- [docs/QUALITY_GATES.md — 品質閘門 G1–G8](https://github.com/changhus/tw-stock-radar/blob/main/docs/QUALITY_GATES.md)
+- [docs/LOW_ZONE_CALIBRATION.md — TAIFEX PCR 低位區門檻校準與未驗證警示](https://github.com/changhus/tw-stock-radar/blob/main/docs/LOW_ZONE_CALIBRATION.md)
+- [CLOUD_SETUP.md — 雲端部署設定](https://github.com/changhus/tw-stock-radar/blob/main/CLOUD_SETUP.md)
+
+## Code
+
+- [src/radar/main.py — 每日掃描主程式](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/main.py)
+- [src/radar/schemas.py — 跨模組 Pydantic 契約](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/schemas.py)
+- [src/radar/engines/low_zone.py — 低位區狀態機（TAIFEX PCR＋VIX）](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/low_zone.py)
+- [src/radar/engines/action_lists.py — 一鍵選／一鍵賣清單](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/action_lists.py)
+- [src/radar/engines/technicals.py — 技術指標，含 60 分 K 三刀流（20／60／240MA）](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/technicals.py)
+- [src/radar/engines/scoring.py — 因子評分](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/scoring.py)
+- [src/radar/engines/screener.py — 全市場績優股初篩](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/screener.py)
+- [src/radar/engines/dsa_bridge.py — DSA bridge 匯出（watchlist，永不含持股）](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/dsa_bridge.py)
+- [src/radar/fetchers/options_pcr.py — FinMind TXO PCR 抓取器](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/options_pcr.py)
+- [src/radar/fetchers/price.py — 行情抓取](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/price.py)
+- [src/radar/fetchers/chips.py — 法人籌碼](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/chips.py)
+- [src/radar/fetchers/fundamentals.py — 基本面／營收](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/fundamentals.py)
+- [src/radar/fetchers/market_overview.py — 大盤與 VIX](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/market_overview.py)
+- [src/radar/reporters/html_report.py — 視覺化日報](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/reporters/html_report.py)
+- [src/radar/reporters/llms_txt.py — 本檔案的產生器](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/reporters/llms_txt.py)
+- [src/radar/verifiers/data_gate.py — 資料守門員](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/verifiers/data_gate.py)
+
+## Config
+
+- [config/watchlist.yaml — 自選股（公開）](https://github.com/changhus/tw-stock-radar/blob/main/config/watchlist.yaml)
+- [config/settings.yaml — 執行參數與低位區門檻](https://github.com/changhus/tw-stock-radar/blob/main/config/settings.yaml)
+- [config/scoring_weights.yaml — 評分權重](https://github.com/changhus/tw-stock-radar/blob/main/config/scoring_weights.yaml)
+
+## Machine-readable data
+
+- [Radar screener bridge (JSON, 含 watchlist；每日更新)](https://changhus.github.io/tw-stock-radar/radar_screener_latest.json)
+- [Signals ledger (JSONL, 訊號帳本，隨 repo 提交)](https://github.com/changhus/tw-stock-radar/blob/main/outputs/ledger/signals_ledger.jsonl)
+- [Daily report (HTML, 每日盤後更新)](https://changhus.github.io/tw-stock-radar/)
+- [llms-full.txt — 完整版索引（資料來源、評分、三刀流、低位區門檻與警示）](https://changhus.github.io/tw-stock-radar/llms-full.txt)
+
+## Low zone
+
+- 恐慌區：成交量 PCR 5 日均 ≥ 1.10；投降日：單日 ≥ 1.22 且同日 VIX ≥ 30。尚未驗證為台股底部指標：三次台股重挫日（2024-08-05、2025-04-07、2026-07-29）單日 PCR 為 0.69／0.91／1.00，均未達投降門檻 1.22；門檻僅為百分位暫定值，不得單獨作為買進依據。
+- [docs/LOW_ZONE_CALIBRATION.md — 校準樣本（709 交易日）與前瞻報酬檢驗](https://github.com/changhus/tw-stock-radar/blob/main/docs/LOW_ZONE_CALIBRATION.md)
+
+## Run & publish
+
+- [Daily workflow — 週一至五台北 16:17 盤後一次，pytest 閘門後跑 main.py，發佈 outputs/reports/ 至 Pages](https://github.com/changhus/tw-stock-radar/blob/main/.github/workflows/daily_radar.yml)

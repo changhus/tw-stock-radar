@@ -1,0 +1,107 @@
+# tw-stock-radar
+
+> 台股 AI 雷達：每日盤後確定性量化掃描（評分、篩選、低位區 PCR 狀態機），本機 Strata LLM 只做解讀、絕不計算指標；每日產出視覺化日報與機器可讀 bridge JSON。
+
+## Docs
+
+- [AGENTS.md — 工程規範與紅線（engines 禁聯網、確定性計算、缺資料誠實顯示）](https://github.com/changhus/tw-stock-radar/blob/main/AGENTS.md)
+- [docs/ARCHITECTURE.md — 架構總覽](https://github.com/changhus/tw-stock-radar/blob/main/docs/ARCHITECTURE.md)
+- [docs/QUALITY_GATES.md — 品質閘門 G1–G8](https://github.com/changhus/tw-stock-radar/blob/main/docs/QUALITY_GATES.md)
+- [docs/LOW_ZONE_CALIBRATION.md — TAIFEX PCR 低位區門檻校準與未驗證警示](https://github.com/changhus/tw-stock-radar/blob/main/docs/LOW_ZONE_CALIBRATION.md)
+- [CLOUD_SETUP.md — 雲端部署設定](https://github.com/changhus/tw-stock-radar/blob/main/CLOUD_SETUP.md)
+
+## Code
+
+- [src/radar/main.py — 每日掃描主程式](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/main.py)
+- [src/radar/schemas.py — 跨模組 Pydantic 契約](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/schemas.py)
+- [src/radar/engines/low_zone.py — 低位區狀態機（TAIFEX PCR＋VIX）](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/low_zone.py)
+- [src/radar/engines/action_lists.py — 一鍵選／一鍵賣清單](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/action_lists.py)
+- [src/radar/engines/technicals.py — 技術指標，含 60 分 K 三刀流（20／60／240MA）](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/technicals.py)
+- [src/radar/engines/scoring.py — 因子評分](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/scoring.py)
+- [src/radar/engines/screener.py — 全市場績優股初篩](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/screener.py)
+- [src/radar/engines/dsa_bridge.py — DSA bridge 匯出（watchlist，永不含持股）](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/engines/dsa_bridge.py)
+- [src/radar/fetchers/options_pcr.py — FinMind TXO PCR 抓取器](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/options_pcr.py)
+- [src/radar/fetchers/price.py — 行情抓取](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/price.py)
+- [src/radar/fetchers/chips.py — 法人籌碼](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/chips.py)
+- [src/radar/fetchers/fundamentals.py — 基本面／營收](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/fundamentals.py)
+- [src/radar/fetchers/market_overview.py — 大盤與 VIX](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/fetchers/market_overview.py)
+- [src/radar/reporters/html_report.py — 視覺化日報](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/reporters/html_report.py)
+- [src/radar/reporters/llms_txt.py — 本檔案的產生器](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/reporters/llms_txt.py)
+- [src/radar/verifiers/data_gate.py — 資料守門員](https://github.com/changhus/tw-stock-radar/blob/main/src/radar/verifiers/data_gate.py)
+
+## Config
+
+- [config/watchlist.yaml — 自選股（公開）](https://github.com/changhus/tw-stock-radar/blob/main/config/watchlist.yaml)
+- [config/settings.yaml — 執行參數與低位區門檻](https://github.com/changhus/tw-stock-radar/blob/main/config/settings.yaml)
+- [config/scoring_weights.yaml — 評分權重](https://github.com/changhus/tw-stock-radar/blob/main/config/scoring_weights.yaml)
+
+## Machine-readable data
+
+- [Radar screener bridge (JSON, 含 watchlist；每日更新)](https://changhus.github.io/tw-stock-radar/radar_screener_latest.json)
+- [Signals ledger (JSONL, 訊號帳本，隨 repo 提交)](https://github.com/changhus/tw-stock-radar/blob/main/outputs/ledger/signals_ledger.jsonl)
+- [Daily report (HTML, 每日盤後更新)](https://changhus.github.io/tw-stock-radar/)
+- [llms-full.txt — 完整版索引（資料來源、評分、三刀流、低位區門檻與警示）](https://changhus.github.io/tw-stock-radar/llms-full.txt)
+
+## Low zone
+
+- 恐慌區：成交量 PCR 5 日均 ≥ 1.10；投降日：單日 ≥ 1.22 且同日 VIX ≥ 30。尚未驗證為台股底部指標：三次台股重挫日（2024-08-05、2025-04-07、2026-07-29）單日 PCR 為 0.69／0.91／1.00，均未達投降門檻 1.22；門檻僅為百分位暫定值，不得單獨作為買進依據。
+- [docs/LOW_ZONE_CALIBRATION.md — 校準樣本（709 交易日）與前瞻報酬檢驗](https://github.com/changhus/tw-stock-radar/blob/main/docs/LOW_ZONE_CALIBRATION.md)
+
+## Run & publish
+
+- [Daily workflow — 週一至五台北 16:17 盤後一次，pytest 閘門後跑 main.py，發佈 outputs/reports/ 至 Pages](https://github.com/changhus/tw-stock-radar/blob/main/.github/workflows/daily_radar.yml)
+
+---
+
+## Data sources
+
+- yfinance — 美股指數／VIX 等全球行情（全球恐慌輸入）。
+- TWSE／TPEx OpenAPI — 上市／上櫃行情與法人籌碼。
+- FinMind — 台指選 TXO 選擇權日資料（PCR 主來源）、部分基本面。
+- TDCC — 集保戶數與券商分點資料。
+- MOPS 公開資訊觀測站 — 營收、重大訊息、財報。
+- TAIFEX 期交所 — 選擇權成交量比驗證比對（FinMind 彙總值與期交所公布一致）。
+- VIX — 美股恐慌指數，沿用既有 15／20／30 分段，僅作全球恐慌輸入。
+
+## Scoring & screening
+
+- 綜合評分與篩選由確定性因子引擎計算（`src/radar/engines/scoring.py`、`src/radar/engines/screener.py`）；全市場初篩條件見 `config/settings.yaml` 的 screener 區塊，權重見 `config/scoring_weights.yaml`。
+- 一鍵選／一鍵賣清單由 `src/radar/engines/action_lists.py` 依評分、低位區狀態與風報比產生；清單是建議起點，不是交易指令。
+- 缺資料時誠實顯示「資料不足」，絕不編數字、絕不顯示無效數值。
+
+## 60m three-blade （三刀流）
+
+- 60 分 K 技術指標：`src/radar/engines/technicals.py` 的 `compute_technicals_60m()`，快照模型為 `src/radar/schemas.py` 的 `TechSnapshot60m`。
+- 三條均線：20MA 張飛藍 `#3B82F6`、60MA 關羽綠 `#22C55E`、240MA 劉備橘 `#F59E0B`；台股 240MA ≈ 53–60 交易日 ≈ 季線。
+- 規則：跌破小綠（60MA）不做多；收復小橘（240MA）空方結束；多頭排列（價格 > 20MA > 60MA > 240MA）才做多。
+
+## Low zone — thresholds & warning
+
+- 恐慌區：成交量 PCR 5 日均 ≥ 1.10（5 日均 p90，校準樣本內 78 日達標，約 11%）。
+- 投降日：單日成交量 PCR ≥ 1.22（單日 p95，樣本內約 35 日達標，約 5%）且同日 VIX ≥ 30。
+- 校準樣本：FinMind TaiwanOptionDaily（TXO），2024-01-02～2026-12-07，共 709 個交易日；單日成交量 PCR p50=1.00／p90=1.17／p95=1.22／p99=1.30；5 日均 p50=1.00／p90=1.10／p95=1.13。
+- CBOE 門檻（0.9／1.0／1.2）不可直接套用：TAIFEX 成交量 PCR 中位數為 1.00，CBOE 的恐慌區門檻 0.9 低於台指選的中位數。
+
+> **尚未驗證為台股底部指標：三次台股重挫日（2024-08-05、2025-04-07、2026-07-29）單日 PCR 為 0.69／0.91／1.00，均未達投降門檻 1.22；門檻僅為百分位暫定值，不得單獨作為買進依據。**
+>
+> 三次重挫日實測：2024-08-05（史上最大跌點 −1807，單日 PCR 0.69）、2025-04-07（對等關稅跌停潮，0.91）、2026-07-29（台股重挫 3600 點，1.00）——5 日均亦未達恐慌區門檻。樣本內 5 日反彈最強的反而是低 PCR 區間（單日 ≤ 0.75：+4.21%，n=16），與 CBOE「高 PCR＝恐慌＝底部」的邏輯相反。詳見 `docs/LOW_ZONE_CALIBRATION.md`。
+
+## Privacy — 持股資料不公開
+
+- 持股資料僅存於本機／Drive，永不進入 repo、永不上 bridge、永不寫入 llms.txt／llms-full.txt。
+- 公開站只含自選股、評分結果與訊號帳本；任何持股數量、成本、損益都不會出現在公開輸出。
+
+## Red lines
+
+- `src/radar/engines/` 絕對禁聯網：不 import `requests`／`urllib`／`yfinance`／`openai`，所有計算 100% 離線確定性、可重現。
+- 所有數值指標必須用確定性程式算，絕不交給 LLM；本機 Strata LLM 只做解讀。
+- 跨模組資料一律用 `src/radar/schemas.py` 的 Pydantic 模型。
+- 缺資料要誠實顯示「資料不足」，絕不編數字。
+- 絕不 commit `.env`、API 金鑰、webhook、持股設定檔、`outputs/reports/`、`outputs/audits/`。
+- 新邏輯要補測試（品質閘門）；發佈前 pytest 必須全過。
+
+## Generation
+
+- 本檔案由 `src/radar/reporters/llms_txt.py` 的 `render_llms_txt()`／`render_llms_full_txt()` 產生，由 `src/radar/main.py` 在 `index.html` 寫出後呼叫 `write_llms_txt_files()` 寫入 `outputs/reports/`。
+- workflow（`.github/workflows/daily_radar.yml`）以 `upload-pages-artifact` 發佈整個 `outputs/reports/` 目錄，因此 `llms.txt`、`llms-full.txt` 與 `index.html` 一起上 Pages。
+- `radar_screener_latest.json`（bridge 匯出，`outputs/exports/`）若存在，會同步複製一份到 `outputs/reports/`，使 Pages 上的 bridge 連結有效；bridge 內容只有 watchlist，永不含持股。

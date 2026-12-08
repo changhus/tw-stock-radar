@@ -51,6 +51,7 @@ from radar.ledger import append_signals_ledger
 from radar.notify import dispatch_notifications, format_action_grouped_summary, get_taipei_now, is_within_notify_window
 from radar.portfolio_store import load_holdings, load_portfolio_book, save_holdings, save_portfolio_book
 from radar.reporters.html_report import render_html_report, write_html_report
+from radar.reporters.llms_txt import write_llms_txt_files
 from radar.reporters.markdown_report import render_markdown_report, write_markdown_report
 from radar.schemas import (
     BacktestReport,
@@ -931,6 +932,21 @@ def run_daily_radar(
         bridge_dated = out_base / "exports" / f"radar_screener_{today_str}.json"
         write_dsa_bridge_export(bridge_latest, bridge_payload)
         write_dsa_bridge_export(bridge_dated, bridge_payload)
+
+    # llms.txt / llms-full.txt：Agent 閱讀用的專案索引，寫入 outputs/reports/
+    # 隨 GitHub Pages 與 index.html 一起發佈；bridge JSON 若存在亦同步複製一份
+    # 到 reports/，使 Pages 上的 radar_screener_latest.json 連結有效。
+    # 寫出失敗不否決本次掃描（日報與通知照常），只印出略過訊息。
+    try:
+        llms_thresholds = low_zone_thresholds_from_settings(settings)
+        write_llms_txt_files(
+            html_path.parent,
+            low_zone_thresholds=llms_thresholds,
+            bridge_latest_path=bridge_latest if screener_res is not None else None,
+        )
+        print("  -> llms.txt / llms-full.txt 已寫入 outputs/reports/")
+    except Exception as exc:
+        print(f"  -> llms.txt 寫出略過（{exc}）")
 
     notify_body = format_action_grouped_summary(
         records=records,
