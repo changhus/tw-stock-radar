@@ -166,6 +166,24 @@ class TechSnapshot60m(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class SixtyMinChart(BaseModel):
+    """60 分 K 三刀流圖表資料（伺服器端確定性計算，JS 只負責繪圖、絕不重算均線）。
+
+    ohlc 為 [開, 高, 低, 收]；ma20／ma60／ma240 為與 ohlc 對齊的均線序列，
+    樣本不足處為 None；bars_count < 240 時 ma240 全為 None，前端顯示「資料不足」。
+    僅保留最近 max_bars 根（預設 300 根，約 60 個交易日），避免頁面過大。
+    """
+
+    code: str
+    dates: list[str] = Field(default_factory=list)
+    ohlc: list[list[float]] = Field(default_factory=list)
+    volumes: list[int] = Field(default_factory=list)
+    ma20: list[Optional[float]] = Field(default_factory=list)
+    ma60: list[Optional[float]] = Field(default_factory=list)
+    ma240: list[Optional[float]] = Field(default_factory=list)
+    bars_count: int = 0
+
+
 class ActionListPick(BaseModel):
     """一鍵選／一鍵賣清單的單一條目。買進需三層皆過（市場層／個股層／風險層），
     賣出任一觸發條件成立即列入；reasons 逐條列出通過／觸發的條件，方便核對。"""
@@ -474,6 +492,7 @@ class StockReportRecord(BaseModel):
     macd_1y: list[list[float]] = Field(default_factory=list)
     intraday_5m: list[list[object]] = Field(default_factory=list)
     tech_60m: Optional[TechSnapshot60m] = None
+    chart_60m: Optional[SixtyMinChart] = None
     prev_close: Optional[float] = None
     day_open: Optional[float] = None
     day_high: Optional[float] = None

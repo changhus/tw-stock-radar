@@ -368,6 +368,36 @@ def _render_blade_line_html(t60: Optional[TechSnapshot60m]) -> str:
     )
 
 
+def _render_blade60m_reading_html(t60: Optional[TechSnapshot60m]) -> str:
+    """60 分 K 三刀流判讀文字（伺服器端依引擎快照產生，絕不把日線 MA20/MA60 寫成三刀流）。
+
+    確認順序：跌破小綠（關羽 60MA）不做多／收復小橘（劉備 240MA）空方結束／
+    多頭排列（收盤＞張飛＞關羽＞劉備）做多；糾結觀望。樣本不足顯示「資料不足」。
+    """
+    if t60 is None:
+        return '<span class="dim">三刀流（60分K）：資料不足（60 分 K 未抓到或樣本不足）</span>'
+    form_txt = {
+        "多方排列": "多頭排列：收盤＞張飛＞關羽＞劉備，可做多（仍需停損與風報比）",
+        "空方排列": "空頭排列：收盤＜張飛＜關羽＜劉備，不做多",
+        "糾結": "糾結觀望：陣型亂了就收兵",
+        "資料不足": "資料不足：60 分 K 未滿 240 根，劉備 240MA（≈季線）尚未成形",
+    }.get(t60.formation, f"{_esc(t60.formation)}")
+    form_cls = {"多方排列": "ok", "空方排列": "bad", "糾結": "accent"}.get(t60.formation, "")
+    signals = f'<span class="badge {form_cls}">三刀流 · {_esc(t60.formation)}</span>'
+    if t60.reclaimed_ma240:
+        signals += ' <span class="badge ok">收復小橘：空方結束</span>'
+    if t60.broke_ma60:
+        signals += ' <span class="badge bad">跌破小綠：不做多</span>'
+    fmt = lambda v: f"{v:.2f}" if v is not None else "–"
+    return (
+        f"{signals}"
+        f'<span>張飛 <b style="color:{BLADE_COLORS["ma20"]};">{fmt(t60.ma20)}</b></span>'
+        f'<span>關羽 <b style="color:{BLADE_COLORS["ma60"]};">{fmt(t60.ma60)}</b></span>'
+        f'<span>劉備 <b style="color:{BLADE_COLORS["ma240"]};">{fmt(t60.ma240)}</b></span>'
+        f'<span class="dim">{_esc(form_txt)}</span>'
+    )
+
+
 def _render_action_lists_html(screener: Optional[MarketScreenerResult]) -> str:
     """一鍵選／一鍵賣清單（02 區頂部）。買進須三層皆過；賣出僅限持股、任一觸發即列入。"""
     if screener is None or (not screener.buy_list and not screener.sell_list):
@@ -1198,6 +1228,7 @@ def render_html_report(
             "macd": r.macd_1y,
             "intraday": r.intraday_5m,
             "tech_60m": r.tech_60m.model_dump() if r.tech_60m else None,
+            "chart_60m": r.chart_60m.model_dump() if r.chart_60m else None,
             "chips_daily": chips_daily_arr,
             "margin": margin_obj,
             "tdcc": tdcc_obj,
@@ -1559,6 +1590,7 @@ def render_html_report(
 
         tech_reasons_li = "".join(f"<li>{_esc(x)}</li>" for x in r.tech.tech_reasons)
         blade_html = _render_blade_line_html(r.tech_60m)
+        blade60m_reading = _render_blade60m_reading_html(r.tech_60m)
         mode_badge = '<span class="badge accent">Strata 已驗證</span>' if r.ai_mode == "strata_verified" else '<span class="badge warn">規則降級</span>'
 
         bias_badge = (
@@ -1638,10 +1670,22 @@ def render_html_report(
                 <button type="button" class="btn sc-open-modal-btn" data-sc-code="{_esc(r.item.code)}" style="padding:3px 10px;font-size:13px;">🔍 開啟詳細視窗</button>
               </div>
             </div>
-            <div class="seg-btns sc-tf-btns no-print" style="margin-bottom:8px;">{render_tf_buttons_html("data-sc-key", "data-sc-bars", default_key="1m")}</div>
-            <div class="sc-hover-bar small mono dim" style="margin-bottom:6px;min-height:20px;"></div>
-            <div class="sc-kline-stage" style="margin-bottom:6px;"></div>
-            <div class="sc-macd-stage"></div>
+            <div class="seg-btns no-print" style="margin-bottom:8px;">
+              <button type="button" class="btn primary sc-view-btn" data-sc-view="daily">📈 日線 K 線</button>
+              <button type="button" class="btn sc-view-btn" data-sc-view="blade60m">⚔️ 60分 · 三刀流</button>
+            </div>
+            <div class="sc-daily-wrap">
+              <div class="seg-btns sc-tf-btns no-print" style="margin-bottom:8px;">{render_tf_buttons_html("data-sc-key", "data-sc-bars", default_key="1m")}</div>
+              <div class="sc-hover-bar small mono dim" style="margin-bottom:6px;min-height:20px;"></div>
+              <div class="sc-kline-stage" style="margin-bottom:6px;"></div>
+              <div class="sc-macd-stage"></div>
+            </div>
+            <div class="sc-blade60m-wrap" style="display:none;">
+              <div class="small mono" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">{blade60m_reading}</div>
+              <div class="small dim" style="margin-bottom:6px;">60 分 K（台股 09:00–13:30 一天約 4 根完整 60 分 K＋30 分鐘尾巴）：張飛 20MA ≈ 4–5 天、關羽 60MA ≈ 13–15 天、劉備 240MA ≈ 53–60 天（季線）。三刀流只在 60 分鐘 K 線上，日線 MA20／MA60 不是三刀流。</div>
+              <div class="sc-blade60m-hover small mono dim" style="margin-bottom:6px;min-height:20px;"></div>
+              <div class="sc-blade60m-stage"></div>
+            </div>
           </div>
 
           <div class="grid two-col" style="margin-top:12px;">
@@ -1975,6 +2019,7 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 #wl-tbody tr.wl-drag-over {{ outline: 2px solid var(--accent-hi); background: var(--accent-soft); }}
 .wl-batch-bar {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-top: 8px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
 #floating-back-wl-btn {{ position: fixed; right: 20px; bottom: 52px; z-index: 260; box-shadow: 0 8px 24px rgba(0,0,0,0.32); padding: 8px 16px; font-size: 14.5px; border-radius: 999px; display: none; }}
+#back-to-top-btn {{ position: fixed; left: 20px; bottom: 52px; z-index: 260; box-shadow: 0 8px 24px rgba(0,0,0,0.32); padding: 8px 16px; font-size: 14.5px; border-radius: 999px; }}
 .grp-modal-box {{ max-width: 540px; }}
 .grp-quick-pills {{ display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 14px; }}
 .grp-check-grid {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }}
@@ -2365,6 +2410,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
 <!-- 浮動返回自選股按鈕（點擊個股跳至下方分析時出現，支援 Esc 鍵秒回原捲動位置） -->
 <button type="button" class="btn primary no-print" id="floating-back-wl-btn" title="關閉分析並回到剛才的自選股畫面與捲動位置 (Esc)">✕ 關閉分析 · 返回自選股</button>
+
+<!-- 常駐回到頂端按鈕（隨時一鍵跳回頁面頂端，不經平滑捲動） -->
+<button type="button" class="btn no-print" id="back-to-top-btn" title="一鍵跳回頁面頂端">⬆ 回到頂端</button>
 
 <!-- 1.5 自選股分組快速編輯 / 移動 Modal -->
 <div class="modal-backdrop no-print" id="wl-group-modal" role="dialog" aria-modal="true">

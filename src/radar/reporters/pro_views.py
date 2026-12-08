@@ -1895,6 +1895,108 @@ PRO_VIEWS_JS = r"""
     });
   }
 
+  // 60 分 K 三刀流圖（個股卡片「60分 · 三刀流」頁籤）：K 線＋張飛 20MA 藍／關羽 60MA 綠／劉備 240MA 橘。
+  // 均線序列來自伺服器端引擎 build_60m_chart() 注入的 STOCK_SERIES[code].chart_60m，此處只繪圖、絕不重算。
+  // 日線 MA20／MA60 不是三刀流，絕不在此混用。資料不足時顯示「資料不足」，不編數字。
+  function renderBlade60mChart(panelEl) {
+    if (!panelEl || !STOCK_SERIES) return;
+    var code = panelEl.getAttribute("data-sc-code");
+    var p = STOCK_SERIES[code];
+    var stage = panelEl.querySelector(".sc-blade60m-stage");
+    var hoverBar = panelEl.querySelector(".sc-blade60m-hover");
+    if (!stage || !p) return;
+    var ch = p.chart_60m || null;
+    if (!ch || !Array.isArray(ch.ohlc) || !ch.ohlc.length) {
+      stage.innerHTML = '<div class="small dim" style="padding:18px;text-align:center;">60 分 K 資料不足，無法繪製三刀流（需 60 分 K 歷史；樣本不足時不編造數值）</div>';
+      if (hoverBar) hoverBar.innerHTML = "";
+      return;
+    }
+    var ohlc = ch.ohlc, dates = ch.dates || [], vols = ch.volumes || [];
+    var ma20 = ch.ma20 || [], ma60 = ch.ma60 || [], ma240 = ch.ma240 || [];
+    var W = 960, H = 220, padL = 14, padT = 20, padB = 24, axisW = 58;
+    var plotW = W - padL - axisW, plotH = H - padT - padB;
+    var lo = ohlc[0][2], hi = ohlc[0][1];
+    ohlc.forEach(function(b) { if (b[2] < lo) lo = b[2]; if (b[1] > hi) hi = b[1]; });
+    [ma20, ma60, ma240].forEach(function(arr) {
+      arr.forEach(function(v) { if (v !== null && isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } });
+    });
+    var padSpan = Math.max((hi - lo) * 0.08, hi * 0.006);
+    lo -= padSpan; hi += padSpan;
+    var span = Math.max(hi - lo, 1e-4);
+    var yOf = function(v) { return padT + (1 - (v - lo) / span) * plotH; };
+    var step = plotW / ohlc.length;
+    var bw = Math.max(2, Math.min(26, step * 0.54));
+    var parts = [];
+    for (var g = 0; g <= 4; g++) {
+      var gv = lo + (span * g / 4), gy = yOf(gv);
+      parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>');
+      parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
+    }
+    for (var ci = 0; ci < ohlc.length; ci++) {
+      var bar = ohlc[ci], cx = padL + (ci + 0.5) * step;
+      var col = bar[3] >= bar[0] ? "var(--up)" : "var(--down)";
+      var yTop = yOf(Math.max(bar[0], bar[3])), yBot = yOf(Math.min(bar[0], bar[3]));
+      parts.push('<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + yOf(bar[1]).toFixed(1) + '" y2="' + yOf(bar[2]).toFixed(1) + '" stroke="' + col + '" stroke-width="1.3"/>');
+      parts.push('<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yTop.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, yBot - yTop).toFixed(1) + '" fill="' + col + '" rx="0.8"/>');
+    }
+    function drawBladeMa(arr, color) {
+      var pts = [];
+      for (var m = 0; m < arr.length; m++) if (arr[m] !== null && isFinite(arr[m])) pts.push((padL + (m + 0.5) * step).toFixed(1) + "," + yOf(arr[m]).toFixed(1));
+      if (pts.length >= 2) parts.push('<polyline fill="none" stroke="' + color + '" stroke-width="1.6" points="' + pts.join(" ") + '"/>');
+    }
+    drawBladeMa(ma20, "#3B82F6"); drawBladeMa(ma60, "#22C55E"); drawBladeMa(ma240, "#F59E0B");
+    parts.push('<text x="' + padL + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#3B82F6">張飛20MA</text>');
+    parts.push('<text x="' + (padL + 76) + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#22C55E">關羽60MA</text>');
+    parts.push('<text x="' + (padL + 152) + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#F59E0B">劉備240MA</text>');
+    var tickN = Math.min(6, dates.length);
+    for (var t = 0; t < tickN; t++) {
+      var ti = tickN === 1 ? 0 : Math.floor(t * (dates.length - 1) / (tickN - 1));
+      var tx = padL + (ti + 0.5) * step;
+      parts.push('<text x="' + Math.min(padL + plotW - 56, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml((dates[ti] || "")) + '</text>');
+    }
+    var uid = "b60-" + code;
+    parts.push('<line id="' + uid + '-cross" x1="-10" x2="-10" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
+    parts.push('<rect id="' + uid + '-hit" x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="transparent" style="cursor:crosshair;"/>');
+    stage.innerHTML = '<svg id="' + uid + '-svg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;border-radius:8px;background:rgba(15,23,42,.35);">' + parts.join("") + '</svg>';
+    function fmtBlade(v) { return (v === null || v === undefined || !isFinite(v)) ? "–" : Number(v).toFixed(2); }
+    function updateBladeHover(idx) {
+      if (idx < 0 || idx >= ohlc.length) return;
+      var b = ohlc[idx], dt = dates[idx] || "";
+      var prevC = (idx > 0) ? ohlc[idx - 1][3] : b[0];
+      var dPct = prevC > 0 ? ((b[3] - prevC) / prevC * 100) : 0;
+      if (hoverBar) {
+        hoverBar.innerHTML = '<b>' + escHtml(dt) + '</b> ｜ 開 ' + b[0].toFixed(2) + ' 高 ' + b[1].toFixed(2) + ' 低 ' + b[2].toFixed(2) + ' 收 <b>' + b[3].toFixed(2) + '</b> (' + fmtSignedHtml(dPct, true) + ') ｜ 量 ' + Number(vols[idx] || 0).toLocaleString() + ' 張 ｜ <span style="color:#3B82F6;">張飛 ' + fmtBlade(ma20[idx]) + '</span> / <span style="color:#22C55E;">關羽 ' + fmtBlade(ma60[idx]) + '</span> / <span style="color:#F59E0B;">劉備 ' + fmtBlade(ma240[idx]) + '</span>';
+      }
+      var ck = document.getElementById(uid + "-cross");
+      if (ck) { var cx = (padL + (idx + 0.5) * step).toFixed(1); ck.setAttribute("x1", cx); ck.setAttribute("x2", cx); ck.style.display = ""; }
+    }
+    updateBladeHover(ohlc.length - 1);
+    var hEl = document.getElementById(uid + "-hit"), refSvg = document.getElementById(uid + "-svg");
+    if (hEl && refSvg) {
+      hEl.addEventListener("mousemove", function(ev) {
+        var rect = refSvg.getBoundingClientRect();
+        var relX = ((ev.clientX - rect.left) / rect.width) * W - padL;
+        updateBladeHover(Math.max(0, Math.min(ohlc.length - 1, Math.floor(relX / step))));
+      });
+    }
+  }
+
+  function switchScChartView(panelEl, view) {
+    if (!panelEl) return;
+    var isBlade = view === "blade60m";
+    panelEl.querySelectorAll("button[data-sc-view]").forEach(function(btn) {
+      btn.classList.toggle("primary", btn.getAttribute("data-sc-view") === view);
+    });
+    var dailyWrap = panelEl.querySelector(".sc-daily-wrap");
+    var bladeWrap = panelEl.querySelector(".sc-blade60m-wrap");
+    if (dailyWrap) dailyWrap.style.display = isBlade ? "none" : "";
+    if (bladeWrap) bladeWrap.style.display = isBlade ? "" : "none";
+    if (isBlade && panelEl.getAttribute("data-sc-blade60m-rendered") !== "1") {
+      renderBlade60mChart(panelEl);
+      panelEl.setAttribute("data-sc-blade60m-rendered", "1");
+    }
+  }
+
   function renderStockCardChart(panelEl, tfKey, nBars) {
     if (!panelEl || !STOCK_SERIES) return;
     var code = panelEl.getAttribute("data-sc-code");
@@ -1927,6 +2029,11 @@ PRO_VIEWS_JS = r"""
   document.querySelectorAll(".sc-chart-panel[data-sc-code]").forEach(function(panelEl) {
     renderStockCardChart(panelEl, "1m", 22);
     panelEl.addEventListener("click", function(e) {
+      var vb = e.target.closest("button[data-sc-view]");
+      if (vb) {
+        switchScChartView(panelEl, vb.getAttribute("data-sc-view") || "daily");
+        return;
+      }
       var tb = e.target.closest("button[data-sc-key]");
       if (tb) {
         renderStockCardChart(panelEl, tb.getAttribute("data-sc-key") || "1m", parseInt(tb.getAttribute("data-sc-bars"), 10) || 22);
@@ -1965,7 +2072,7 @@ PRO_VIEWS_JS = r"""
         if (cmModalEl) cmModalEl.classList.remove("open");
         if (card) {
           card.style.display = "";
-          card.scrollIntoView({ behavior: "smooth", block: "start" });
+          card.scrollIntoView({ behavior: "instant", block: "start" });
           card.style.outline = "2px solid var(--accent-hi)";
           setTimeout(function() { card.style.outline = ""; }, 1800);
           if (floatBackBtn) floatBackBtn.style.display = "inline-flex";
@@ -2099,14 +2206,20 @@ PRO_VIEWS_JS = r"""
   function returnToWatchlistView() {
     if (floatBackBtn) floatBackBtn.style.display = "none";
     if (lastWlScrollY !== null && isFinite(lastWlScrollY)) {
-      window.scrollTo({ top: lastWlScrollY, behavior: "smooth" });
+      window.scrollTo({ top: lastWlScrollY, behavior: "instant" });
       return;
     }
     var ovEl = document.getElementById("overview");
-    if (ovEl) ovEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (ovEl) ovEl.scrollIntoView({ behavior: "instant", block: "start" });
   }
   if (floatBackBtn) {
     floatBackBtn.addEventListener("click", returnToWatchlistView);
+  }
+  var backToTopBtn = document.getElementById("back-to-top-btn");
+  if (backToTopBtn) {
+    backToTopBtn.addEventListener("click", function() {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
   }
   document.addEventListener("click", function(e) {
     var backBtn = e.target.closest("button.back-to-wl-btn");
@@ -2134,7 +2247,7 @@ PRO_VIEWS_JS = r"""
     var card = document.getElementById("stock-" + sCode);
     if (card) {
       card.style.display = "";
-      card.scrollIntoView({ behavior: "smooth", block: "start" });
+      card.scrollIntoView({ behavior: "instant", block: "start" });
       card.style.outline = "2px solid var(--accent-hi)";
       setTimeout(function() { card.style.outline = ""; }, 1800);
       if (floatBackBtn) floatBackBtn.style.display = "inline-flex";

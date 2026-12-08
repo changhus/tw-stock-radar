@@ -27,7 +27,7 @@ from radar.engines.scoring import (
 from radar.engines.screener import apply_technical_audit_to_screener, screen_quality_trend_stocks
 from radar.engines.time_machine import build_stock_time_machine_pack
 from radar.engines.dsa_bridge import build_dsa_bridge_export, write_dsa_bridge_export
-from radar.engines.technicals import compute_technicals, compute_technicals_60m
+from radar.engines.technicals import build_60m_chart, compute_technicals, compute_technicals_60m
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
@@ -551,7 +551,8 @@ def run_daily_radar(
                 if bars_60m is not None and not bars_60m.empty:
                     try:
                         tech_60m = compute_technicals_60m(bars_60m, rec.item.code)
-                        records[idx_r] = rec.model_copy(update={"tech_60m": tech_60m})
+                        chart_60m = build_60m_chart(bars_60m, rec.item.code)
+                        records[idx_r] = rec.model_copy(update={"tech_60m": tech_60m, "chart_60m": chart_60m})
                         hit_60m += 1
                     except Exception:
                         continue

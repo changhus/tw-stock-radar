@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import Optional
 import numpy as np
 import pandas as pd
-from radar.schemas import BladeFormationType, TechSnapshot, TechSnapshot60m
+from radar.schemas import BladeFormationType, SixtyMinChart, TechSnapshot, TechSnapshot60m
 
 
 def compute_technicals(
@@ -309,4 +309,64 @@ def compute_technicals_60m(df: pd.DataFrame, code: str) -> TechSnapshot60m:
         reclaimed_ma240=reclaimed_ma240,
         broke_ma60=broke_ma60,
         notes=notes,
+    )
+
+
+def build_60m_chart(df: pd.DataFrame, code: str, max_bars: int = 300) -> Optional[SixtyMinChart]:
+    """60 分 K 三刀流圖表序列（純離線、確定性；與 compute_technicals_60m 同一組均線邏輯）。
+
+    回傳最近 max_bars 根 K 線與對齊的 MA20／MA60／MA240 序列（樣本不足處為 None），
+    供前端直接繪圖；JS 不重算均線。df 為空、無 Close 欄位或收盤價全空時回傳 None，
+    前端顯示「資料不足」，絕不編數字。
+    """
+    if df is None or df.empty:
+        return None
+    work = df.copy()
+    if isinstance(work.columns, pd.MultiIndex):
+        work.columns = work.columns.get_level_values(0)
+    if "Close" not in work.columns:
+        return None
+    for col in ("Open", "High", "Low", "Close"):
+        if col not in work.columns:
+            return None
+    close = work["Close"].astype(float).dropna()
+    if close.empty or (close <= 0).any():
+        return None
+    work = work.loc[close.index]
+    n = len(work)
+    start = max(0, n - max_bars)
+
+    def _series(window: int) -> list[Optional[float]]:
+        # 先在完整序列上算均線再截取，避免截斷後左緣均線被誤算為樣本不足。
+        rolled = close.rolling(window).mean().iloc[start:]
+        return [round(float(v), 2) if pd.notna(v) else None for v in rolled.tolist()]
+
+    # 立即求值：_series 是閉包，若等到 close 被截斷後才呼叫，會拿到截斷後的序列。
+    ma20 = _series(20)
+    ma60 = _series(60)
+    ma240 = _series(240)
+
+    work = work.iloc[start:]
+    close = close.iloc[start:]
+
+    dates: list[str] = []
+    for idx in work.index:
+        if hasattr(idx, "strftime"):
+            dates.append(idx.strftime("%m-%d %H:%M"))
+        else:
+            dates.append(str(idx)[:16])
+
+    def _col(name: str) -> list[float]:
+        return [round(float(v), 2) for v in work[name].astype(float).tolist()]
+
+    volumes = work["Volume"].astype(float).fillna(0).tolist() if "Volume" in work.columns else [0] * len(work)
+    return SixtyMinChart(
+        code=code,
+        dates=dates,
+        ohlc=[[o, h, lo, c] for o, h, lo, c in zip(_col("Open"), _col("High"), _col("Low"), _col("Close"))],
+        volumes=[int(max(0, round(v))) for v in volumes],
+        ma20=ma20,
+        ma60=ma60,
+        ma240=ma240,
+        bars_count=len(work),
     )
