@@ -2198,7 +2198,7 @@ PRO_WORKBENCH_JS = r"""
 
     var histHtml = '<div class="wb-card">' +
       '<div class="wb-card-title"><span>📜 同規則近一年真實歷史回放（對照萬次模擬）</span><span class="small mono dim">共 ' + (hist ? hist.triggered : 0) + ' 次</span></div>' +
-      '<div class="small mono" style="margin-bottom:8px;">觸目標 <b class="up">' + (hist ? hist.target : 0) + '</b> ｜ 觸停損 <b class="down">' + (hist ? hist.stop : 0) + '</b> ｜ 到期收 <b>' + (hist ? hist.close : 0) + '</b> ｜ 歷史勝率 <b>' + (hist && hist.win_rate_pct !== null ? hist.win_rate_pct + "%" : "–") + '</b> ｜ 歷史均R <b>' + (hist && hist.avg_R !== null ? ((hist.avg_R >= 0 ? "+" : "") + hist.avg_R.toFixed(3) + "R") : "–") + '</b></div>' +
+      '<div class="small mono" style="margin-bottom:8px;">觸目標 <b class="up">' + (hist ? hist.target : 0) + '</b> ｜ 觸停損 <b class="down">' + (hist ? hist.stop : 0) + '</b> ｜ 到期收 <b>' + (hist ? hist.close : 0) + '</b> ｜ 勝 <b>' + (hist && hist.green !== undefined && hist.green !== null ? hist.green : 0) + ' 筆</b> ｜ 歷史勝率 <b>' + (hist && hist.win_rate_pct !== null ? hist.win_rate_pct + "%" : "–") + '</b> ｜ 歷史均R <b>' + (hist && hist.avg_R !== null ? ((hist.avg_R >= 0 ? "+" : "") + hist.avg_R.toFixed(3) + "R") : "–") + '</b></div>' +
       '<table style="font-size:12px;"><thead><tr><th class="l">進場日</th><th>進場價</th><th>結果</th><th>報酬R</th></tr></thead><tbody>' + histRows + '</tbody></table>' +
       '</div>';
 

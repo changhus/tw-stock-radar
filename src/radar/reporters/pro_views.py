@@ -304,7 +304,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             f'<div class="br-kpi"><div class="small dim">台指選成交量 PCR（單日）</div><div class="br-kpi-num mono">{fmt(lz.volume_pcr)}</div></div>'
             f'<div class="br-kpi"><div class="small dim">成交量 PCR 5 日均</div><div class="br-kpi-num mono">{fmt(lz.volume_pcr_ma5)}</div></div>'
             f'<div class="br-kpi"><div class="small dim">未平倉量 PCR（參考）</div><div class="br-kpi-num mono">{fmt(lz.oi_pcr)}</div></div>'
-            f'<div class="br-kpi"><div class="small dim">VIX（美股）</div><div class="br-kpi-num mono">{fmt(lz.vix)}</div></div>'
+            f'<div class="br-kpi"><div class="small dim">VIX（美股）</div><div class="br-kpi-num mono">{fmt(lz.vix) if lz.vix is not None else "–（缺資料）"}</div></div>'
             f"</div>"
             f'<div class="small dim" style="margin-top:6px;">門檻：恐慌區＝5 日均 ≥ {lz.panic_ma5_threshold:.2f}；'
             f'投降日＝單日 ≥ {lz.capitulation_day_threshold:.2f} 且 VIX ≥ {lz.vix_capitulation_threshold:.0f}；'
@@ -1184,12 +1184,28 @@ PRO_VIEWS_JS = r"""
     if (!listEl) return;
     var codes = getVisibleWatchlistCodes();
     if (cntEl) cntEl.textContent = codes.length + " 檔";
+    // 非自選股（由初篩點進）：不重設為第一檔，右欄照常顯示，左欄頂部加一列「目前檢視」
+    var extraCode = null;
+    if (splitActiveCode && codes.indexOf(splitActiveCode) < 0 && STOCK_SERIES && STOCK_SERIES[splitActiveCode]) {
+      extraCode = splitActiveCode;
+    } else if (!splitActiveCode || codes.indexOf(splitActiveCode) < 0) {
+      splitActiveCode = codes[0];
+    }
+    var extraHtml = "";
+    if (extraCode) {
+      var xp = STOCK_SERIES[extraCode];
+      extraHtml = '<div class="split-row active" data-sp-code="' + escHtml(extraCode) + '">' +
+        '<div><div><b>' + escHtml(xp.name || extraCode) + '</b> <span class="mono dim small">' + escHtml(extraCode) + '</span> <span class="badge accent" style="font-size:12px;padding:1px 5px;">目前檢視 · 非自選</span></div>' +
+        '<div class="small dim" style="margin-top:2px;">' + badgeHtmlJs(xp.action || "觀望") + ' <span class="mono">分 ' + Number(xp.score || 0).toFixed(1) + '</span> <button type="button" class="btn quick-add-btn" data-code="' + escHtml(extraCode) + '" data-name="' + escHtml(xp.name || extraCode) + '" data-market="' + escHtml(xp.market || "TW") + '" style="padding:1px 8px;font-size:12px;">＋自選</button></div></div>' +
+        '<div style="text-align:right;"><div class="mono"><b>' + Number(xp.close || 0).toFixed(2) + '</b></div>' +
+        '<div class="mono small">' + fmtSignedHtml(xp.pct, true) + '</div></div>' +
+        '</div>';
+    }
     if (!codes.length) {
-      listEl.innerHTML = '<div class="small dim" style="padding:16px;">此分組尚無自選股</div>';
+      listEl.innerHTML = extraHtml + '<div class="small dim" style="padding:16px;">此分組尚無自選股</div>';
       return;
     }
-    if (!splitActiveCode || codes.indexOf(splitActiveCode) < 0) splitActiveCode = codes[0];
-    listEl.innerHTML = codes.map(function(code) {
+    listEl.innerHTML = extraHtml + codes.map(function(code) {
       var p = STOCK_SERIES[code];
       var isAct = code === splitActiveCode;
       var alBadges = (p.alerts || []).map(function(a) {
@@ -1256,7 +1272,7 @@ PRO_VIEWS_JS = r"""
         '</div>' + bladeHtml + '</div>' +
         '<div style="text-align:right;">' +
         '<div class="mono" style="font-size:26px;font-weight:700;">' + Number(p.close || 0).toFixed(2) + '</div>' +
-        '<div class="mono">' + fmtSignedHtml(p.pct, true) + ' · <a href="#stock-' + escHtml(code) + '" class="small">跳至深度卡片 ↓</a></div>' +
+        '<div class="mono">' + fmtSignedHtml(p.pct, true) + '</div>' +
         '</div>';
     }
 
@@ -1646,10 +1662,21 @@ PRO_VIEWS_JS = r"""
     if (mode === "split") {
       renderSplitLeftList();
       if (splitActiveCode) renderSplitRightPane(splitActiveCode);
+      var pSplitEl = document.getElementById("wl-view-split");
+      if (pSplitEl) pSplitEl.scrollIntoView({ behavior: "instant", block: "start" });
     } else if (mode === "wall") {
       renderWallGrid();
     }
   }
+
+  // 左右分欄即時詳細資料的唯一入口（取代 77a326e 跳轉）：自選與初篩點股票皆走這裡。
+  // 左欄為自選列表、右欄即時顯示該股詳細資料；再點另一檔直接換掉，不用捲動、不用關閉。
+  function openStockInSplit(code) {
+    var c = String(code || "").trim().toUpperCase();
+    if (!c) return;
+    switchWlView("split", c);
+  }
+  window.openStockInSplit = openStockInSplit;
 
   var wlViewTabsEl = document.getElementById("wl-view-tabs");
   if (wlViewTabsEl) {
@@ -2060,25 +2087,8 @@ PRO_VIEWS_JS = r"""
     if (!box) return;
     var c = String(code || "").toUpperCase();
     var html = '<button type="button" class="btn quick-add-btn" data-code="' + escHtml(c) + '" data-name="' + escHtml(name || c) + '" data-market="' + escHtml(market || "TW") + '">＋ 加自選</button>';
-    if (document.getElementById("stock-" + c)) {
-      html += '<button type="button" class="btn" id="cm-jump-card-btn" data-jump-card="' + escHtml(c) + '" title="跳至下方 05 個股深度卡片">📄 詳細報告</button>';
-    }
     box.innerHTML = html;
     if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
-    var jBtn = document.getElementById("cm-jump-card-btn");
-    if (jBtn) {
-      jBtn.addEventListener("click", function() {
-        var card = document.getElementById("stock-" + c);
-        if (cmModalEl) cmModalEl.classList.remove("open");
-        if (card) {
-          card.style.display = "";
-          card.scrollIntoView({ behavior: "instant", block: "start" });
-          card.style.outline = "2px solid var(--accent-hi)";
-          setTimeout(function() { card.style.outline = ""; }, 1800);
-          if (floatBackBtn) floatBackBtn.style.display = "inline-flex";
-        }
-      });
-    }
   }
 
   function renderChartDetailLoadingState(code, metaOpt) {
@@ -2200,34 +2210,19 @@ PRO_VIEWS_JS = r"""
     });
   }
 
-  // 在 01 總覽表或 03 持股帳本點擊任何一檔股票名稱，皆可立即進入詳情，並記憶上一次自選股捲動位置以便「✕ 關閉返回」精準還原
-  var lastWlScrollY = null;
-  var floatBackBtn = document.getElementById("floating-back-wl-btn");
-  function returnToWatchlistView() {
-    if (floatBackBtn) floatBackBtn.style.display = "none";
-    if (lastWlScrollY !== null && isFinite(lastWlScrollY)) {
-      window.scrollTo({ top: lastWlScrollY, behavior: "instant" });
-      return;
-    }
-    var ovEl = document.getElementById("overview");
-    if (ovEl) ovEl.scrollIntoView({ behavior: "instant", block: "start" });
-  }
-  if (floatBackBtn) {
-    floatBackBtn.addEventListener("click", returnToWatchlistView);
-  }
+  // 常駐回到頂端按鈕（保留）
   var backToTopBtn = document.getElementById("back-to-top-btn");
   if (backToTopBtn) {
     backToTopBtn.addEventListener("click", function() {
       window.scrollTo({ top: 0, behavior: "instant" });
     });
   }
+  // 點股票 → 左右分欄即時詳細資料（取代 77a326e 的跳轉做法）：
+  // 01 總覽表、03 持股帳本、02 初篩表、一鍵買／賣清單皆走同一入口。
+  // 左欄是自選列表、右欄即時顯示該股詳細資料；再點另一檔直接換掉，
+  // 不用捲動到最下方、不用關閉。初篩股若尚未載入 1 年 K 線，先即時補抓，
+  // 補抓失敗才退回互動視窗。
   document.addEventListener("click", function(e) {
-    var backBtn = e.target.closest("button.back-to-wl-btn");
-    if (backBtn) {
-      e.preventDefault();
-      returnToWatchlistView();
-      return;
-    }
     var stockLink = e.target.closest("a.wl-stock-link[data-stock-code]");
     if (!stockLink) return;
     e.preventDefault();
@@ -2235,31 +2230,25 @@ PRO_VIEWS_JS = r"""
     if (!sCode) return;
     var sName = stockLink.getAttribute("data-stock-name") || "";
     var sMarket = stockLink.getAttribute("data-stock-market") || "";
-    lastWlScrollY = window.scrollY || window.pageYOffset || 0;
     var isFromScreener = stockLink.classList.contains("scr-stock-link");
     var activeTfBtn0 = document.querySelector("#master-tf-tabs button.primary[data-tf-key]");
     var curKey0 = activeTfBtn0 ? activeTfBtn0.getAttribute("data-tf-key") : "1m";
     var curBars0 = activeTfBtn0 ? (parseInt(activeTfBtn0.getAttribute("data-tf-bars"), 10) || 22) : 22;
-    if (isFromScreener) {
-      openChartDetailModal(sCode, curKey0, curBars0, { name: sName, market: sMarket });
+    if (!isFromScreener || (STOCK_SERIES && STOCK_SERIES[sCode])) {
+      openStockInSplit(sCode);
       return;
     }
-    var card = document.getElementById("stock-" + sCode);
-    if (card) {
-      card.style.display = "";
-      card.scrollIntoView({ behavior: "instant", block: "start" });
-      card.style.outline = "2px solid var(--accent-hi)";
-      setTimeout(function() { card.style.outline = ""; }, 1800);
-      if (floatBackBtn) floatBackBtn.style.display = "inline-flex";
+    if (typeof fetchSingleLocalStock === "function") {
+      fetchSingleLocalStock(sCode, false).then(function() {
+        if (STOCK_SERIES && STOCK_SERIES[sCode]) {
+          openStockInSplit(sCode);
+        } else {
+          openChartDetailModal(sCode, curKey0, curBars0, { name: sName, market: sMarket });
+        }
+      });
       return;
     }
     openChartDetailModal(sCode, curKey0, curBars0, { name: sName, market: sMarket });
-  });
-  document.addEventListener("keydown", function(e) {
-    if (e.key === "Escape" && floatBackBtn && floatBackBtn.style.display !== "none") {
-      var anyOpenModal = document.querySelector(".modal-backdrop.open");
-      if (!anyOpenModal) returnToWatchlistView();
-    }
   });
 
   var ovTbodyClick = document.getElementById("overview-tbody");

@@ -118,6 +118,9 @@ def build_buy_list(
                     stop_loss=stop,
                     target_price=target,
                     risk_reward=rr,
+                    blade_formation=tech_60m.formation,
+                    blade_reclaimed_ma240=bool(tech_60m.reclaimed_ma240),
+                    blade_broke_ma60=bool(tech_60m.broke_ma60),
                 )
             )
     out.sort(key=lambda p: (p.score or 0.0), reverse=True)
@@ -175,6 +178,7 @@ def build_sell_list(
         ):
             triggers.append(f"VIX {vix:.1f} ≥ {vix_threshold:.0f} 且持股未實現報酬率 {row.net_roi_pct:.1f}% 為負")
         if triggers:
+            t60 = record.tech_60m if record is not None else None
             out.append(
                 ActionListPick(
                     code=code,
@@ -185,6 +189,9 @@ def build_sell_list(
                     gates_passed=[],
                     reasons=triggers,
                     unrealized_roi_pct=row.net_roi_pct,
+                    blade_formation=(t60.formation if t60 is not None else None),
+                    blade_reclaimed_ma240=bool(t60.reclaimed_ma240) if t60 is not None else False,
+                    blade_broke_ma60=bool(t60.broke_ma60) if t60 is not None else False,
                 )
             )
     out.sort(key=lambda p: (p.unrealized_roi_pct if p.unrealized_roi_pct is not None else 0.0))

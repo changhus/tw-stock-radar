@@ -701,6 +701,40 @@ def run_daily_radar(
                         price_hist_map,
                         max_per_sector=int(scr_cfg.get("max_per_sector", 20)),
                     )
+                # 三刀流判讀補進初篩名單：60 分 K 只對自選股計算，初篩名單中
+                # 同時在自選股者沿用其 TechSnapshot60m；其餘維持 None，
+                # 列表顯示「資料不足」。絕不以日線 MA20／MA60 冒充三刀流。
+                blade_map = {
+                    rec.item.code.upper(): rec.tech_60m
+                    for rec in records
+                    if rec.tech_60m is not None
+                }
+
+                def _apply_blade(picks_list: list) -> list:
+                    out_b = []
+                    for pk in picks_list:
+                        t60 = blade_map.get(pk.code.upper())
+                        if t60 is None:
+                            out_b.append(pk)
+                        else:
+                            out_b.append(pk.model_copy(update={
+                                "blade_formation": t60.formation,
+                                "blade_reclaimed_ma240": bool(t60.reclaimed_ma240),
+                                "blade_broke_ma60": bool(t60.broke_ma60),
+                            }))
+                    return out_b
+
+                screener_res = screener_res.model_copy(
+                    update={
+                        "add_picks": _apply_blade(screener_res.add_picks),
+                        "hold_picks": _apply_blade(screener_res.hold_picks),
+                        "watch_picks": _apply_blade(screener_res.watch_picks),
+                        "industry_top_picks": {
+                            k_ind: _apply_blade(v_list)
+                            for k_ind, v_list in (screener_res.industry_top_picks or {}).items()
+                        },
+                    }
+                )
             curated_total = len(screener_res.add_picks) + len(screener_res.hold_picks) + len(screener_res.watch_picks)
             full_60d_cnt = sum(
                 1 for pk in (list(screener_res.add_picks) + list(screener_res.hold_picks) + list(screener_res.watch_picks))

@@ -60,6 +60,11 @@ def compute_low_zone(
 ) -> LowZoneState:
     """由 PCR 序列（已含 5 日均）與當日 VIX 判定低位區狀態。"""
     notes = [CALIBRATION_NOTE, UNVALIDATED_NOTE]
+    if vix is None:
+        notes.append(
+            "VIX 缺資料：投降日需 VIX ≥ 30，今日無法判定投降日；"
+            "恐慌區仍可由 PCR 5 日均判定。"
+        )
     base = LowZoneState(
         panic_ma5_threshold=panic_ma5,
         capitulation_day_threshold=capitulation_day,
@@ -77,6 +82,12 @@ def compute_low_zone(
     base.history_days = len(records)
     if latest.volume_pcr is None:
         return base
+    if latest.volume_pcr >= capitulation_day and vix is None:
+        # 注意：LowZoneState 建構時已複製 notes，清單須掛在 base.notes 上。
+        base.notes.append(
+            f"單日 PCR {latest.volume_pcr:.2f} 已達投降門檻 {capitulation_day:.2f}，"
+            "但 VIX 缺資料，故未判定為投降日。"
+        )
     if (
         latest.volume_pcr >= capitulation_day
         and vix is not None

@@ -761,11 +761,16 @@ def test_light_theme_persistence_portfolio_risk_back_btn_and_pro_wl_sorter() -> 
     assert "<th>淨報酬%</th><th>風險值</th>" in html_text
     assert "function renderHoldingRiskCellHtml(" in html_text
 
-    # 3. Stock detail card close/return button + floating back button + scroll-Y restoration
-    assert 'class="btn back-to-wl-btn no-print"' in html_text
-    assert 'id="floating-back-wl-btn"' in html_text
-    assert "function returnToWatchlistView()" in html_text
-    assert "lastWlScrollY" in html_text
+    # 3. 左右分欄即時詳細資料（取代 77a326e 跳轉）：點股票開右欄詳細資料；
+    # 跳轉返回按鈕、浮動返回按鈕與捲動位置還原程式碼已拆；回到頂端保留
+    assert 'id="wl-view-split"' in html_text
+    assert 'id="split-right-pane"' in html_text
+    assert "openStockInSplit" in html_text
+    assert 'class="btn back-to-wl-btn no-print"' not in html_text
+    assert 'id="floating-back-wl-btn"' not in html_text
+    assert "function returnToWatchlistView()" not in html_text
+    assert "lastWlScrollY" not in html_text
+    assert 'id="back-to-top-btn"' in html_text
 
     # 4. Broker-grade watchlist editor & custom order persistence
     assert 'id="wl-modal-group-tabs"' in html_text

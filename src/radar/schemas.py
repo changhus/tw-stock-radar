@@ -201,6 +201,11 @@ class ActionListPick(BaseModel):
     target_price: Optional[float] = None
     risk_reward: Optional[float] = None
     unrealized_roi_pct: Optional[float] = None
+    # 三刀流（60 分 K）判讀：由 engines/action_lists.py 自 TechSnapshot60m 複製，
+    # 僅供列表顯示，絕不以日線 MA20／MA60 冒充；None 表示 60 分 K 資料不足。
+    blade_formation: Optional[str] = None
+    blade_reclaimed_ma240: bool = False
+    blade_broke_ma60: bool = False
 
 
 class MarketDashboardData(BaseModel):
@@ -647,6 +652,12 @@ class ScreenerPick(BaseModel):
     chips_consensus: str = "neutral"
     foreign_streak_days: int = 0
     trust_streak_days: int = 0
+    # 三刀流（60 分 K）判讀：60 分 K 只對自選股計算，由 main.py 自 watchlist
+    # 記錄的 TechSnapshot60m 複製；非自選股為 None，列表顯示「資料不足」。
+    # 絕不以日線 MA20／MA60 冒充三刀流。
+    blade_formation: Optional[str] = None
+    blade_reclaimed_ma240: bool = False
+    blade_broke_ma60: bool = False
 
 
 class MarketScreenerResult(BaseModel):

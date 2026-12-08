@@ -398,15 +398,49 @@ def _render_blade60m_reading_html(t60: Optional[TechSnapshot60m]) -> str:
     )
 
 
+def _render_blade_cell_html(
+    formation: Optional[str],
+    reclaimed_ma240: bool = False,
+    broke_ma60: bool = False,
+) -> str:
+    """三刀流（60 分 K）表格儲存格：陣型徽章＋收復小橘／跌破小綠訊號。
+
+    只吃 60 分 K 快照的陣型與旗標（ScreenerPick／ActionListPick 的 blade_*
+    欄位或 TechSnapshot60m），絕不把日線 MA20／MA60 寫成三刀流。
+    formation 為 None 或「資料不足」時誠實顯示「資料不足」。
+    """
+    if not formation or formation == "資料不足":
+        return '<span class="dim">資料不足</span>'
+    form_cls = {"多方排列": "ok", "空方排列": "bad", "糾結": "accent"}.get(formation, "")
+    out = f'<span class="badge {form_cls}">三刀流 · {_esc(formation)}</span>'
+    if reclaimed_ma240:
+        out += ' <span class="badge ok">收復小橘</span>'
+    if broke_ma60:
+        out += ' <span class="badge bad">跌破小綠</span>'
+    return out
+
+
+def _render_blade_cell_from_snapshot(t60: Optional[TechSnapshot60m]) -> str:
+    """自選股總表用：直接吃記錄上的 TechSnapshot60m。"""
+    if t60 is None:
+        return _render_blade_cell_html(None)
+    return _render_blade_cell_html(t60.formation, t60.reclaimed_ma240, t60.broke_ma60)
+
+
 def _render_action_lists_html(screener: Optional[MarketScreenerResult]) -> str:
-    """一鍵選／一鍵賣清單（02 區頂部）。買進須三層皆過；賣出僅限持股、任一觸發即列入。"""
+    """一鍵選／一鍵賣清單（02 區頂部）。買進須三層皆過；賣出僅限持股、任一觸發即列入。
+
+    宇宙（與 DSA 對照時最易混淆處，標頭明寫）：買進＝全市場加碼精選 ∩ 自選股
+    （60 分 K 只對自選股計算，且須通過初篩加碼軌道）；賣出＝持股。
+    兩表各包一層 <details>：標頭顯示數量與宇宙，列數 ≤ 5 預設展開，> 5 預設收合。
+    """
     if screener is None or (not screener.buy_list and not screener.sell_list):
         return (
             '<div class="sub-panel" id="action-lists-box" style="margin-bottom:12px;">'
             '<h4 class="subhead" style="margin-bottom:6px;">🎯 一鍵選／一鍵賣清單</h4>'
             '<div class="small dim">目前無符合條件的買進或賣出標的。買進需三層皆過：'
             "市場層低位區達「恐慌區」或「投降日」＋個股層三刀流收復小橘或多頭排列且日線站上 MA20／MA60"
-            "＋風險層停損明確且風險報酬比 ≥ 1.5；賣出清單僅列持股。</div>"
+            "＋風險層停損明確且風險報酬比 ≥ 1.5；買進宇宙為全市場加碼精選與自選股的交集，賣出清單僅列持股。</div>"
             "</div>"
         )
 
@@ -419,6 +453,7 @@ def _render_action_lists_html(screener: Optional[MarketScreenerResult]) -> str:
             stop_txt = f"{p.stop_loss:.2f}" if p.stop_loss is not None else "–"
             tgt_txt = f"{p.target_price:.2f}" if p.target_price is not None else "–"
             roi_txt = f"{p.unrealized_roi_pct:+.1f}%" if p.unrealized_roi_pct is not None else "–"
+            blade_txt = _render_blade_cell_html(p.blade_formation, p.blade_reclaimed_ma240, p.blade_broke_ma60)
             reasons = "<br>".join(_esc(x) for x in p.reasons)
             if is_buy:
                 extra = f'<td class="mono">{stop_txt}</td><td class="mono">{tgt_txt}</td><td class="mono">{rr_txt}</td>'
@@ -430,6 +465,7 @@ def _render_action_lists_html(screener: Optional[MarketScreenerResult]) -> str:
                 f"<b>{_esc(p.name)}</b></a> <span class=\"mono dim small\">{_esc(p.code)}.{_esc(p.market)}</span></td>"
                 f'<td class="mono"><b>{close_txt}</b></td>'
                 f'<td class="mono">{score_txt}</td>'
+                f'<td class="l small">{blade_txt}</td>'
                 f"{extra}"
                 f'<td class="l small">{reasons}</td></tr>'
             )
@@ -437,17 +473,25 @@ def _render_action_lists_html(screener: Optional[MarketScreenerResult]) -> str:
 
     buy_html = ""
     if screener.buy_list:
+        buy_open = " open" if len(screener.buy_list) <= 5 else ""
         buy_html = (
-            '<div class="scroll" style="max-height:300px;margin-bottom:10px;"><table>'
-            "<thead><tr><th class=\"l\">買進標的</th><th>收盤</th><th>評分</th><th>停損</th><th>目標</th><th>風報比</th><th class=\"l\">通過條件</th></tr></thead>"
+            f'<details{buy_open} style="margin-bottom:10px;">'
+            f'<summary style="cursor:pointer;font-weight:600;font-size:14px;padding:4px 0;">一鍵買進（{len(screener.buy_list)} 檔）· 宇宙：全市場加碼精選 ∩ 自選股</summary>'
+            '<div class="scroll" style="max-height:300px;"><table>'
+            "<thead><tr><th class=\"l\">買進標的</th><th>收盤</th><th>評分</th><th class=\"l\">三刀流（60分K）</th><th>停損</th><th>目標</th><th>風報比</th><th class=\"l\">通過條件</th></tr></thead>"
             f"<tbody>{_rows(screener.buy_list, True)}</tbody></table></div>"
+            "</details>"
         )
     sell_html = ""
     if screener.sell_list:
+        sell_open = " open" if len(screener.sell_list) <= 5 else ""
         sell_html = (
+            f'<details{sell_open}>'
+            f'<summary style="cursor:pointer;font-weight:600;font-size:14px;padding:4px 0;">一鍵賣出（{len(screener.sell_list)} 檔）· 宇宙：持股</summary>'
             '<div class="scroll" style="max-height:300px;"><table>'
-            "<thead><tr><th class=\"l\">賣出標的（持股）</th><th>現價</th><th>評分</th><th>未實現報酬率</th><th class=\"l\">觸發條件</th></tr></thead>"
+            "<thead><tr><th class=\"l\">賣出標的（持股）</th><th>現價</th><th>評分</th><th class=\"l\">三刀流（60分K）</th><th>未實現報酬率</th><th class=\"l\">觸發條件</th></tr></thead>"
             f"<tbody>{_rows(screener.sell_list, False)}</tbody></table></div>"
+            "</details>"
         )
     return (
         '<div class="sub-panel" id="action-lists-box" style="margin-bottom:12px;">'
@@ -537,6 +581,8 @@ def _render_screener_section(
     )
 
     all_picks = list(screener.add_picks) + list(screener.hold_picks) + list(screener.watch_picks)
+    # 漏斗會計：universe = 紅旗剔除 + 未通過流動性 + 通過流動性；三數皆顯示才對得上。
+    failed_liq = max(0, screener.universe_scanned - screener.red_flag_excluded - screener.passed_liquidity)
     theme_counts: dict[str, int] = {t: 0 for t in SCREENER_THEME_ORDER}
     rows_html: list[str] = []
     for p in all_picks:
@@ -571,7 +617,7 @@ def _render_screener_section(
         rows_html.append(
             f'<tr data-scr-code="{_esc(p.code)}" data-scr-cat="{cat_key}" data-scr-themes="{_esc(themes_attr)}">'
             f'<td class="col-act"><div class="scr-act-pin-wrap"><button type="button" class="wl-pin-dot scr-pin-dot" data-scr-pin-code="{_esc(p.code)}" title="固定此標的在 02 最上方，方便對照其他標的或一鍵同體質掃描（再點解鎖）" aria-label="固定 {_esc(p.code)}"></button><div><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div>{_constitution_badges_html(eff_sig_tags)}</div></div></td>'
-            f'<td class="l col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="點擊開啟互動 K 線 / MACD 與法人籌碼分析視窗"><b>{_esc(p.name)}</b></a><div class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</div></td>'
+            f'<td class="l col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="點擊在右欄即時顯示詳細資料"><b>{_esc(p.name)}</b></a><div class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</div></td>'
             f'<td class="l col-scr-cat">{cat_cell_html}</td>'
             f'<td class="mono col-scr-px"><div><b>{p.close:.2f}</b></div><div class="small">{_fmt_pct(p.pct_change)}</div></td>'
             f'<td class="mono {tm_cls}">{tm_b:.2f}億{tm_flag}</td>'
@@ -580,6 +626,7 @@ def _render_screener_section(
             f'<td class="mono">{yoy_html}</td>'
             f'<td class="mono col-scr-chips"><div>{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</div><div class="small dim" style="font-size:11px;">合計 {_fmt_lots(p.foreign_5d_lots + p.trust_5d_lots)}張</div></td>'
             f'<td class="mono col-scr-score score-hover-cell" data-scr-score-code="{_esc(p.code)}" aria-label="{_esc(scr_score_tip)}"><b>{p.score:.1f}</b></td>'
+            f'<td class="l col-scr-blade">{_render_blade_cell_html(p.blade_formation, p.blade_reclaimed_ma240, p.blade_broke_ma60)}</td>'
             f'<td class="l col-scr-reasons">{reasons_html}</td>'
             f'<td class="no-print col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">＋自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="{_esc(p.code)}" title="以 {_esc(p.name)} 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>'
             f'</tr>'
@@ -598,7 +645,7 @@ def _render_screener_section(
       <div class="sec-head">
         <div>
           <h2 style="margin:0;">02 · 全市場趨勢績優股雷達、自由選股器與官方處置／注意排雷</h2>
-          <div class="small dim mono">全市場掃描 {screener.universe_scanned} 檔 · 通過流動性 {screener.passed_liquidity} 檔 · 處置與紅旗排雷剔除 {screener.red_flag_excluded} 檔 · 現行處置 {len(screener.disposal_list)} / 注意 {len(screener.notice_list)} 檔</div>
+          <div class="small dim mono">全市場掃描 {screener.universe_scanned} 檔 · 通過流動性 {screener.passed_liquidity} 檔 · 未通過流動性 {failed_liq} 檔 · 處置與紅旗排雷剔除 {screener.red_flag_excluded} 檔 · 現行處置 {len(screener.disposal_list)} / 注意 {len(screener.notice_list)} 檔</div>
         </div>
       </div>
       {scr_mode_tabs}
@@ -659,6 +706,7 @@ def _render_screener_section(
                 <th class="th-sort" data-scr-sort="yoy" title="點擊依月營收 YoY 排序">營收YoY<span class="sort-ind">⇅</span></th>
                 <th id="scr-chips-th" class="th-sort col-scr-chips" data-scr-sort="chips" title="點擊依所選交易日數之外資+投信合計排序"><span id="scr-chips-th-lbl">5日外/投(張)</span><span class="sort-ind">⇅</span></th>
                 <th class="th-sort sort-active" data-scr-sort="score" title="02 初篩評分 = 財報估值成長基礎分 ＋ 所選交易日數之法人籌碼動態加減分（點選上方 1~60 日時即時連動；移至任一分數可看拆解）">評分<span class="sort-ind">▼</span></th>
+                <th class="l" title="60 分 K 三刀流判讀（張飛 20MA／關羽 60MA／劉備 240MA）；60 分 K 只對自選股計算，非自選股顯示「資料不足」">三刀流（60分K）</th>
                 <th class="l th-sort col-scr-reasons" data-scr-sort="reasons" title="點擊依篩選依據項數排序">篩選依據<span class="sort-ind">⇅</span></th>
                 <th class="no-print col-scr-ops">操作</th>
               </tr>
@@ -890,6 +938,7 @@ def _render_backtest_section(backtest: Optional[BacktestReport]) -> str:
         <div class="price-strip" style="margin-bottom:12px;">
           <div class="p-cell"><div class="lbl">T+{primary.horizon} 已到期 / 待到期</div><div class="val mono">{primary.evaluated_count} / {primary.pending_count} 筆</div></div>
           <div class="p-cell"><div class="lbl">一字漲停不可成交</div><div class="val mono">{primary.untradable_count} 筆</div></div>
+          <div class="p-cell"><div class="lbl">缺資料</div><div class="val mono">{primary.missing_count} 筆</div></div>
           <div class="p-cell"><div class="lbl">T+{primary.horizon} 平均淨報酬 (扣成本)</div><div class="val mono">{_fmt_pct(primary.avg_net_return_pct)}</div></div>
           <div class="p-cell"><div class="lbl">相對加權指數超額</div><div class="val mono">{_fmt_pct(primary.avg_excess_return_pct)}</div></div>
           <div class="p-cell"><div class="lbl">勝率 / 跑贏大盤率</div><div class="val mono">{f"{primary.win_rate_pct}%" if primary.win_rate_pct is not None else "–"} / {f"{primary.beat_benchmark_rate_pct}%" if primary.beat_benchmark_rate_pct is not None else "–"}</div></div>
@@ -905,6 +954,7 @@ def _render_backtest_section(backtest: Optional[BacktestReport]) -> str:
             f'<td class="mono">{summ.evaluated_count}</td>'
             f'<td class="mono">{summ.pending_count}</td>'
             f'<td class="mono">{summ.untradable_count}</td>'
+            f'<td class="mono">{summ.missing_count}</td>'
             f'<td class="mono">{_fmt_pct(summ.avg_gross_return_pct)}</td>'
             f'<td class="mono">{_fmt_pct(summ.avg_net_return_pct)}</td>'
             f'<td class="mono">{_fmt_pct(summ.avg_benchmark_return_pct)}</td>'
@@ -949,7 +999,8 @@ def _render_backtest_section(backtest: Optional[BacktestReport]) -> str:
     pending_n = primary.pending_count if primary else 0
     details_open = " open" if has_eval else ""
     details_summary = (
-        f"📋 展開檢視訊號驗真明細（已到期 {primary.evaluated_count} 筆 · 待到期 {pending_n} 筆）"
+        f"📋 展開檢視訊號驗真明細（已到期 {primary.evaluated_count} 筆 · 待到期 {pending_n} 筆"
+        f"{' · 明細僅列最新 20 筆' if primary.total_signals > 20 else ''}）"
         if primary
         else "📋 展開檢視訊號明細"
     )
@@ -983,7 +1034,7 @@ def _render_backtest_section(backtest: Optional[BacktestReport]) -> str:
           <table>
             <thead>
               <tr>
-                <th class="l">視窗</th><th>總訊號</th><th>已到期</th><th>待到期</th><th>不可成交</th>
+                <th class="l">視窗</th><th>總訊號</th><th>已到期</th><th>待到期</th><th>不可成交</th><th>缺資料</th>
                 <th>毛報酬</th><th>扣成本淨報酬</th><th>同期大盤</th><th>淨超額報酬</th><th>勝率</th>
               </tr>
             </thead>
@@ -1023,6 +1074,9 @@ def render_html_report(
     valid_records = [r for r in records if r.tech and r.factors and r.risk]
     avg_score = round(sum(r.risk.adjusted_score for r in valid_records) / len(valid_records), 1) if valid_records else 0.0
     total_red_flags = sum(len(r.risk.red_flags) for r in valid_records)
+    # 排雷卡片以「檔」為單位（一檔一卡），KPI 必須計檔數才能對上卡片數；
+    # 紅旗「件」數保留在 title 供核對。
+    red_flag_records = sum(1 for r in valid_records if r.risk.red_flags)
     strata_pass = sum(1 for r in records if r.ai_mode == "strata_verified")
     total_foreign_5d = sum(r.chips.foreign_5d_lots for r in valid_records if r.chips is not None)
     total_trust_5d = sum(r.chips.trust_5d_lots for r in valid_records if r.chips is not None)
@@ -1403,7 +1457,7 @@ def render_html_report(
         if not r.tech or not r.factors or not r.risk:
             overview_rows.append(
                 f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}"><td class="tf-rank"><div class="wl-rank-wrap"><button type="button" class="wl-pin-dot" data-pin-code="{_esc(r.item.code)}" title="鎖定此標的固定在上方，不隨表頭排序變動（再點解鎖）" aria-label="鎖定 {_esc(r.item.code)}"></button><span class="rank-num">{idx}</span></div></td><td class="l col-target"><b>{_esc(r.item.name)}</b> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span></td>'
-                f'<td colspan="11" class="l dim">DataGate 阻斷：{_esc("; ".join(r.data_gate.blocking_errors))}</td>'
+                f'<td colspan="12" class="l dim">DataGate 阻斷：{_esc("; ".join(r.data_gate.blocking_errors))}</td>'
                 f'<td class="col-ops no-print"><button type="button" class="btn wl-row-btn wl-edit-grp-btn" data-code="{_esc(r.item.code)}" title="編輯或移動所屬自選分組">✏️編輯</button> <button type="button" class="btn danger wl-row-btn wl-row-remove-btn" data-code="{_esc(r.item.code)}" title="從自選股移除">移除</button></td></tr>'
             )
             continue
@@ -1458,13 +1512,14 @@ def render_html_report(
         overview_rows.append(
             f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
             f'<td class="tf-rank"><div class="wl-rank-wrap"><button type="button" class="wl-pin-dot" data-pin-code="{_esc(r.item.code)}" title="鎖定此標的固定在上方，不隨表頭排序變動（再點解鎖）" aria-label="鎖定 {_esc(r.item.code)}"></button><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></div></td>'
-            f'<td class="l col-target"><a href="#stock-{_esc(r.item.code)}" class="wl-stock-link" data-stock-code="{_esc(r.item.code)}" title="點擊檢視個股詳細報告"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
+            f'<td class="l col-target"><a href="javascript:void(0)" class="wl-stock-link" data-stock-code="{_esc(r.item.code)}" title="點擊在右欄即時顯示詳細資料"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
             f'{meta_row_html}</td>'
             f'<td class="mono tf-close"><div>{r.tech.close:.2f}</div><div class="today-chg">今 {_fmt_pct(r.tech.pct_change)}</div></td>'
             f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
             f'<td class="kline-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
             f'<td class="macd-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_macd_svg(macd_20)}</td>'
             f'<td class="mono tf-score score-hover-cell" data-ov-score-code="{_esc(r.item.code)}" aria-label="{_esc(ov_score_tip)}"><b>{r.risk.adjusted_score:.1f}</b></td>'
+            f'<td class="l tf-blade">{_render_blade_cell_from_snapshot(r.tech_60m)}</td>'
             f'<td class="mono tf-bias">{bias_html}</td>'
             f'<td class="mono dim">{pe_txt}</td>'
             f'<td class="mono tf-chips col-chips">{f5_html} / {t5_html}{ch_note}</td>'
@@ -1628,6 +1683,7 @@ def render_html_report(
                 f'<div class="small mono" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">'
                 f'<span>萬次先觸目標 <b class="up">{float(card_tm_mc.get("p_target_pct", 0)):.1f}%</b></span>'
                 f'<span>萬次先觸停損 <b class="down">{float(card_tm_mc.get("p_stop_pct", 0)):.1f}%</b></span>'
+                f'<span>萬次到期未觸價 <b>{float(card_tm_mc.get("p_neither_pct", 0)):.1f}%</b></span>'
                 f'<span>萬次收紅勝率 <b>{float(card_tm_mc.get("p_green_pct", 0)):.1f}%</b></span>'
                 f'<span>萬次平均期望 <b>{float(card_tm_mc.get("avg_R", 0)):+.3f}R</b></span>'
                 f'<span>萬次到期中位價 <b>{float(card_tm_mc.get("median_close", 0)):.2f}</b>（P5 {float(card_tm_mc.get("p5_close", 0)):.1f} ~ P95 {float(card_tm_mc.get("p95_close", 0)):.1f}）</span>'
@@ -1650,7 +1706,6 @@ def render_html_report(
               <span class="badge">信心度：{_esc(conf)}</span>
               {_risk_badge(r.risk.risk_level)}{_constitution_badges_html(sig_tags_map.get(r.item.code, []), inline=True)}
               {mode_badge}
-              <button type="button" class="btn back-to-wl-btn no-print" style="padding:3px 10px;font-size:13px;" title="關閉分析並回到剛才的自選股畫面 (Esc)">✕ 返回自選股</button>
             </div>
           </div>
           {override_html}
@@ -2018,7 +2073,6 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 #wl-tbody tr.wl-dragging {{ opacity: 0.45; background: var(--accent-soft); }}
 #wl-tbody tr.wl-drag-over {{ outline: 2px solid var(--accent-hi); background: var(--accent-soft); }}
 .wl-batch-bar {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-top: 8px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
-#floating-back-wl-btn {{ position: fixed; right: 20px; bottom: 52px; z-index: 260; box-shadow: 0 8px 24px rgba(0,0,0,0.32); padding: 8px 16px; font-size: 14.5px; border-radius: 999px; display: none; }}
 #back-to-top-btn {{ position: fixed; left: 20px; bottom: 52px; z-index: 260; box-shadow: 0 8px 24px rgba(0,0,0,0.32); padding: 8px 16px; font-size: 14.5px; border-radius: 999px; }}
 .grp-modal-box {{ max-width: 540px; }}
 .grp-quick-pills {{ display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 14px; }}
@@ -2220,7 +2274,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   <section class="kpi-strip">
     <div class="kpi-cell"><div class="lbl">掃描自選股</div><div class="val">{len(valid_records)} / {len(records)}</div></div>
     <div class="kpi-cell"><div class="lbl">平均風險調整分</div><div class="val">{avg_score:.1f}</div></div>
-    <div class="kpi-cell"><div class="lbl">公告排雷紅旗</div><div class="val {"up" if total_red_flags else "down"}">{total_red_flags} 件</div></div>
+    <div class="kpi-cell"><div class="lbl">公告排雷紅旗</div><div class="val {"up" if red_flag_records else "down"}" title="共 {total_red_flags} 件紅旗，分布於 {red_flag_records} 檔">{red_flag_records} 檔</div></div>
     <div class="kpi-cell"><div class="lbl">5日法人合計 (外 / 投)</div><div class="val">{_fmt_lots(total_foreign_5d)} / {_fmt_lots(total_trust_5d)}</div></div>
     <div class="kpi-cell"><div class="lbl">Strata 驗證通過</div><div class="val">{strata_pass} / {len(records)}</div></div>
   </section>
@@ -2286,6 +2340,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
             <th class="th-sort" data-ov-sort="kline" title="點擊依所選週期 K 線強弱排序"><span id="th-kline-lbl">1個月K線</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="macd" title="點擊依最新 MACD 柱狀動能排序"><span id="th-macd-lbl">1個月MACD</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="score" title="綜合分 = 動能(30%)＋穩定度(20%)＋法人籌碼(25%)＋估值基本面(25%) − 風險扣分（≥70 強勢、60~69 偏多、45~59 觀望、<45 偏弱；嚴選安全閥門檻 ≥60；移至下方任一分數可看個股拆解）">綜合分<span class="sort-ind">⇅</span></th>
+            <th title="60 分 K 三刀流判讀（張飛 20MA／關羽 60MA／劉備 240MA）；無 60 分 K 資料時顯示「資料不足」">三刀流（60分K）</th>
             <th class="th-sort" data-ov-sort="bias" title="點擊依所選週期乖離排序"><span id="th-bias-lbl">1個月乖離</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="pe" title="點擊依本益比 PE 排序">PE<span class="sort-ind">⇅</span></th>
             <th class="col-chips th-sort" data-ov-sort="chips" title="點擊依所選週期外資+投信合計排序"><span id="th-chips-lbl">1個月外/投(張)</span><span class="sort-ind">⇅</span></th>
@@ -2407,9 +2462,6 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="status-msg" id="wl-status"></div>
   </div>
 </div>
-
-<!-- 浮動返回自選股按鈕（點擊個股跳至下方分析時出現，支援 Esc 鍵秒回原捲動位置） -->
-<button type="button" class="btn primary no-print" id="floating-back-wl-btn" title="關閉分析並回到剛才的自選股畫面與捲動位置 (Esc)">✕ 關閉分析 · 返回自選股</button>
 
 <!-- 常駐回到頂端按鈕（隨時一鍵跳回頁面頂端，不經平滑捲動） -->
 <button type="button" class="btn no-print" id="back-to-top-btn" title="一鍵跳回頁面頂端">⬆ 回到頂端</button>
@@ -3609,7 +3661,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     updateScrSortHeaders();
     renderScrPinBar();
     if (!filtered.length) {{
-      scrTbody.innerHTML = '<tr><td colspan="12" class="l dim">此官方產業在目前篩選條件下尚無符合標的，請切換「全部」、關閉機構主流限制或改選其它產業。</td></tr>';
+      scrTbody.innerHTML = '<tr><td colspan="13" class="l dim">此官方產業在目前篩選條件下尚無符合標的，請切換「全部」、關閉機構主流限制或改選其它產業。</td></tr>';
       if (scrChipsStatus) scrChipsStatus.textContent = "目前條件無符合標的";
       return;
     }}
@@ -3653,9 +3705,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         ? "已固定置頂，不隨排序或日數切換變動（再點解鎖）"
         : "固定此標的在 02 最上方，方便對照其他標的或一鍵同體質掃描";
       var scoreTip = "02 初篩評分 " + Number(dynScore).toFixed(1) + "（基準 5 日 " + Number(p.score || 0).toFixed(1) + "）｜" + reasonsTxt;
+      // 三刀流（60 分 K）儲存格：只吃 SCREENER_INDUSTRIES payload 的 blade_* 欄位
+      //（伺服器端自 TechSnapshot60m 複製）；無資料顯示「資料不足」，絕不以日線 MA 冒充。
+      var bladeCellHtml = (function() {{
+        if (!p.blade_formation || p.blade_formation === "資料不足") return '<span class="dim">資料不足</span>';
+        var bc = (p.blade_formation === "多方排列") ? "ok" : ((p.blade_formation === "空方排列") ? "bad" : ((p.blade_formation === "糾結") ? "accent" : ""));
+        var h = '<span class="badge ' + bc + '">三刀流 · ' + escHtml(p.blade_formation) + '</span>';
+        if (p.blade_reclaimed_ma240) h += ' <span class="badge ok">收復小橘</span>';
+        if (p.blade_broke_ma60) h += ' <span class="badge bad">跌破小綠</span>';
+        return h;
+      }})();
       return '<tr data-scr-code="' + escHtml(p.code) + '" data-scr-cat="' + catKey + '"' + (isPinned ? ' class="scr-row-pinned"' : '') + '>' +
         '<td class="col-act"><div class="scr-act-pin-wrap"><button type="button" class="wl-pin-dot scr-pin-dot' + (isPinned ? ' pinned' : '') + '" data-scr-pin-code="' + escHtml(p.code) + '" title="' + pinTip + '" aria-label="固定 ' + escHtml(p.code) + '" aria-pressed="' + (isPinned ? 'true' : 'false') + '"></button><div><div><span class="badge ' + actCls + '" title="量化初篩（' + escHtml(p.recommendation) + '）：買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">' + escHtml(dispRec) + '</span> ' + rBadgeHtml + '</div>' + sTagsHtml + '</div></div></td>' +
-        '<td class="l col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="點擊開啟互動 K 線 / MACD 與法人籌碼分析視窗"><b>' + escHtml(p.name) + '</b></a><div class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</div></td>' +
+        '<td class="l col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="點擊在右欄即時顯示詳細資料"><b>' + escHtml(p.name) + '</b></a><div class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</div></td>' +
         '<td class="l col-scr-cat">' + catCellHtml + '</td>' +
         '<td class="mono col-scr-px"><div><b>' + Number(p.close || 0).toFixed(2) + '</b></div><div class="small">' + fmtSignedHtml(p.pct_change, true) + '</div></td>' +
         '<td class="mono ' + tmCls + '">' + (tmVal / 100).toFixed(2) + '億' + tmFlag + '</td>' +
@@ -3664,6 +3726,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '<td class="mono">' + yoyHtml + '</td>' +
         '<td class="mono col-scr-chips">' + chipsCellHtml + '</td>' +
         '<td class="mono col-scr-score score-hover-cell" data-scr-score-code="' + escHtml(p.code) + '" aria-label="' + escHtml(scoreTip) + '"><b>' + Number(dynScore).toFixed(1) + '</b></td>' +
+        '<td class="l col-scr-blade">' + bladeCellHtml + '</td>' +
         '<td class="l col-scr-reasons">' + reasonsHtml + '</td>' +
         '<td class="no-print col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(p.code) + '" data-name="' + escHtml(p.name) + '" data-market="' + escHtml(p.market) + '">＋自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="' + escHtml(p.code) + '" title="以 ' + escHtml(p.name) + ' 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>' +
         '</tr>';
@@ -5079,7 +5142,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     tr.setAttribute("data-local-wl", "1");
     tr.innerHTML =
       '<td class="tf-rank">' + renderWlRankCellHtml(code, "–") + '</td>' +
-      '<td class="l col-target"><a href="#stock-' + escHtml(code) + '" class="wl-stock-link" data-stock-code="' + escHtml(code) + '" title="點擊開啟詳細 K 線 / MACD 與法人籌碼視窗"><b>' + escHtml(name) + '</b></a> <span class="mono dim small">' + escHtml(code) + '.' + escHtml(market) + '</span>' + regBadges + ' <span class="badge warn" title="本機新增並由官方 FinMind 即時補抓 K 線與法人籌碼">⚡即時</span>' +
+      '<td class="l col-target"><a href="javascript:void(0)" class="wl-stock-link" data-stock-code="' + escHtml(code) + '" title="點擊在右欄即時顯示詳細資料"><b>' + escHtml(name) + '</b></a> <span class="mono dim small">' + escHtml(code) + '.' + escHtml(market) + '</span>' + regBadges + ' <span class="badge warn" title="本機新增並由官方 FinMind 即時補抓 K 線與法人籌碼">⚡即時</span>' +
       metaRowHtml + '</td>' +
       '<td class="mono tf-close"><div>' + closeTxt + '</div><div class="today-chg">' + ((cand && cand.pct !== null && cand.pct !== undefined) ? ('今 ' + fmtSignedHtml(cand.pct, true)) : '') + '</div></td>' +
       '<td class="mono tf-pct">' + pctHtml + '</td>' +
@@ -7866,7 +7929,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       holdHtml += '<tr>' +
         '<td class="l"><span class="badge accent">' + escHtml(o) + '</span><div class="mono small dim">' + escHtml(l.buy_date || "") + (ev.holdDays !== null ? " (" + ev.holdDays + "天)" : "") + '</div>' +
         (lotIdx >= 0 ? '<div class="no-print" style="margin-top:3px;"><button type="button" class="btn sell-btn wl-row-btn" data-sec3-sell="' + lotIdx + '" title="賣出此筆持股並結算已實現損益">📤 賣出</button></div>' : '') + '</td>' +
-        '<td class="l"><a href="#stock-' + escHtml(ev.code) + '" class="wl-stock-link" data-stock-code="' + escHtml(ev.code) + '" title="點擊檢視個股報告或互動 K 線視窗"><b>' + escHtml(ev.name) + '</b></a> <span class="mono dim small">' + escHtml(ev.code) + '.' + escHtml(ev.market) + '</span>' + giftBadge + '<div class="small dim">' + typeLbl + (l.note ? " · " + escHtml(l.note) : "") + '</div></td>' +
+        '<td class="l"><a href="javascript:void(0)" class="wl-stock-link" data-stock-code="' + escHtml(ev.code) + '" title="點擊在右欄即時顯示詳細資料"><b>' + escHtml(ev.name) + '</b></a> <span class="mono dim small">' + escHtml(ev.code) + '.' + escHtml(ev.market) + '</span>' + giftBadge + '<div class="small dim">' + typeLbl + (l.note ? " · " + escHtml(l.note) : "") + '</div></td>' +
         '<td class="mono">' + ev.shares.toLocaleString() + '<div class="small dim">' + (ev.shares / 1000).toFixed(2) + '張</div></td>' +
         '<td class="mono">' + ev.buyPrice.toFixed(2) + beSub + '</td>' +
         '<td class="mono">' + ev.buyFee.toLocaleString() + '<div class="small dim">' + (ev.isAutoFee ? "自動" : "實付") + '(' + ev.disc + '折)</div></td>' +

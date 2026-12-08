@@ -149,7 +149,7 @@ def _render(rec: StockReportRecord) -> str:
     )
 
 
-def test_full_report_has_blade60m_tab_payload_and_jump() -> None:
+def test_full_report_has_blade60m_tab_payload_and_split_pane() -> None:
     t60 = compute_technicals_60m(_bars_60m([50.0 + i * 0.5 for i in range(300)]), "2330")
     assert t60.formation == "多方排列"
     chart = build_60m_chart(_bars_60m([50.0 + i * 0.5 for i in range(300)]), "2330")
@@ -167,9 +167,20 @@ def test_full_report_has_blade60m_tab_payload_and_jump() -> None:
     assert '"chart_60m"' in html
     assert "renderBlade60mChart" in html
     assert "switchScChartView" in html
-    # 跳轉：自選股→個股卡片、返回自選股、回到頂端皆為 instant（非 smooth）
-    assert 'card.scrollIntoView({ behavior: "instant", block: "start" })' in html
-    assert 'window.scrollTo({ top: lastWlScrollY, behavior: "instant" })' in html
+    # 左右分欄（取代 77a326e 跳轉）：點股票開右欄詳細資料；跳轉與返回程式碼已拆
+    assert 'id="wl-view-split"' in html
+    assert 'id="split-right-pane"' in html
+    assert "openStockInSplit" in html
+    assert 'switchWlView("split"' in html
+    assert "renderSplitRightPane" in html
+    assert "floating-back-wl-btn" not in html
+    assert "back-to-wl-btn" not in html
+    assert "returnToWatchlistView" not in html
+    assert "lastWlScrollY" not in html
+    assert "cm-jump-card-btn" not in html
+    assert "跳至深度卡片" not in html
+    assert 'href="#stock-' not in html
+    # 常駐回到頂端按鈕保留
     assert 'window.scrollTo({ top: 0, behavior: "instant" })' in html
     assert 'id="back-to-top-btn"' in html
 
