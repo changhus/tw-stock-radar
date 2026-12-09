@@ -510,7 +510,7 @@ class ChipsFetcher:
                 error="; ".join(errors[:3]) or "查無近期三大法人資料",
             )
 
-    def _fetch_finmind_history(self, code: str, lookback_calendar_days: int = 385) -> list[DailyChipsRecord]:
+    def _fetch_finmind_history(self, code: str, lookback_calendar_days: int = 430) -> list[DailyChipsRecord]:
         today = datetime.date.today()
         # 優先重用當日已快取的 1 年籌碼（零重複 HTTP 請求）
         if self.cache is not None:
@@ -556,7 +556,7 @@ class ChipsFetcher:
             return []
 
     def _fetch_finmind_1y(self, code: str) -> list[DailyChipsRecord]:
-        return self._fetch_finmind_history(code, lookback_calendar_days=385)
+        return self._fetch_finmind_history(code, lookback_calendar_days=430)
 
     def get_chips_windows_for_stock(
         self,

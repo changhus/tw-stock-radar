@@ -11,43 +11,109 @@ from radar.schemas import (
 )
 
 
-TF_BUTTONS_16: list[tuple[str, str, int, str]] = [
+TF_BUTTONS: list[tuple[str, str, int, str]] = [
     ("1d", "1日", 1, "1個交易日"),
     ("2d", "近2日", 2, "2個交易日"),
     ("3d", "近3日", 3, "3個交易日"),
     ("4d", "近4日", 4, "4個交易日"),
     ("5d", "近5日", 5, "5個交易日"),
+    ("6d", "近6日", 6, "6個交易日"),
     ("7d", "近7日", 7, "7個交易日"),
+    ("8d", "近8日", 8, "8個交易日"),
+    ("9d", "近9日", 9, "9個交易日"),
     ("10d", "近10日", 10, "嚴格近10個交易日"),
+    ("11d", "近11日", 11, "11個交易日"),
+    ("12d", "近12日", 12, "12個交易日"),
+    ("13d", "近13日", 13, "13個交易日"),
     ("2w", "近2週", 11, "日曆回溯14天（含週末／休市自動對齊交易日）"),
+    ("15d", "近15日", 15, "15個交易日"),
+    ("16d", "近16日", 16, "16個交易日"),
+    ("17d", "近17日", 17, "17個交易日"),
+    ("18d", "近18日", 18, "18個交易日"),
+    ("19d", "近19日", 19, "19個交易日"),
+    ("20d", "近20日", 20, "20個交易日"),
     ("3w", "近3週", 16, "日曆回溯21天"),
+    ("22d", "近22日", 22, "22個交易日"),
+    ("23d", "近23日", 23, "23個交易日"),
+    ("24d", "近24日", 24, "24個交易日"),
+    ("25d", "近25日", 25, "25個交易日"),
+    ("26d", "近26日", 26, "26個交易日"),
+    ("27d", "近27日", 27, "27個交易日"),
+    ("4w", "近4週", 21, "日曆回溯28天"),
+    ("29d", "近29日", 29, "29個交易日"),
     ("1m", "近1個月", 22, "日曆回溯30天"),
+    ("1.5m", "近1.5個月", 33, "日曆回溯45天"),
     ("2m", "近2個月", 44, "日曆回溯60天"),
+    ("2.5m", "近2.5個月", 55, "日曆回溯75天"),
     ("3m", "近3個月", 63, "日曆回溯90天"),
+    ("3.5m", "近3.5個月", 74, "日曆回溯105天"),
     ("4m", "近4個月", 84, "日曆回溯120天"),
-    ("6m", "近半年", 126, "日曆回溯180天"),
+    ("4.5m", "近4.5個月", 95, "日曆回溯135天"),
+    ("5m", "近5個月", 105, "日曆回溯150天"),
+    ("5.5m", "近5.5個月", 116, "日曆回溯165天"),
+    ("6m", "近6個月", 126, "日曆回溯180天"),
+    ("6.5m", "近6.5個月", 137, "日曆回溯195天"),
+    ("7m", "近7個月", 147, "日曆回溯210天"),
     ("8m", "近8個月", 168, "日曆回溯240天"),
+    ("9m", "近9個月", 189, "日曆回溯270天"),
+    ("10m", "近10個月", 210, "日曆回溯300天"),
+    ("11m", "近11個月", 231, "日曆回溯330天"),
     ("1y", "近1年", 250, "日曆回溯365天"),
+    ("13m", "近13個月", 272, "日曆回溯390天"),
+    ("14m", "近14個月", 294, "日曆回溯420天"),
 ]
 
 
-TF_SHORT_LABELS_16: dict[str, str] = {
+TF_SHORT_LABELS: dict[str, str] = {
     "1d": "1日",
     "2d": "2日",
     "3d": "3日",
     "4d": "4日",
     "5d": "5日",
+    "6d": "6日",
     "7d": "7日",
+    "8d": "8日",
+    "9d": "9日",
     "10d": "10日",
+    "11d": "11日",
+    "12d": "12日",
+    "13d": "13日",
     "2w": "2週",
+    "15d": "15日",
+    "16d": "16日",
+    "17d": "17日",
+    "18d": "18日",
+    "19d": "19日",
+    "20d": "20日",
     "3w": "3週",
+    "22d": "22日",
+    "23d": "23日",
+    "24d": "24日",
+    "25d": "25日",
+    "26d": "26日",
+    "27d": "27日",
+    "4w": "4週",
+    "29d": "29日",
     "1m": "1月",
+    "1.5m": "1.5月",
     "2m": "2月",
+    "2.5m": "2.5月",
     "3m": "3月",
+    "3.5m": "3.5月",
     "4m": "4月",
-    "6m": "半年",
+    "4.5m": "4.5月",
+    "5m": "5月",
+    "5.5m": "5.5月",
+    "6m": "6月",
+    "6.5m": "6.5月",
+    "7m": "7月",
     "8m": "8月",
+    "9m": "9月",
+    "10m": "10月",
+    "11m": "11月",
     "1y": "1年",
+    "13m": "13月",
+    "14m": "14月",
 }
 
 
@@ -58,9 +124,9 @@ def render_tf_buttons_html(
     compact: bool = False,
 ) -> str:
     btns: list[str] = []
-    for k, lbl, bars, tip in TF_BUTTONS_16:
+    for k, lbl, bars, tip in TF_BUTTONS:
         cls = "btn primary" if k == default_key else "btn"
-        disp = TF_SHORT_LABELS_16.get(k, lbl) if compact else lbl
+        disp = TF_SHORT_LABELS.get(k, lbl) if compact else lbl
         full_tip = f"{lbl}（{tip}）" if compact and disp != lbl else tip
         btns.append(
             f'<button type="button" class="{cls}" {attr_key}="{k}" {attr_bars}="{bars}" title="{_e(full_tip)}">{_e(disp)}</button>'
@@ -560,7 +626,7 @@ def render_watchlist_view_switcher_and_panes() -> tuple[str, str]:
     <div class="tab-bar no-print" id="wl-view-tabs" style="justify-content:space-between;">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <span class="small dim" style="font-weight:600;">👁️ 看盤模式：</span>
-        <button type="button" class="btn primary" data-wl-view="table">📊 16週期量化表</button>
+        <button type="button" class="btn primary" data-wl-view="table">📊 49週期量化表</button>
         <button type="button" class="btn" data-wl-view="split">🖥️ 左右分欄看盤室・專業工作台</button>
         <button type="button" class="btn" data-wl-view="wall">🧩 一鍵多圖走勢牆</button>
       </div>
@@ -3067,8 +3133,14 @@ PRO_VIEWS_JS = r"""
   function sliceStartByTf(datesArr, totalLen, tfKey, fallbackBars) {
     if (!totalLen) return 0;
     var calMap = {
-      "2w": 14, "3w": 21, "1m": 30, "2m": 60, "3m": 90,
-      "4m": 120, "6m": 180, "8m": 240, "1y": 365
+      "2w": 14, "3w": 21, "4w": 28,
+      "1m": 30, "1.5m": 45, "2m": 60,
+      "2.5m": 75, "3m": 90, "3.5m": 105,
+      "4m": 120, "4.5m": 135, "5m": 150,
+      "5.5m": 165, "6m": 180, "6.5m": 195,
+      "7m": 210, "8m": 240, "9m": 270,
+      "10m": 300, "11m": 330, "1y": 365,
+      "13m": 390, "14m": 420
     };
     var calDays = calMap[tfKey];
     if (calDays && Array.isArray(datesArr) && datesArr.length === totalLen) {

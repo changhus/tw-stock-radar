@@ -162,21 +162,21 @@ def test_watchlist_group_roundtrip_and_html_phase6_elements() -> None:
 def test_extract_series_1y_and_industry_top20() -> None:
     from radar.engines.scoring import extract_series_1y
 
-    dates = pd.bdate_range("2025-10-01", periods=260)
-    closes = [100.0 + i * 0.3 for i in range(260)]
+    dates = pd.bdate_range("2025-10-01", periods=320)
+    closes = [100.0 + i * 0.3 for i in range(320)]
     df = pd.DataFrame(
         {
             "Open": [c - 0.5 for c in closes],
             "High": [c + 1.0 for c in closes],
             "Low": [c - 1.0 for c in closes],
             "Close": closes,
-            "Volume": [8_000_000.0] * 260,
+            "Volume": [8_000_000.0] * 320,
         },
         index=dates,
     )
     ohlc, macd = extract_series_1y(df)
-    assert len(ohlc) == 252
-    assert len(macd) == 252
+    assert len(ohlc) == 300
+    assert len(macd) == 300
     assert len(ohlc[-1]) == 4
     assert len(macd[-1]) == 3
 

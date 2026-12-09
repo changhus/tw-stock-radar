@@ -314,10 +314,10 @@ def run_daily_radar(
 
         with LiveSpinnerTimer(label=f"{item.code} 抓取行情、重訊、營收、籌碼、估值與新聞...", enabled=True) as fetch_timer:
             tp = time.time()
-            price_df, h_price = fetch_price_history(item.code, item.market, period="1y")
+            price_df, h_price = fetch_price_history(item.code, item.market, period="2y")
             if not h_price.ok:
                 alt_market = "TWO" if item.market == "TW" else "TW"
-                alt_df, alt_health = fetch_price_history(item.code, alt_market, period="1y")
+                alt_df, alt_health = fetch_price_history(item.code, alt_market, period="2y")
                 if alt_health.ok:
                     price_df, h_price = alt_df, alt_health
                     item = item.model_copy(update={"market": alt_market})

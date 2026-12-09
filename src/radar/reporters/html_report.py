@@ -2733,7 +2733,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var LS_WL_GROUPS_KEY = "tw_stock_radar_wl_groups_v1";
   var LS_WL_ADDED_KEY = "tw_stock_radar_wl_added_v1";
   var LS_WL_REMOVED_KEY = "tw_stock_radar_wl_removed_v1";
-  var LS_LIVE_SERIES_KEY = "tw_stock_radar_live_series_v1";
+  var LS_LIVE_SERIES_KEY = "tw_stock_radar_live_series_v2";
   var LS_THEME_KEY = "tw_stock_radar_theme_v1";
   var LS_WL_ORDER_KEY = "tw_stock_radar_wl_order_v1";
   var LS_BUDGET_KEY = "tw_stock_radar_budget_v1";
@@ -5277,12 +5277,21 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
 
-  // ======================== 瀏覽器端官方 FinMind 即時補抓（1 年 K 線 / MACD / 法人籌碼 / 16 週期指標） ========================
+  // ======================== 瀏覽器端官方 FinMind 即時補抓（1 年 K 線 / MACD / 法人籌碼 / 49 週期指標） ========================
   var LIVE_TF_WINDOWS = [
     ["1d", "1日", 1], ["2d", "近2日", 2], ["3d", "近3日", 3], ["4d", "近4日", 4],
-    ["5d", "近5日", 5], ["7d", "近7日", 7], ["10d", "近10日", 10], ["2w", "近2週", 10],
-    ["3w", "近3週", 15], ["1m", "近1個月", 22], ["2m", "近2個月", 44], ["3m", "近3個月", 63],
-    ["4m", "近4個月", 84], ["6m", "近半年", 126], ["8m", "近8個月", 168], ["1y", "近1年", 250]
+    ["5d", "近5日", 5], ["6d", "近6日", 6], ["7d", "近7日", 7], ["8d", "近8日", 8],
+    ["9d", "近9日", 9], ["10d", "近10日", 10], ["11d", "近11日", 11], ["12d", "近12日", 12],
+    ["13d", "近13日", 13], ["2w", "近2週", 10], ["15d", "近15日", 15], ["16d", "近16日", 16],
+    ["17d", "近17日", 17], ["18d", "近18日", 18], ["19d", "近19日", 19], ["20d", "近20日", 20],
+    ["3w", "近3週", 15], ["22d", "近22日", 22], ["23d", "近23日", 23], ["24d", "近24日", 24],
+    ["25d", "近25日", 25], ["26d", "近26日", 26], ["27d", "近27日", 27], ["4w", "近4週", 20],
+    ["29d", "近29日", 29], ["1m", "近1個月", 22], ["1.5m", "近1.5個月", 33], ["2m", "近2個月", 44],
+    ["2.5m", "近2.5個月", 55], ["3m", "近3個月", 63], ["3.5m", "近3.5個月", 74], ["4m", "近4個月", 84],
+    ["4.5m", "近4.5個月", 95], ["5m", "近5個月", 105], ["5.5m", "近5.5個月", 116], ["6m", "近6個月", 126],
+    ["6.5m", "近6.5個月", 137], ["7m", "近7個月", 147], ["8m", "近8個月", 168], ["9m", "近9個月", 189],
+    ["10m", "近10個月", 210], ["11m", "近11個月", 231], ["1y", "近1年", 250], ["13m", "近13個月", 272],
+    ["14m", "近14個月", 294]
   ];
 
   function calcEmaJs(vals, span) {{
@@ -5309,7 +5318,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return out;
   }}
 
-  function compute16TfMetricsJs(ohlc, dates, vols, macd, chipsDaily, cand) {{
+  function computeTfMetricsJs(ohlc, dates, vols, macd, chipsDaily, cand) {{
     var out = {{}};
     if (!ohlc || ohlc.length < 2) return out;
     var closes = ohlc.map(function(b) {{ return b[3]; }});
@@ -5657,7 +5666,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     liveFetchInFlight[c] = true;
 
     var dPrice = new Date(); dPrice.setMonth(dPrice.getMonth() - 14);
-    var dChips = new Date(); dChips.setMonth(dChips.getMonth() - 13);
+    var dChips = new Date(); dChips.setMonth(dChips.getMonth() - 15);
     var startP = dPrice.toISOString().slice(0, 10);
     var startC = dChips.toISOString().slice(0, 10);
     var pUrl = "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=" + encodeURIComponent(c) + "&start_date=" + startP;
@@ -5676,7 +5685,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         return;
       }}
       rawP.sort(function(a, b) {{ return String(a.date).localeCompare(String(b.date)); }});
-      var tailP = rawP.slice(-250);
+      var tailP = rawP.slice(-300);
       var ohlc = [], dates = [], vols = [], closes = [];
       tailP.forEach(function(r) {{
         var o = Number(r.open || r.close), h = Number(r.max || r.close), l = Number(r.min || r.close), cl = Number(r.close);
@@ -5709,7 +5718,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var cand = findMarketRowByCode(c);
       var dir = lookupLocalDir(c);
       var item = watchlist.find(function(x) {{ return String(x.code || "").toUpperCase() === c; }});
-      var tf = compute16TfMetricsJs(ohlc, dates, vols, macd, chipsDaily, cand);
+      var tf = computeTfMetricsJs(ohlc, dates, vols, macd, chipsDaily, cand);
       var lastB = ohlc[ohlc.length - 1], prevB = ohlc[ohlc.length - 2];
       var pct1d = prevB[3] > 0 ? Number((((lastB[3] - prevB[3]) / prevB[3]) * 100).toFixed(2)) : 0;
       var m1 = tf["1m"] || tf["1d"] || {{ score: 50, action: "觀望", risk_level: "medium" }};
@@ -8618,7 +8627,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
 
-  // === 盤中／最新市場即時報價同步引擎（CNYES CORS* API，同步大盤加權/櫃買＋全部自選股現價、今日漲跌、16週期與體質標籤）===
+  // === 盤中／最新市場即時報價同步引擎（CNYES CORS* API，同步大盤加權/櫃買＋全部自選股現價、今日漲跌、49週期與體質標籤）===
   var LIVE_QUOTE_API_BASE = "https://ws.api.cnyes.com/ws/api/v1/quote/quotes/";
   var liveQuoteBusy = false;
 

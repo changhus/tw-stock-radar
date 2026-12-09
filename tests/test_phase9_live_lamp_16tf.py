@@ -6,9 +6,9 @@ from pathlib import Path
 import pandas as pd
 
 from radar.ai.strata_client import StrataAnalyst
-from radar.engines.scoring import TIMEFRAME_WINDOWS, compute_timeframe_metrics
+from radar.engines.scoring import CALENDAR_LOOKBACK_DAYS, TIMEFRAME_WINDOWS, compute_timeframe_metrics
 from radar.reporters.html_report import render_html_report
-from radar.reporters.pro_views import TF_BUTTONS_16
+from radar.reporters.pro_views import TF_BUTTONS, TF_SHORT_LABELS
 from radar.schemas import (
     ChipsSnapshot,
     DailyChipsRecord,
@@ -24,43 +24,291 @@ from radar.schemas import (
     WatchlistItem,
 )
 
-EXPECTED_16_KEYS = [
+EXPECTED_49_KEYS = [
     "1d",
     "2d",
     "3d",
     "4d",
     "5d",
+    "6d",
     "7d",
+    "8d",
+    "9d",
     "10d",
+    "11d",
+    "12d",
+    "13d",
     "2w",
+    "15d",
+    "16d",
+    "17d",
+    "18d",
+    "19d",
+    "20d",
     "3w",
+    "22d",
+    "23d",
+    "24d",
+    "25d",
+    "26d",
+    "27d",
+    "4w",
+    "29d",
     "1m",
+    "1.5m",
     "2m",
+    "2.5m",
     "3m",
+    "3.5m",
     "4m",
+    "4.5m",
+    "5m",
+    "5.5m",
     "6m",
+    "6.5m",
+    "7m",
     "8m",
+    "9m",
+    "10m",
+    "11m",
     "1y",
+    "13m",
+    "14m",
 ]
 
-EXPECTED_16_LABELS = [
+EXPECTED_49_LABELS = [
     "1日",
     "近2日",
     "近3日",
     "近4日",
     "近5日",
+    "近6日",
     "近7日",
+    "近8日",
+    "近9日",
     "近10日",
+    "近11日",
+    "近12日",
+    "近13日",
     "近2週",
+    "近15日",
+    "近16日",
+    "近17日",
+    "近18日",
+    "近19日",
+    "近20日",
     "近3週",
+    "近22日",
+    "近23日",
+    "近24日",
+    "近25日",
+    "近26日",
+    "近27日",
+    "近4週",
+    "近29日",
     "近1個月",
+    "近1.5個月",
     "近2個月",
+    "近2.5個月",
     "近3個月",
+    "近3.5個月",
     "近4個月",
-    "近半年",
+    "近4.5個月",
+    "近5個月",
+    "近5.5個月",
+    "近6個月",
+    "近6.5個月",
+    "近7個月",
     "近8個月",
+    "近9個月",
+    "近10個月",
+    "近11個月",
     "近1年",
+    "近13個月",
+    "近14個月",
 ]
+
+EXPECTED_49_SHORT_LABELS = [
+    "1日",
+    "2日",
+    "3日",
+    "4日",
+    "5日",
+    "6日",
+    "7日",
+    "8日",
+    "9日",
+    "10日",
+    "11日",
+    "12日",
+    "13日",
+    "2週",
+    "15日",
+    "16日",
+    "17日",
+    "18日",
+    "19日",
+    "20日",
+    "3週",
+    "22日",
+    "23日",
+    "24日",
+    "25日",
+    "26日",
+    "27日",
+    "4週",
+    "29日",
+    "1月",
+    "1.5月",
+    "2月",
+    "2.5月",
+    "3月",
+    "3.5月",
+    "4月",
+    "4.5月",
+    "5月",
+    "5.5月",
+    "6月",
+    "6.5月",
+    "7月",
+    "8月",
+    "9月",
+    "10月",
+    "11月",
+    "1年",
+    "13月",
+    "14月",
+]
+
+EXPECTED_49_BUTTON_BARS = {
+    "1d": 1,
+    "2d": 2,
+    "3d": 3,
+    "4d": 4,
+    "5d": 5,
+    "6d": 6,
+    "7d": 7,
+    "8d": 8,
+    "9d": 9,
+    "10d": 10,
+    "11d": 11,
+    "12d": 12,
+    "13d": 13,
+    "2w": 11,
+    "15d": 15,
+    "16d": 16,
+    "17d": 17,
+    "18d": 18,
+    "19d": 19,
+    "20d": 20,
+    "3w": 16,
+    "22d": 22,
+    "23d": 23,
+    "24d": 24,
+    "25d": 25,
+    "26d": 26,
+    "27d": 27,
+    "4w": 21,
+    "29d": 29,
+    "1m": 22,
+    "1.5m": 33,
+    "2m": 44,
+    "2.5m": 55,
+    "3m": 63,
+    "3.5m": 74,
+    "4m": 84,
+    "4.5m": 95,
+    "5m": 105,
+    "5.5m": 116,
+    "6m": 126,
+    "6.5m": 137,
+    "7m": 147,
+    "8m": 168,
+    "9m": 189,
+    "10m": 210,
+    "11m": 231,
+    "1y": 250,
+    "13m": 272,
+    "14m": 294,
+}
+
+EXPECTED_49_METRIC_BARS = {
+    "1d": 1,
+    "2d": 2,
+    "3d": 3,
+    "4d": 4,
+    "5d": 5,
+    "6d": 6,
+    "7d": 7,
+    "8d": 8,
+    "9d": 9,
+    "10d": 10,
+    "11d": 11,
+    "12d": 12,
+    "13d": 13,
+    "2w": 10,
+    "15d": 15,
+    "16d": 16,
+    "17d": 17,
+    "18d": 18,
+    "19d": 19,
+    "20d": 20,
+    "3w": 15,
+    "22d": 22,
+    "23d": 23,
+    "24d": 24,
+    "25d": 25,
+    "26d": 26,
+    "27d": 27,
+    "4w": 20,
+    "29d": 29,
+    "1m": 22,
+    "1.5m": 33,
+    "2m": 44,
+    "2.5m": 55,
+    "3m": 63,
+    "3.5m": 74,
+    "4m": 84,
+    "4.5m": 95,
+    "5m": 105,
+    "5.5m": 116,
+    "6m": 126,
+    "6.5m": 137,
+    "7m": 147,
+    "8m": 168,
+    "9m": 189,
+    "10m": 210,
+    "11m": 231,
+    "1y": 250,
+    "13m": 272,
+    "14m": 294,
+}
+
+EXPECTED_49_CALENDAR_DAYS = {
+    "2w": 14,
+    "3w": 21,
+    "4w": 28,
+    "1m": 30,
+    "1.5m": 45,
+    "2m": 60,
+    "2.5m": 75,
+    "3m": 90,
+    "3.5m": 105,
+    "4m": 120,
+    "4.5m": 135,
+    "5m": 150,
+    "5.5m": 165,
+    "6m": 180,
+    "6.5m": 195,
+    "7m": 210,
+    "8m": 240,
+    "9m": 270,
+    "10m": 300,
+    "11m": 330,
+    "1y": 365,
+    "13m": 390,
+    "14m": 420,
+}
 
 
 def _make_df(n: int = 260) -> pd.DataFrame:
@@ -215,22 +463,74 @@ def _make_record(df: pd.DataFrame) -> StockReportRecord:
     )
 
 
-def test_sixteen_timeframes_exact_order_and_metrics() -> None:
-    assert [k for k, _, _ in TIMEFRAME_WINDOWS] == EXPECTED_16_KEYS
-    assert [lbl for _, lbl, _ in TIMEFRAME_WINDOWS] == EXPECTED_16_LABELS
-    assert [(k, lbl) for k, lbl, _, _ in TF_BUTTONS_16] == list(zip(EXPECTED_16_KEYS, EXPECTED_16_LABELS))
+def test_forty_nine_timeframes_exact_order_and_metrics() -> None:
+    assert [k for k, _, _ in TIMEFRAME_WINDOWS] == EXPECTED_49_KEYS
+    assert [lbl for _, lbl, _ in TIMEFRAME_WINDOWS] == EXPECTED_49_LABELS
+    assert [(k, lbl) for k, lbl, _, _ in TF_BUTTONS] == list(zip(EXPECTED_49_KEYS, EXPECTED_49_LABELS))
 
     df = _make_df(260)
     rec = _make_record(df)
-    assert set(rec.tf_metrics.keys()) == set(EXPECTED_16_KEYS)
-    for key in ("1d", "4d", "7d", "10d", "2w", "1m", "4m", "8m", "1y"):
+    assert set(rec.tf_metrics.keys()) == set(EXPECTED_49_KEYS)
+    for key in (
+        "1d", "4d", "6d", "7d", "10d", "13d", "2w", "15d", "20d", "3w", "4w",
+        "29d", "1m", "1.5m", "2.5m", "4m", "6m", "8m", "1y", "13m", "14m",
+    ):
         m = rec.tf_metrics[key]
         assert m["pct_change"] is not None
         assert m["score"] is not None
         assert m["action"] in {"分批低接", "續抱", "觀望", "減碼", "避開"}
 
 
-def test_html_contains_live_lamp_timestamps_16tf_and_modal() -> None:
+def _make_bday_df(n: int = 310, start: str = "2025-10-01") -> pd.DataFrame:
+    """Business-day fixture spanning 420+ calendar days (for 13m/14m windows)."""
+    bdays = pd.bdate_range(start, periods=n)
+    rows = []
+    px = 100.0
+    for i, ts in enumerate(bdays):
+        px = round(px * (1.002 if i % 4 != 0 else 0.997), 2)
+        rows.append(
+            {"Date": ts, "Open": px, "High": round(px * 1.01, 2),
+             "Low": round(px * 0.99, 2), "Close": px, "Volume": 1_000_000}
+        )
+    return pd.DataFrame(rows).set_index("Date")
+
+
+def test_forty_nine_timeframe_mapping_tables_are_consistent() -> None:
+    # Button bars (week keys: weekdays+1) vs metric bars (week keys: exact weekdays)
+    assert [k for k, _, _, _ in TF_BUTTONS] == EXPECTED_49_KEYS
+    assert [lbl for _, lbl, _, _ in TF_BUTTONS] == EXPECTED_49_LABELS
+    assert {k: b for k, _, b, _ in TF_BUTTONS} == EXPECTED_49_BUTTON_BARS
+    assert {k: b for k, _, b in TIMEFRAME_WINDOWS} == EXPECTED_49_METRIC_BARS
+    assert TF_SHORT_LABELS == dict(zip(EXPECTED_49_KEYS, EXPECTED_49_SHORT_LABELS))
+    assert CALENDAR_LOOKBACK_DAYS == EXPECTED_49_CALENDAR_DAYS
+    # Old "半年" label is replaced by "6月"; no "1週" key exists.
+    assert "半年" not in TF_SHORT_LABELS.values()
+    assert "1w" not in TF_SHORT_LABELS
+
+
+def test_thirteen_and_fourteen_month_timeframes_use_extended_window() -> None:
+    df = _make_bday_df(310)
+    assert (df.index[-1] - df.index[0]).days >= 420
+    rec = _make_record(df)
+    end_dt = df.index[-1].date()
+    prev = None
+    for key, cal_days in (("13m", 390), ("14m", 420)):
+        m = rec.tf_metrics[key]
+        cutoff = end_dt - datetime.timedelta(days=cal_days)
+        expected_bars = sum(1 for ts in df.index if ts.date() >= cutoff)
+        expected_start = min(ts for ts in df.index if ts.date() >= cutoff).date().isoformat()
+        assert m["bars"] == expected_bars, f"{key} bars {m['bars']} != {expected_bars}"
+        assert m["start_date"] == expected_start
+        assert m["pct_change"] is not None
+        assert m["score"] is not None
+        assert m["action"] in {"分批低接", "續抱", "觀望", "減碼", "避開"}
+        if prev is not None:
+            assert m["bars"] > prev["bars"]
+            assert m["start_date"] < prev["start_date"]
+        prev = m
+
+
+def test_html_contains_live_lamp_timestamps_49tf_and_modal() -> None:
     df = _make_df(260)
     rec = _make_record(df)
     html_text = render_html_report(
@@ -266,8 +566,8 @@ def test_html_contains_live_lamp_timestamps_16tf_and_modal() -> None:
     assert "美股 / VIX" in html_text
     assert "2026-11-27" in html_text
 
-    # 2. All 16 period buttons in master table, split view, detail modal, and individual stock card
-    for key in EXPECTED_16_KEYS:
+    # 2. All 49 period buttons in master table, split view, detail modal, and individual stock card
+    for key in EXPECTED_49_KEYS:
         assert f'data-tf-key="{key}"' in html_text, f"missing master tf {key}"
         assert f'data-sp-key="{key}"' in html_text, f"missing split tf {key}"
         assert f'data-cm-key="{key}"' in html_text, f"missing modal tf {key}"
