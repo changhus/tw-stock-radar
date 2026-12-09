@@ -725,9 +725,16 @@ class ScreenerPick(BaseModel):
     rev_cum_yoy_pct: Optional[float] = None
     foreign_5d_lots: int = 0
     trust_5d_lots: int = 0
+    dealer_5d_lots: int = 0
     total_5d_lots: int = 0
+    foreign_1d_lots: int = 0
+    trust_1d_lots: int = 0
+    dealer_1d_lots: int = 0
+    total_1d_lots: int = 0
+    chips_latest_date: str = ""
     chips_windows: dict[str, list[int]] = Field(default_factory=dict)
     chips_days: int = 0
+    chips_daily_60d: list[list[object]] = Field(default_factory=list)
     volume_lots: int = 0
     is_cyclical: bool = False
     is_inst_liquid: bool = False
@@ -747,8 +754,8 @@ class ScreenerPick(BaseModel):
     chips_consensus: str = "neutral"
     foreign_streak_days: int = 0
     trust_streak_days: int = 0
-    # 三刀流（60 分 K）判讀：60 分 K 只對自選股計算，由 main.py 自 watchlist
-    # 記錄的 TechSnapshot60m 複製；非自選股為 None，列表顯示「資料不足」。
+    # 三刀流（60 分 K）判讀：涵蓋自選股與全市場精選 100 檔，由 main.py 以
+    # TechSnapshot60m 填入；資料不足時為 None，列表顯示「資料不足」。
     # 絕不以日線 MA20／MA60 冒充三刀流。
     blade_formation: Optional[str] = None
     blade_reclaimed_ma240: bool = False
@@ -798,7 +805,19 @@ class RadarDsaBridgePick(BaseModel):
     rev_cum_yoy_pct: Optional[float] = None
     foreign_5d_lots: int = 0
     trust_5d_lots: int = 0
+    dealer_5d_lots: int = 0
     total_5d_lots: int = 0
+    foreign_1d_lots: int = 0
+    trust_1d_lots: int = 0
+    dealer_1d_lots: int = 0
+    total_1d_lots: int = 0
+    chips_latest_date: str = ""
+    chips_windows: dict[str, list[int]] = Field(default_factory=dict)
+    chips_days: int = 0
+    chips_daily_60d: list[list[object]] = Field(default_factory=list)
+    blade_formation: Optional[str] = None
+    blade_reclaimed_ma240: bool = False
+    blade_broke_ma60: bool = False
     is_cyclical: bool = False
     is_inst_liquid: bool = False
     risk_level: Literal["low", "medium", "high"] = "medium"
@@ -837,6 +856,7 @@ class RadarDsaBridgeExportV1(BaseModel):
     disposal_codes: list[str] = Field(default_factory=list)
     notice_codes: list[str] = Field(default_factory=list)
     watchlist: list[WatchlistItem] = Field(default_factory=list)
+    watchlist_chips_60d: dict[str, dict[str, object]] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
 
 

@@ -553,7 +553,7 @@ def run_daily_radar(
     try:
         wl_targets_60m = [(r.item.code, r.item.market) for r in records if r.tech is not None]
         if wl_targets_60m:
-            bars_60m_map = fetch_60m_history_map(wl_targets_60m)
+            bars_60m_map = fetch_60m_history_map(wl_targets_60m, cache=cache)
             hit_60m = 0
             for idx_r, rec in enumerate(records):
                 bars_60m = bars_60m_map.get(rec.item.code.upper())
@@ -615,16 +615,17 @@ def run_daily_radar(
                     disposal_list=disposal_stocks,
                     notice_list=notice_stocks,
                 )
-                # 為精選 Top 100 標的精算 1/2/3/4/5/7/10/14/15/20/30/40/60 交易日外資/投信買賣超（優先復用自選股 1 年籌碼）
+                # 為精選 Top 100 標的精算 1/2/3/4/5/7/10/14/15/20/30/40/60 交易日三大法人（外資/投信/自營/合計）買賣超與每日明細（優先復用自選股 1 年籌碼）
                 from concurrent.futures import ThreadPoolExecutor
-                from radar.engines.screener import compute_chips_windows
+                from radar.engines.screener import compute_chips_windows, extract_chips_daily_60d
 
-                enriched_cw: dict[str, tuple[dict[str, list[int]], int]] = {}
+                enriched_cw: dict[str, tuple[dict[str, list[int]], int, list[list[object]], dict[str, object]]] = {}
                 for rec_w in records:
                     if rec_w.chips and rec_w.chips.daily_records:
                         cw_w, cd_w = compute_chips_windows(rec_w.chips.daily_records)
-                        if cw_w:
-                            enriched_cw[rec_w.item.code.upper()] = (cw_w, cd_w)
+                        d60_w, meta_w = extract_chips_daily_60d(rec_w.chips.daily_records, max_days=60)
+                        if cw_w or d60_w:
+                            enriched_cw[rec_w.item.code.upper()] = (cw_w, cd_w, d60_w, meta_w)
                 curated_picks_all = list(screener_res.add_picks) + list(screener_res.hold_picks) + list(screener_res.watch_picks)
                 to_enrich: list[tuple[str, str]] = []
                 seen_enr: set[str] = set()
@@ -638,23 +639,39 @@ def run_daily_radar(
                     to_enrich.append((pk.code, pk.market))
 
                 if to_enrich:
-                    def _fetch_one_cw(pair: tuple[str, str]) -> tuple[str, dict[str, list[int]], int]:
+                    def _fetch_one_cw(pair: tuple[str, str]) -> tuple[str, dict[str, list[int]], int, list[list[object]], dict[str, object]]:
                         c_code, c_mkt = pair
-                        w_map, w_days = chips_fetcher.get_chips_windows_for_stock(c_code, c_mkt, lookback_calendar_days=125)
-                        return c_code.upper(), w_map, w_days
+                        w_map, w_days, d60, meta = chips_fetcher.get_chips_detail_for_stock(
+                            c_code, c_mkt, lookback_calendar_days=125
+                        )
+                        return c_code.upper(), w_map, w_days, d60, meta
 
                     with ThreadPoolExecutor(max_workers=4) as pool_cw:
-                        for cu, w_map, w_days in pool_cw.map(_fetch_one_cw, to_enrich):
-                            if w_map and (cu not in enriched_cw or w_days > enriched_cw[cu][1]):
-                                enriched_cw[cu] = (w_map, w_days)
+                        for cu, w_map, w_days, d60, meta in pool_cw.map(_fetch_one_cw, to_enrich):
+                            if (w_map or d60) and (cu not in enriched_cw or w_days > enriched_cw[cu][1]):
+                                enriched_cw[cu] = (w_map, w_days, d60, meta)
 
                 def _apply_cw(picks_list: list) -> list:
                     out_p = []
                     for pk in picks_list:
                         cu = pk.code.upper()
                         hit = enriched_cw.get(cu)
-                        if hit and hit[1] > pk.chips_days:
-                            out_p.append(pk.model_copy(update={"chips_windows": hit[0], "chips_days": hit[1]}))
+                        if hit:
+                            w_map, w_days, d60, meta = hit
+                            upd: dict[str, object] = {}
+                            if w_days > pk.chips_days:
+                                upd["chips_windows"] = w_map
+                                upd["chips_days"] = w_days
+                            if d60:
+                                upd["chips_daily_60d"] = d60
+                            if meta:
+                                upd["chips_latest_date"] = str(meta.get("latest_date") or "")
+                                upd["foreign_1d_lots"] = int(meta.get("foreign_1d_lots") or 0)
+                                upd["trust_1d_lots"] = int(meta.get("trust_1d_lots") or 0)
+                                upd["dealer_1d_lots"] = int(meta.get("dealer_1d_lots") or 0)
+                                upd["total_1d_lots"] = int(meta.get("total_1d_lots") or 0)
+                                upd["dealer_5d_lots"] = int(meta.get("dealer_5d_lots") or 0)
+                            out_p.append(pk.model_copy(update=upd) if upd else pk)
                         else:
                             out_p.append(pk)
                     return out_p
@@ -714,14 +731,44 @@ def run_daily_radar(
                         price_hist_map,
                         max_per_sector=int(scr_cfg.get("max_per_sector", 20)),
                     )
-                # 三刀流判讀補進初篩名單：60 分 K 只對自選股計算，初篩名單中
-                # 同時在自選股者沿用其 TechSnapshot60m；其餘維持 None，
-                # 列表顯示「資料不足」。絕不以日線 MA20／MA60 冒充三刀流。
+                # 三刀流判讀全市場覆蓋：先沿用自選股的 TechSnapshot60m，再對精選 100 檔
+                # 尚未計算 60 分 K 的標的批次抓取（附 LocalDiskCache 快取），確保全市場
+                # 精選清單皆有三刀流（20/60/240MA）真實判斷；不足 240 根者誠實標示資料不足。
                 blade_map = {
                     rec.item.code.upper(): rec.tech_60m
                     for rec in records
                     if rec.tech_60m is not None
                 }
+                scr_60m_targets: list[tuple[str, str]] = []
+                seen_scr_60m: set[str] = set()
+                for pk in (
+                    list(screener_res.add_picks)
+                    + list(screener_res.hold_picks)
+                    + list(screener_res.watch_picks)
+                ):
+                    cu = pk.code.upper()
+                    if cu in blade_map or cu in seen_scr_60m:
+                        continue
+                    seen_scr_60m.add(cu)
+                    scr_60m_targets.append((pk.code, pk.market))
+
+                if scr_60m_targets:
+                    try:
+                        scr_bars_60m = fetch_60m_history_map(
+                            scr_60m_targets,
+                            cache=cache,
+                            chunk_size=45,
+                        )
+                        for c_code, _ in scr_60m_targets:
+                            cu = c_code.upper()
+                            b_df = scr_bars_60m.get(cu)
+                            if b_df is not None and not b_df.empty:
+                                try:
+                                    blade_map[cu] = compute_technicals_60m(b_df, cu)
+                                except Exception:
+                                    continue
+                    except Exception:
+                        pass
 
                 def _apply_blade(picks_list: list) -> list:
                     out_b = []
@@ -1114,8 +1161,33 @@ def run_daily_radar(
     os.replace(tmp_audit, audit_path)
 
     if screener_res is not None:
+        from radar.engines.screener import compute_chips_windows, extract_chips_daily_60d
+
+        wl_chips_60d: dict[str, dict[str, object]] = {}
+        for rec_w in records:
+            if rec_w.chips and rec_w.chips.daily_records:
+                cw_w, cd_w = compute_chips_windows(rec_w.chips.daily_records)
+                d60_w, meta_w = extract_chips_daily_60d(rec_w.chips.daily_records, max_days=60)
+                sc_w = f"{rec_w.item.code.upper()}.{rec_w.item.market}"
+                wl_chips_60d[sc_w] = {
+                    "latest_date": str(meta_w.get("latest_date") or rec_w.chips.latest_date or ""),
+                    "foreign_1d_lots": int(meta_w.get("foreign_1d_lots", rec_w.chips.foreign_1d_lots)),
+                    "trust_1d_lots": int(meta_w.get("trust_1d_lots", rec_w.chips.trust_1d_lots)),
+                    "dealer_1d_lots": int(meta_w.get("dealer_1d_lots", rec_w.chips.dealer_1d_lots)),
+                    "total_1d_lots": int(meta_w.get("total_1d_lots", rec_w.chips.total_1d_lots)),
+                    "foreign_5d_lots": int(meta_w.get("foreign_5d_lots", rec_w.chips.foreign_5d_lots)),
+                    "trust_5d_lots": int(meta_w.get("trust_5d_lots", rec_w.chips.trust_5d_lots)),
+                    "dealer_5d_lots": int(meta_w.get("dealer_5d_lots", rec_w.chips.dealer_5d_lots)),
+                    "total_5d_lots": int(meta_w.get("total_5d_lots", rec_w.chips.total_5d_lots)),
+                    "chips_days": cd_w,
+                    "chips_windows": cw_w,
+                    "chips_daily_60d": d60_w,
+                }
         bridge_payload = build_dsa_bridge_export(
-            screener_res, trade_date=latest_tdate, watchlist=items
+            screener_res,
+            trade_date=latest_tdate,
+            watchlist=items,
+            watchlist_chips_60d=wl_chips_60d,
         )
         bridge_latest = out_base / "exports" / "radar_screener_latest.json"
         bridge_dated = out_base / "exports" / f"radar_screener_{today_str}.json"

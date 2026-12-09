@@ -558,14 +558,14 @@ class ChipsFetcher:
     def _fetch_finmind_1y(self, code: str) -> list[DailyChipsRecord]:
         return self._fetch_finmind_history(code, lookback_calendar_days=430)
 
-    def get_chips_windows_for_stock(
+    def get_chips_detail_for_stock(
         self,
         code: str,
         market: MarketType,
         lookback_calendar_days: int = 125,
-    ) -> tuple[dict[str, list[int]], int]:
-        """合併官方近 5 日 TWSE/TPEx 與 FinMind 近 125 日曆日（涵蓋 >=60 交易日）籌碼，精算 13 種交易日視窗。"""
-        from radar.engines.screener import compute_chips_windows
+    ) -> tuple[dict[str, list[int]], int, list[list[object]], dict[str, object]]:
+        """合併官方近 5 日 TWSE/TPEx 與 FinMind 近 125 日曆日籌碼，一次回傳多週期視窗、可用日數、近 60 日每日明細與最新摘要。"""
+        from radar.engines.screener import compute_chips_windows, extract_chips_daily_60d
 
         self._load_market(market)
         official_records: list[DailyChipsRecord] = []
@@ -575,7 +575,21 @@ class ChipsFetcher:
                 official_records.append(rec)
         history_records = self._fetch_finmind_history(code, lookback_calendar_days=lookback_calendar_days)
         merged = merge_chips_records(history_records, official_records) if history_records else official_records
-        return compute_chips_windows(merged)
+        windows, avail = compute_chips_windows(merged)
+        daily_60d, meta = extract_chips_daily_60d(merged, max_days=60)
+        return windows, avail, daily_60d, meta
+
+    def get_chips_windows_for_stock(
+        self,
+        code: str,
+        market: MarketType,
+        lookback_calendar_days: int = 125,
+    ) -> tuple[dict[str, list[int]], int]:
+        """合併官方近 5 日 TWSE/TPEx 與 FinMind 近 125 日曆日（涵蓋 >=60 交易日）籌碼，精算 13 種交易日視窗。"""
+        windows, avail, _, _ = self.get_chips_detail_for_stock(
+            code, market, lookback_calendar_days=lookback_calendar_days
+        )
+        return windows, avail
 
     def get_for_stock(
         self,

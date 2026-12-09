@@ -658,6 +658,7 @@ def render_watchlist_view_switcher_and_panes() -> tuple[str, str]:
               <label><input type="checkbox" id="sp-chk-vol" checked> 成交量</label>
               <label><input type="checkbox" id="sp-chk-foreign" checked> 外資</label>
               <label><input type="checkbox" id="sp-chk-trust" checked> 投信</label>
+              <label><input type="checkbox" id="sp-chk-dealer" checked> 自營商</label>
               <label><input type="checkbox" id="sp-chk-margin" checked> 融資餘額</label>
               <label><input type="checkbox" id="sp-chk-macd" checked> MACD</label>
             </div>
@@ -672,7 +673,9 @@ def render_watchlist_view_switcher_and_panes() -> tuple[str, str]:
               <div id="split-intraday-box"></div>
             </div>
             <div class="sub-panel">
-              <h4 class="subhead" style="margin-bottom:6px;">🏛️ 近 15 日三大法人逐日買賣超明細（張）</h4>
+              <h4 class="subhead" style="margin-bottom:4px;">🏛️ 近 60 日三大法人＋自營逐日買賣超明細（張）</h4>
+              <div class="small dim" id="split-chips-status" style="margin-bottom:6px;">盤後官方公告（TWSE／TPEx）；盤中無官方即時法人流，顯示前一交易日＋即時價量參考。</div>
+              <div id="split-chips-summary" class="mono small" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;"></div>
               <div class="scroll" style="max-height:240px;">
                 <table>
                   <thead><tr><th class="l">日期</th><th>外資</th><th>投信</th><th>自營</th><th>合計</th></tr></thead>
@@ -1046,8 +1049,9 @@ body.has-bottom-ticker .toast { bottom: 58px; }
 .split-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .split-toggles input[type="checkbox"] { width: auto; margin: 0; }
 .split-hover-bar { padding: 6px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 7px; margin-bottom: 8px; color: var(--ink-2); }
-.split-chart-stage { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 8px; }
-.split-chart-stage svg, .split-sub-stage svg { width: 100%; height: auto; display: block; }
+.split-chart-stage { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 6px 8px; }
+.split-chart-stage svg { width: 100%; height: auto; max-height: 195px; display: block; }
+.split-sub-stage svg { width: 100%; height: auto; max-height: 62px; display: block; }
 .split-sub-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; margin-top: 8px; }
 .wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)); gap: 12px; }
 .wall-card { background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; cursor: pointer; transition: border-color 0.14s, transform 0.14s; }
@@ -1428,10 +1432,11 @@ PRO_VIEWS_JS = r"""
     var showTr = !document.getElementById("sp-chk-trust") || document.getElementById("sp-chk-trust").checked;
     var showMargin = !document.getElementById("sp-chk-margin") || document.getElementById("sp-chk-margin").checked;
     var showMacd = document.getElementById("sp-chk-macd") && document.getElementById("sp-chk-macd").checked;
+    var showDealer = document.getElementById("sp-chk-dealer") && document.getElementById("sp-chk-dealer").checked;
 
-    // 2. Main Interactive Big K-Line + Volume Profile SVG
+    // 2. Main Interactive Big K-Line + Volume Profile SVG (compact 50% height for comfortable split-pane reading)
     var mainBox = document.getElementById("split-main-chart");
-    var W = 860, H = 310, padL = 12, padT = 18, padB = 24;
+    var W = 860, H = 160, padL = 12, padT = 14, padB = 18;
     var vpW = showVp ? 128 : 0;
     var axisW = 58;
     var plotW = W - padL - axisW - vpW;
@@ -1558,7 +1563,7 @@ PRO_VIEWS_JS = r"""
           var ch = chipsMap[dt];
           var mc = macd[idx];
           var mcTxt = mc ? (" ｜ MACD DIF " + Number(mc[0]).toFixed(2) + " / DEA " + Number(mc[1]).toFixed(2) + " / 柱 " + Number(mc[2]).toFixed(2)) : "";
-          var chTxt = ch ? (" ｜ 外資 " + fmtSignedHtml(ch[1], false) + " ｜ 投信 " + fmtSignedHtml(ch[2], false) + " 張") : "";
+          var chTxt = ch ? (" ｜ 外資 " + fmtSignedHtml(ch[1], false) + " ｜ 投信 " + fmtSignedHtml(ch[2], false) + " ｜ 自營 " + fmtSignedHtml(ch[3], false) + " ｜ 合計 " + fmtSignedHtml(ch[4], false) + " 張") : "";
           hoverBar.innerHTML = '<b>' + escHtml(dt) + '</b> ｜ 開 ' + b[0].toFixed(2) + ' 高 ' + b[1].toFixed(2) + ' 低 ' + b[2].toFixed(2) + ' 收 <b>' + b[3].toFixed(2) + '</b> (' + fmtSignedHtml(dayPct, true) + ') ｜ 量 ' + Number(vL).toLocaleString() + ' 張' + mcTxt + chTxt;
           if (crossV) {
             var cx = padL + (idx + 0.5) * step;
@@ -1581,7 +1586,7 @@ PRO_VIEWS_JS = r"""
     var subHost = document.getElementById("split-sub-charts");
     if (subHost) {
       var subHtml = [];
-      var sW = 860, sH = 82, sPadL = 12, sPadT = 16, sPadB = 6;
+      var sW = 860, sH = 44, sPadL = 12, sPadT = 10, sPadB = 4;
       var sPlotW = sW - sPadL - axisW - vpW;
       var sPlotH = sH - sPadT - sPadB;
       var sStep = sPlotW / Math.max(ohlc.length, 1);
@@ -1626,6 +1631,7 @@ PRO_VIEWS_JS = r"""
 
       if (showFor) renderChipSub("外資每日買賣超", 1);
       if (showTr) renderChipSub("投信每日買賣超", 2);
+      if (showDealer) renderChipSub("自營商每日買賣超", 3);
 
       if (showMargin && p.margin && Array.isArray(p.margin.daily) && p.margin.daily.length) {
         var mMap = {};
@@ -1723,16 +1729,54 @@ PRO_VIEWS_JS = r"""
 
     // 4. Intraday 5m chart
     var intraBox = document.getElementById("split-intraday-box");
-    if (intraBox) intraBox.innerHTML = buildIntradaySvg(p.intraday || [], p.prev_close, 420, 175);
+    if (intraBox) intraBox.innerHTML = buildIntradaySvg(p.intraday || [], p.prev_close, 420, 96);
 
-    // 5. Recent 15-day institutional detail table
+    // 5. Recent 60-day institutional + dealer detail table & multi-horizon summary
     var chTb = document.getElementById("split-chips-tbody");
+    var chSum = document.getElementById("split-chips-summary");
+    var chSt = document.getElementById("split-chips-status");
     if (chTb) {
-      var rec15 = (p.chips_daily || []).slice(-15).reverse();
-      if (!rec15.length) {
+      var allDaily = Array.isArray(p.chips_daily) ? p.chips_daily : [];
+      var rec60 = allDaily.slice(-60).reverse();
+      if (chSt) {
+        var latestDt = rec60.length ? String(rec60[0][0] || "") : "";
+        var nowTpe = new Date(Date.now() + 8 * 3600 * 1000);
+        var tpeYmd = nowTpe.toISOString().slice(0, 10);
+        var isIntradayTpe = (nowTpe.getUTCDay() >= 1 && nowTpe.getUTCDay() <= 5) && (nowTpe.getUTCHours() * 60 + nowTpe.getUTCMinutes() < 15 * 60 + 30);
+        if (latestDt && latestDt === tpeYmd) {
+          chSt.innerHTML = '✅ <b>當日盤後官方公告</b>（' + escHtml(latestDt) + ' · TWSE／TPEx 三大法人＋自營）';
+        } else if (isIntradayTpe) {
+          chSt.innerHTML = '⏱️ 盤中無官方即時法人流（約 15:30 公告）；下方為最新公告日 <b>' + escHtml(latestDt || "–") + '</b> 官方籌碼，盤中請搭配左側即時價量／分時走勢。';
+        } else {
+          chSt.innerHTML = '🏛️ 最新官方公告日：<b>' + escHtml(latestDt || "–") + '</b>（共 ' + rec60.length + ' 交易日）';
+        }
+      }
+      if (chSum) {
+        if (allDaily.length) {
+          var sumWin = function(n) {
+            var sl = allDaily.slice(-n);
+            var f = 0, t = 0, d = 0, tot = 0;
+            sl.forEach(function(r) { f += Number(r[1] || 0); t += Number(r[2] || 0); d += Number(r[3] || 0); tot += Number(r[4] || 0); });
+            return { n: sl.length, f: f, t: t, d: d, tot: tot };
+          };
+          var w1 = sumWin(1), w5 = sumWin(5), w20 = sumWin(20), w60 = sumWin(60);
+          chSum.innerHTML = [
+            ["最新1日", w1],
+            ["近5日", w5],
+            ["近20日", w20],
+            ["近" + w60.n + "日", w60]
+          ].map(function(pair) {
+            var lbl = pair[0], o = pair[1];
+            return '<span class="badge" style="padding:3px 7px;"><b>' + lbl + '</b> 外' + fmtSignedHtml(o.f, false) + ' 投' + fmtSignedHtml(o.t, false) + ' 自' + fmtSignedHtml(o.d, false) + ' 合' + fmtSignedHtml(o.tot, false) + '</span>';
+          }).join("");
+        } else {
+          chSum.innerHTML = "";
+        }
+      }
+      if (!rec60.length) {
         chTb.innerHTML = '<tr><td colspan="5" class="dim" style="text-align:center;">查無三大法人逐日明細</td></tr>';
       } else {
-        chTb.innerHTML = rec15.map(function(r) {
+        chTb.innerHTML = rec60.map(function(r) {
           return '<tr><td class="l mono">' + escHtml(r[0]) + '</td>' +
             '<td class="mono">' + fmtSignedHtml(r[1], false) + '</td>' +
             '<td class="mono">' + fmtSignedHtml(r[2], false) + '</td>' +

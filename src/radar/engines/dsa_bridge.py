@@ -65,7 +65,19 @@ def _convert_picks(
                 rev_cum_yoy_pct=raw.rev_cum_yoy_pct,
                 foreign_5d_lots=int(raw.foreign_5d_lots or 0),
                 trust_5d_lots=int(raw.trust_5d_lots or 0),
+                dealer_5d_lots=int(getattr(raw, "dealer_5d_lots", 0) or 0),
                 total_5d_lots=int(raw.total_5d_lots or 0),
+                foreign_1d_lots=int(getattr(raw, "foreign_1d_lots", 0) or 0),
+                trust_1d_lots=int(getattr(raw, "trust_1d_lots", 0) or 0),
+                dealer_1d_lots=int(getattr(raw, "dealer_1d_lots", 0) or 0),
+                total_1d_lots=int(getattr(raw, "total_1d_lots", 0) or 0),
+                chips_latest_date=str(getattr(raw, "chips_latest_date", "") or ""),
+                chips_windows=dict(getattr(raw, "chips_windows", {}) or {}),
+                chips_days=int(getattr(raw, "chips_days", 0) or 0),
+                chips_daily_60d=list(getattr(raw, "chips_daily_60d", []) or []),
+                blade_formation=getattr(raw, "blade_formation", None),
+                blade_reclaimed_ma240=bool(getattr(raw, "blade_reclaimed_ma240", False)),
+                blade_broke_ma60=bool(getattr(raw, "blade_broke_ma60", False)),
                 is_cyclical=bool(raw.is_cyclical),
                 is_inst_liquid=bool(raw.is_inst_liquid),
                 risk_level=raw.risk_level,
@@ -101,6 +113,7 @@ def build_dsa_bridge_export(
     trade_date: str = "",
     scope: str = "all",
     watchlist: list[WatchlistItem] | None = None,
+    watchlist_chips_60d: dict[str, dict[str, object]] | None = None,
 ) -> RadarDsaBridgeExportV1:
     """Build deterministic v1 bridge payload from a MarketScreenerResult.
 
@@ -155,6 +168,7 @@ def build_dsa_bridge_export(
         disposal_codes=disposal_codes,
         notice_codes=notice_codes,
         watchlist=list(watchlist or []),
+        watchlist_chips_60d=dict(watchlist_chips_60d or {}),
         notes=notes,
     )
 

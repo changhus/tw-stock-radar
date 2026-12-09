@@ -660,7 +660,7 @@ def _render_screener_section(
             f'<td class="mono">{pe_txt} / {pb_txt}</td>'
             f'<td class="mono">{dy_txt}</td>'
             f'<td class="mono">{yoy_html}</td>'
-            f'<td class="mono col-scr-chips"><div>{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</div><div class="small dim" style="font-size:11px;">合計 {_fmt_lots(p.foreign_5d_lots + p.trust_5d_lots)}張</div></td>'
+            f'<td class="mono col-scr-chips"><div>{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</div><div class="small dim" style="font-size:11px;">自營 {_fmt_lots(p.dealer_5d_lots)} · 合 {_fmt_lots(p.total_5d_lots or (p.foreign_5d_lots + p.trust_5d_lots + p.dealer_5d_lots))}張</div></td>'
             f'<td class="mono col-scr-score score-hover-cell" data-scr-score-code="{_esc(p.code)}" aria-label="{_esc(scr_score_tip)}"><b>{p.score:.1f}</b></td>'
             f'<td class="l col-scr-blade">{_render_blade_cell_html(p.blade_formation, p.blade_reclaimed_ma240, p.blade_broke_ma60)}{_render_bobo_badge_html(p.bobo_cao)}</td>'
             f'<td class="l col-scr-reasons">{reasons_html}</td>'
@@ -725,7 +725,7 @@ def _render_screener_section(
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="30">30日</button>
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="40">40日</button>
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="60">60日</button>
-          <span class="small dim" id="scr-chips-status" style="margin-left:auto;">已同步精算近 5 個交易日外資／投信淨買賣超</span>
+          <span class="small dim" id="scr-chips-status" style="margin-left:auto;">已同步精算近 5 個交易日三大法人（外資／投信／自營）淨買賣超（盤後官方公告，盤中為前一交易日）</span>
         </div>
         <div class="sub-panel no-print scr-pin-bar" id="scr-pin-bar" style="display:none;"></div>
         <div class="scroll">
@@ -740,9 +740,9 @@ def _render_screener_section(
                 <th class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序">PE / PB<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></th>
                 <th class="th-sort" data-scr-sort="yoy" title="點擊依月營收 YoY 排序">營收YoY<span class="sort-ind">⇅</span></th>
-                <th id="scr-chips-th" class="th-sort col-scr-chips" data-scr-sort="chips" title="點擊依所選交易日數之外資+投信合計排序"><span id="scr-chips-th-lbl">5日外/投(張)</span><span class="sort-ind">⇅</span></th>
+                <th id="scr-chips-th" class="th-sort col-scr-chips" data-scr-sort="chips" title="點擊依所選交易日數之三大法人（外資+投信+自營）合計排序"><span id="scr-chips-th-lbl">5日外/投/自(張)</span><span class="sort-ind">⇅</span></th>
                 <th class="th-sort sort-active" data-scr-sort="score" title="02 初篩評分 = 財報估值成長基礎分 ＋ 所選交易日數之法人籌碼動態加減分（點選上方 1~60 日時即時連動；移至任一分數可看拆解）">評分<span class="sort-ind">▼</span></th>
-                <th class="l" title="60 分 K 三刀流判讀（張飛 20MA／關羽 60MA／劉備 240MA）；60 分 K 只對自選股計算，非自選股顯示「資料不足」">三刀流（60分K）</th>
+                <th class="l" title="60 分 K 三刀流判讀（張飛 20MA／關羽 60MA／劉備 240MA），涵蓋自選股與全市場精選 100 檔；不足 240 根 60 分 K 顯示「資料不足」">三刀流（60分K）</th>
                 <th class="l th-sort col-scr-reasons" data-scr-sort="reasons" title="點擊依篩選依據項數排序">篩選依據<span class="sort-ind">⇅</span></th>
                 <th class="no-print col-scr-ops">操作</th>
               </tr>

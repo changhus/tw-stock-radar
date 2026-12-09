@@ -97,7 +97,7 @@ watchlist:
     groups: ["Mignon"]
   - code: "3529"
     name: "力旺"
-    market: "TW"
+    market: "TWO"
     groups: ["自選股4"]
   - code: "3704"
     name: "合勤控"
@@ -109,11 +109,11 @@ watchlist:
     groups: ["自選股4"]
   - code: "5274"
     name: "信驊"
-    market: "TW"
+    market: "TWO"
     groups: ["自選股4"]
   - code: "6245"
     name: "立端"
-    market: "TW"
+    market: "TWO"
     groups: ["自選股4"]
   - code: "6526"
     name: "達發"
@@ -121,7 +121,7 @@ watchlist:
     groups: ["自選股4"]
   - code: "6590"
     name: "普鴻"
-    market: "TW"
+    market: "TWO"
     groups: ["自選股4"]
   - code: "8272"
     name: "全景軟體"

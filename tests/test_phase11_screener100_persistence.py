@@ -187,7 +187,9 @@ def test_compute_chips_windows_exact_13_periods_and_no_fabrication() -> None:
     for w in SCREENER_CHIPS_WINDOWS:
         expected_f = sum(k * 10 for k in range(66 - w, 66))
         expected_t = sum(-k * 2 for k in range(66 - w, 66))
-        assert wins[str(w)] == [expected_f, expected_t, w]
+        expected_d = sum(k for k in range(66 - w, 66))
+        expected_tot = sum(k * 9 for k in range(66 - w, 66))
+        assert wins[str(w)] == [expected_f, expected_t, w, expected_d, expected_tot]
 
     # Only 5 trading days -> MUST NOT fabricate 7..60 day windows!
     wins_5, avail_5 = compute_chips_windows(recs[-6:])  # 5 unique dates

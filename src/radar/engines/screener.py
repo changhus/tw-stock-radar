@@ -41,9 +41,9 @@ def compute_chips_windows(
     daily_records: list[DailyChipsRecord],
     windows: tuple[int, ...] = SCREENER_CHIPS_WINDOWS,
 ) -> tuple[dict[str, list[int]], int]:
-    """純離線確定性精算多週期外資／投信累計買賣超（張）：
-    回傳 ({"1": [外資張, 投信張, 實計日數], ...}, 可用交易日數)。
-    嚴禁估算或倍數推算：僅輸出交易日數確實足夠（avail >= w）之精準視窗。
+    """純離線確定性精算多週期三大法人累計買賣超（張）：
+    回傳 ({"1": [外資張, 投信張, 實計日數, 自營張, 三大合計張], ...}, 可用交易日數)。
+    前 3 欄維持相容；嚴禁估算或倍數推算，僅輸出交易日數確實足夠（avail >= w）之精準視窗。
     """
     if not daily_records:
         return {}, 0
@@ -61,8 +61,44 @@ def compute_chips_windows(
             sl = ordered[-w:]
             f_sum = sum(int(x.foreign_lots) for x in sl)
             t_sum = sum(int(x.trust_lots) for x in sl)
-            out[str(w)] = [f_sum, t_sum, w]
+            d_sum = sum(int(x.dealer_lots) for x in sl)
+            tot_sum = sum(int(x.total_lots) for x in sl)
+            out[str(w)] = [f_sum, t_sum, w, d_sum, tot_sum]
     return out, avail
+
+
+def extract_chips_daily_60d(
+    daily_records: list[DailyChipsRecord],
+    max_days: int = 60,
+) -> tuple[list[list[object]], dict[str, object]]:
+    """純離線擷取近 60 交易日每日三大法人明細 [date, 外資張, 投信張, 自營張, 合計張] 與最新一日／5日摘要。"""
+    if not daily_records:
+        return [], {}
+    by_date: dict[str, DailyChipsRecord] = {}
+    for rec in daily_records:
+        if rec and rec.date:
+            by_date[str(rec.date)[:10]] = rec
+    ordered = [by_date[d] for d in sorted(by_date.keys())][-max(1, int(max_days)) :]
+    if not ordered:
+        return [], {}
+    rows: list[list[object]] = [
+        [r.date, int(r.foreign_lots), int(r.trust_lots), int(r.dealer_lots), int(r.total_lots)]
+        for r in ordered
+    ]
+    latest = ordered[-1]
+    win5 = ordered[-5:]
+    meta: dict[str, object] = {
+        "latest_date": latest.date,
+        "foreign_1d_lots": int(latest.foreign_lots),
+        "trust_1d_lots": int(latest.trust_lots),
+        "dealer_1d_lots": int(latest.dealer_lots),
+        "total_1d_lots": int(latest.total_lots),
+        "foreign_5d_lots": sum(int(x.foreign_lots) for x in win5),
+        "trust_5d_lots": sum(int(x.trust_lots) for x in win5),
+        "dealer_5d_lots": sum(int(x.dealer_lots) for x in win5),
+        "total_5d_lots": sum(int(x.total_lots) for x in win5),
+    }
+    return rows, meta
 
 _AI_CONCEPT_CODES = {
     "2330", "2317", "2382", "3231", "2356", "2308", "2376", "2301", "6669",

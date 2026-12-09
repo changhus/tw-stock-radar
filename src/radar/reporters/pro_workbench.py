@@ -25,7 +25,7 @@ PRO_WORKBENCH_CSS = r"""
   background: var(--sub); border: 1px solid var(--border); border-radius: 10px;
   padding: 8px; overflow: hidden;
 }
-.wb-stage svg { width: 100%; height: auto; display: block; }
+.wb-stage svg { width: 100%; height: auto; max-height: 195px; display: block; }
 .wb-pattern-strip {
   display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
   margin-top: 8px; padding: 6px 10px; background: var(--sub);
@@ -679,7 +679,7 @@ PRO_WORKBENCH_JS = r"""
     var vwap = vwapAll.slice(startIdx);
     var pats = wbLabOverlays.pat ? wbDetectPatterns(ohlc, dates) : [];
 
-    var W = 980, H = 310, padL = 14, padT = 24, padB = 24, axisW = 64;
+    var W = 980, H = 160, padL = 14, padT = 16, padB = 18, axisW = 64;
     var plotW = W - padL - axisW, plotH = H - padT - padB;
     var lo = ohlc[0][2], hi = ohlc[0][1];
     for (var i = 0; i < ohlc.length; i++) {
@@ -1988,7 +1988,7 @@ PRO_WORKBENCH_JS = r"""
   function renderTmFanChartSvg(mc, entry, stop, target) {
     var bands = (mc && Array.isArray(mc.bands)) ? mc.bands : [];
     if (bands.length < 2) return '<div class="small dim">資料不足以繪製萬次扇形圖</div>';
-    var W = 560, H = 240, padL = 52, padR = 56, padT = 22, padB = 28;
+    var W = 560, H = 130, padL = 52, padR = 56, padT = 16, padB = 22;
     var vals = [entry, stop, target];
     bands.forEach(function(b) { vals.push(b[0], b[4]); });
     var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
@@ -2043,7 +2043,7 @@ PRO_WORKBENCH_JS = r"""
   function renderTmHistSvg(mc, entry, stop, target) {
     var h = mc && mc.hist;
     if (!h || !Array.isArray(h.bins) || !h.bins.length) return '<div class="small dim">無終值分布資料</div>';
-    var W = 400, H = 240, padL = 34, padR = 14, padT = 24, padB = 34;
+    var W = 400, H = 130, padL = 34, padR = 14, padT = 16, padB = 26;
     var bins = h.bins, nb = bins.length, maxC = Math.max.apply(null, bins) || 1;
     var lo = Number(h.lo), hi = Number(h.hi), span = (hi - lo) || 1;
     var barW = (W - padL - padR) / nb;

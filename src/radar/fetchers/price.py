@@ -483,58 +483,134 @@ def fetch_intraday_5m_map(
 def fetch_60m_history_map(
     targets: list[tuple[str, MarketType]],
     period: str = "6mo",
+    *,
+    cache: Optional[object] = None,
+    chunk_size: int = 45,
+    ttl_minutes: int = 360,
 ) -> dict[str, pd.DataFrame]:
-    """批次抓取自選股 60 分 K 歷史（供三刀流 MA20/60/240 計算）。
+    """批次抓取 60 分 K 歷史（供自選股與全市場精選 100 檔三刀流 MA20/60/240 計算）。
 
     yfinance ``interval="60m"``，period 預設 6 個月（約 26 週 × 5 日 × 4.5 根 ≈ 580 根，
     理論上可覆蓋 240 根；Yahoo 實際回溯可能不足——樣本不足時下游比照 MA60 的
     None／「資料不足」模式，絕不編數字）。台股 09:00–13:30 一天約 4 根完整 60 分 K
     加一根 30 分鐘尾巴（13:00–13:30），故 240MA ≈ 53–60 個交易日 ≈ 季線。
-    回傳每檔一個 DataFrame（Open/High/Low/Close/Volume，時間索引轉為 naive Asia/Taipei）。
+    支援 LocalDiskCache 分批快取與 .TW/.TWO 自動備援，回傳每檔一個 DataFrame
+    （Open/High/Low/Close/Volume，時間索引轉為 naive Asia/Taipei）。
     """
     if not targets:
         return {}
-    sym_to_code: dict[str, str] = {}
-    symbols: list[str] = []
-    for code, market in targets:
-        sym = f"{code}.{market}"
-        if sym not in sym_to_code:
-            sym_to_code[sym] = code.upper()
-            symbols.append(sym)
-    try:
-        df = yf.download(
-            tickers=symbols,
-            period=period,
-            interval="60m",
-            group_by="ticker",
-            auto_adjust=False,
-            progress=False,
-            threads=True,
-        )
-    except Exception:
-        return {}
-    if df is None or df.empty:
-        return {}
 
-    is_multi = isinstance(df.columns, pd.MultiIndex)
     out: dict[str, pd.DataFrame] = {}
-    for sym, code in sym_to_code.items():
-        try:
-            sub = df[sym] if (is_multi and sym in df.columns.get_level_values(0)) else (df if not is_multi else None)
-            if sub is None or "Close" not in sub.columns:
-                continue
-            sub = sub.dropna(subset=["Close"])
-            if sub.empty:
-                continue
-            sub = sub.copy()
-            if hasattr(sub.index, "tz") and sub.index.tz is not None:
+    missing: list[tuple[str, MarketType]] = []
+    seen: set[str] = set()
+
+    for raw_code, raw_mkt in targets:
+        code = str(raw_code or "").strip().upper()
+        mkt: MarketType = "TWO" if str(raw_mkt or "").strip().upper() == "TWO" else "TW"
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        cache_key = f"bars_60m_v1_{code}_{mkt}"
+        if cache is not None and hasattr(cache, "get"):
+            cached = cache.get(cache_key, ttl_minutes=ttl_minutes)
+            if isinstance(cached, dict) and isinstance(cached.get("rows"), list) and cached["rows"]:
                 try:
-                    sub.index = sub.index.tz_convert("Asia/Taipei").tz_localize(None)
+                    rows = cached["rows"]
+                    idx = pd.to_datetime([r[0] for r in rows])
+                    df_c = pd.DataFrame(
+                        {
+                            "Open": [float(r[1]) for r in rows],
+                            "High": [float(r[2]) for r in rows],
+                            "Low": [float(r[3]) for r in rows],
+                            "Close": [float(r[4]) for r in rows],
+                            "Volume": [float(r[5]) for r in rows],
+                        },
+                        index=idx,
+                    )
+                    if not df_c.empty:
+                        out[code] = df_c
+                        continue
                 except Exception:
                     pass
-            out[code] = sub
-        except Exception:
-            continue
+        missing.append((code, mkt))
+
+    def _download_pairs(pairs: list[tuple[str, MarketType]]) -> dict[str, pd.DataFrame]:
+        fetched: dict[str, pd.DataFrame] = {}
+        for i in range(0, len(pairs), max(1, chunk_size)):
+            chunk = pairs[i : i + max(1, chunk_size)]
+            sym_to_pair: dict[str, tuple[str, MarketType]] = {
+                f"{c}.{m}": (c, m) for c, m in chunk
+            }
+            symbols = list(sym_to_pair.keys())
+            try:
+                df = yf.download(
+                    tickers=symbols,
+                    period=period,
+                    interval="60m",
+                    group_by="ticker",
+                    auto_adjust=False,
+                    progress=False,
+                    threads=True,
+                )
+            except Exception:
+                continue
+            if df is None or df.empty:
+                continue
+            is_multi = isinstance(df.columns, pd.MultiIndex)
+            for sym, (code, mkt) in sym_to_pair.items():
+                try:
+                    sub = (
+                        df[sym]
+                        if (is_multi and sym in df.columns.get_level_values(0))
+                        else (df if (not is_multi and len(symbols) == 1) else None)
+                    )
+                    if sub is None or "Close" not in sub.columns:
+                        continue
+                    sub = sub.dropna(subset=["Close"])
+                    if sub.empty:
+                        continue
+                    sub = sub.copy()
+                    if hasattr(sub.index, "tz") and sub.index.tz is not None:
+                        try:
+                            sub.index = sub.index.tz_convert("Asia/Taipei").tz_localize(None)
+                        except Exception:
+                            pass
+                    fetched[code] = sub
+                    if cache is not None and hasattr(cache, "set"):
+                        try:
+                            rows_ser = [
+                                [
+                                    ts.strftime("%Y-%m-%d %H:%M"),
+                                    round(float(row["Open"]), 4) if pd.notna(row.get("Open")) else round(float(row["Close"]), 4),
+                                    round(float(row["High"]), 4) if pd.notna(row.get("High")) else round(float(row["Close"]), 4),
+                                    round(float(row["Low"]), 4) if pd.notna(row.get("Low")) else round(float(row["Close"]), 4),
+                                    round(float(row["Close"]), 4),
+                                    float(row["Volume"]) if pd.notna(row.get("Volume")) else 0.0,
+                                ]
+                                for ts, row in sub.iterrows()
+                                if pd.notna(row.get("Close")) and float(row["Close"]) > 0
+                            ]
+                            if rows_ser:
+                                cache.set(f"bars_60m_v1_{code}_{mkt}", {"rows": rows_ser})
+                        except Exception:
+                            pass
+                except Exception:
+                    continue
+        return fetched
+
+    if missing:
+        primary_res = _download_pairs(missing)
+        out.update(primary_res)
+        # 若有標的主市場抓取為空（例如市場別誤植），自動嘗試另一市場後綴 (.TW <-> .TWO)
+        still_missing: list[tuple[str, MarketType]] = [
+            (c, "TWO" if m == "TW" else "TW")
+            for c, m in missing
+            if c not in primary_res
+        ]
+        if still_missing:
+            alt_res = _download_pairs(still_missing)
+            out.update(alt_res)
+
     return out
 
 
