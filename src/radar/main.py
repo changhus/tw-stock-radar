@@ -1183,11 +1183,29 @@ def run_daily_radar(
                     "chips_windows": cw_w,
                     "chips_daily_60d": d60_w,
                 }
+        wl_ai_notes: dict[str, dict[str, object]] = {}
+        for rec_w in records:
+            if rec_w.ai_mode == "strata_verified" and rec_w.ai_draft is not None:
+                sc_w = f"{rec_w.item.code.upper()}.{rec_w.item.market}"
+                act_w = (rec_w.signal_gate.final_action if rec_w.signal_gate else "") or "觀望"
+                score_w = round(float(rec_w.risk.adjusted_score), 1) if rec_w.risk is not None else 55.0
+                thesis = str(getattr(rec_w.ai_draft, "core_thesis", "") or getattr(rec_w.ai_draft, "summary", "") or "").strip()
+                risk_list = list(getattr(rec_w.ai_draft, "risk_warnings", []) or getattr(rec_w.ai_draft, "risk_notes", []) or [])
+                risk_txt = str(risk_list[0]).strip()[:32] if risk_list else "嚴守停損與紀律"
+                summary_3pt = f"結論：{thesis[:42] or '雷達AI覆核完成'}｜操作：{act_w}｜風險：{risk_txt}"
+                wl_ai_notes[sc_w] = {
+                    "trade_date": latest_tdate,
+                    "action": act_w,
+                    "score": score_w,
+                    "summary": summary_3pt,
+                    "model_used": f"radar-shared:{model_id}",
+                }
         bridge_payload = build_dsa_bridge_export(
             screener_res,
             trade_date=latest_tdate,
             watchlist=items,
             watchlist_chips_60d=wl_chips_60d,
+            watchlist_ai_notes=wl_ai_notes,
         )
         bridge_latest = out_base / "exports" / "radar_screener_latest.json"
         bridge_dated = out_base / "exports" / f"radar_screener_{today_str}.json"

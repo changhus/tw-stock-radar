@@ -114,6 +114,7 @@ def build_dsa_bridge_export(
     scope: str = "all",
     watchlist: list[WatchlistItem] | None = None,
     watchlist_chips_60d: dict[str, dict[str, object]] | None = None,
+    watchlist_ai_notes: dict[str, dict[str, object]] | None = None,
 ) -> RadarDsaBridgeExportV1:
     """Build deterministic v1 bridge payload from a MarketScreenerResult.
 
@@ -169,6 +170,7 @@ def build_dsa_bridge_export(
         notice_codes=notice_codes,
         watchlist=list(watchlist or []),
         watchlist_chips_60d=dict(watchlist_chips_60d or {}),
+        watchlist_ai_notes=dict(watchlist_ai_notes or {}),
         notes=notes,
     )
 
