@@ -1969,6 +1969,19 @@ PRO_WORKBENCH_JS = r"""
     else if (isNot) { warns.push("官方注意股，短線波動大"); checks.push({ name: "監理排雷", status: "WARN", detail: "官方注意股" }); }
     else checks.push({ name: "監理排雷", status: "PASS", detail: "無處置或重大紅旗" });
 
+    var at = (pack && pack.anti_trap) ? pack.anti_trap : null;
+    if (at && at.severity === "block") {
+      var atBlockTxt = at.summary || (Array.isArray(at.reasons) ? at.reasons.join("；") : "高危養套殺結構");
+      blocks.push("反養套殺風控攔截：" + atBlockTxt);
+      checks.push({ name: "反養套殺籌碼", status: "BLOCK", detail: (Array.isArray(at.flags) ? at.flags.join(" / ") : "BLOCK") });
+    } else if (at && at.severity === "warn") {
+      var atWarnTxt = at.summary || (Array.isArray(at.reasons) ? at.reasons.join("；") : "籌碼警示");
+      warns.push("反養套殺警示：" + atWarnTxt);
+      checks.push({ name: "反養套殺籌碼", status: "WARN", detail: (Array.isArray(at.flags) ? at.flags.join(" / ") : "WARN") });
+    } else if (at) {
+      checks.push({ name: "反養套殺籌碼", status: "PASS", detail: "融資／設質／當沖／分點無高危結構" });
+    }
+
     if (mc && mc.available) {
       var ar = Number(mc.avg_R || 0);
       if (mc.verdict_level === "strong_bear" || ar <= -0.15) {

@@ -1,7 +1,7 @@
 from __future__ import annotations
 import datetime
 import re
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.http_client import create_tw_session
 from radar.schemas import MarketType, RegulatoryAlertItem
@@ -261,6 +261,70 @@ def normalize_tpex_warning(rows: list[dict[str, Any]]) -> list[RegulatoryAlertIt
     return [item for d, item in parsed if d == latest_d]
 
 
+_CLAUSE_RE = re.compile(r"第[一二三四五六七八九十\d]+款")
+
+
+def extract_notice_clauses(reason_text: str) -> list[str]:
+    """解析注意股公告文字中之款項編號（例如「第一款」「第四款」「第十三款」）。"""
+    txt = str(reason_text or "")
+    found = _CLAUSE_RE.findall(txt)
+    dedup: list[str] = []
+    for c in found:
+        if c not in dedup:
+            dedup.append(c)
+    return dedup
+
+
+def compute_notice_counts_5d(
+    twse_rows: Any = None,
+    tpex_rows: Any = None,
+    *,
+    ref_date: Optional[datetime.date] = None,
+    history_dates_by_code: Optional[dict[str, Sequence[str]]] = None,
+) -> dict[str, int]:
+    """依近 5 個交易日區間（8 個日曆天）＋本地每日快照表計算 notice_count_5d。
+
+    實作方式：採用 TWSE `startDate`~`endDate` 區間查詢搭配本地每日快照 `notice_history`
+    合併去重計算天數。嚴禁挪用 TWSE「累計次數」欄（該欄為交易所長期累計值，非 5 日計數）。
+    """
+    today = ref_date or datetime.date.today()
+    cutoff = today - datetime.timedelta(days=8)
+    dates_by_code: dict[str, set[str]] = {}
+
+    if history_dates_by_code:
+        for raw_c, d_list in history_dates_by_code.items():
+            c_up = str(raw_c or "").strip().upper()
+            for ds in d_list or []:
+                try:
+                    dt = datetime.date.fromisoformat(str(ds)[:10])
+                    if dt >= cutoff:
+                        dates_by_code.setdefault(c_up, set()).add(dt.isoformat())
+                except ValueError:
+                    continue
+
+    if isinstance(twse_rows, list):
+        for row in twse_rows:
+            if not isinstance(row, list) or len(row) < 6:
+                continue
+            code = str(row[1] or "").strip().upper()
+            ann_d = parse_roc_date(str(row[5] or ""))
+            if not code or ann_d is None or ann_d < cutoff:
+                continue
+            dates_by_code.setdefault(code, set()).add(ann_d.isoformat())
+
+    if isinstance(tpex_rows, list):
+        for row in tpex_rows:
+            if not isinstance(row, dict):
+                continue
+            code = str(row.get("SecuritiesCompanyCode") or "").strip().upper()
+            ann_d = parse_roc_date(str(row.get("Date") or ""))
+            if not code or ann_d is None or ann_d < cutoff:
+                continue
+            dates_by_code.setdefault(code, set()).add(ann_d.isoformat())
+
+    return {code: len(dset) for code, dset in dates_by_code.items()}
+
+
 class RegulatoryAlertFetcher:
     """台股官方「處置股 / 注意股」雙市場同步抓取器（100% TWSE & TPEx 官方公開資料）。"""
 
@@ -277,6 +341,7 @@ class RegulatoryAlertFetcher:
         self._disposal_all: list[RegulatoryAlertItem] = []
         self._notice_all: list[RegulatoryAlertItem] = []
         self._by_code: dict[str, list[RegulatoryAlertItem]] = {}
+        self._notice_counts_5d: dict[str, int] = {}
 
     def _get_cached_json(self, key: str, url: str, params: Optional[dict[str, str]] = None) -> Any:
         if self.cache is not None:
@@ -337,13 +402,44 @@ class RegulatoryAlertFetcher:
             TWSE_RWD_NOTICE_URL,
             params={"startDate": notice_start, "endDate": end_str, "response": "json"},
         )
-        if isinstance(twse_n, dict) and isinstance(twse_n.get("data"), list):
-            notices.extend(normalize_twse_rwd_notice(twse_n["data"]))
+        twse_n_rows = twse_n.get("data") if isinstance(twse_n, dict) and isinstance(twse_n.get("data"), list) else []
+        if twse_n_rows:
+            notices.extend(normalize_twse_rwd_notice(twse_n_rows))
 
         # 4. TPEx 注意股
         tpex_n = self._get_cached_json(f"reg_tpex_warning_{end_str}", TPEX_WARNING_URL)
-        if isinstance(tpex_n, list):
-            notices.extend(normalize_tpex_warning(tpex_n))
+        tpex_n_rows = tpex_n if isinstance(tpex_n, list) else []
+        if tpex_n_rows:
+            notices.extend(normalize_tpex_warning(tpex_n_rows))
+
+        # 合併本地每日快照表 notice_history（累積近 8 日曆天去重日期），並回存更新快照
+        hist_key = "notice_history_dates_v1"
+        hist_dates: dict[str, list[str]] = {}
+        if self.cache is not None:
+            raw_hist = self.cache.get(hist_key, ttl_minutes=60 * 24 * 30)
+            if isinstance(raw_hist, dict):
+                hist_dates = {str(k): list(v) for k, v in raw_hist.items() if isinstance(v, list)}
+        cutoff_iso = (today - datetime.timedelta(days=8)).isoformat()
+        for it_n in notices:
+            if it_n.code and it_n.announce_date:
+                cur_l = [d for d in hist_dates.get(it_n.code, []) if str(d) >= cutoff_iso]
+                if it_n.announce_date not in cur_l:
+                    cur_l.append(it_n.announce_date)
+                hist_dates[it_n.code] = sorted(set(cur_l))
+        if self.cache is not None and hist_dates:
+            self.cache.set(hist_key, hist_dates)
+
+        self._notice_counts_5d = compute_notice_counts_5d(
+            twse_n_rows,
+            tpex_n_rows,
+            ref_date=today,
+            history_dates_by_code=hist_dates,
+        )
+        self._notice_reasons_map: dict[str, list[str]] = {}
+        for it_n in notices:
+            clauses = extract_notice_clauses(it_n.reason)
+            if clauses:
+                self._notice_reasons_map[it_n.code] = clauses
 
         # 僅保留現行有效處置股，並依代號去重（保留公告日最新者）
         active_disp_map: dict[str, RegulatoryAlertItem] = {}
@@ -384,3 +480,23 @@ class RegulatoryAlertFetcher:
         """回傳不含權證的最新交易日注意個股／ETF 清單。"""
         self.ensure_loaded()
         return [x for x in self._notice_all if is_security_non_warrant(x.code)]
+
+    def get_notice_count_5d(self, code: str) -> int:
+        """回傳該標的近 5 個交易日列入注意股次數（0 表示未列入）。"""
+        self.ensure_loaded()
+        return int(self._notice_counts_5d.get(str(code or "").strip().upper(), 0))
+
+    def get_all_notice_counts_5d(self) -> dict[str, int]:
+        """回傳全市場近 5 日注意股次數對照表（排除權證）。"""
+        self.ensure_loaded()
+        return {k: v for k, v in self._notice_counts_5d.items() if is_security_non_warrant(k)}
+
+    def get_notice_reasons(self, code: str) -> list[str]:
+        """回傳該標的最近一次注意股之官方款項編號（例如 ['第四款']）。"""
+        self.ensure_loaded()
+        return list(getattr(self, "_notice_reasons_map", {}).get(str(code or "").strip().upper(), []))
+
+    def get_all_notice_reasons(self) -> dict[str, list[str]]:
+        """回傳全市場注意股原因款項對照表（排除權證）。"""
+        self.ensure_loaded()
+        return {k: list(v) for k, v in getattr(self, "_notice_reasons_map", {}).items() if is_security_non_warrant(k)}

@@ -615,6 +615,45 @@ class StockReportRecord(BaseModel):
     ai_error: Optional[str] = None
     # 馬克羊心法「波波操」個股標籤（同 ScreenerPick.bobo_cao；None 表示未計算）。
     bobo_cao: Optional[BoboCaoTag] = None
+    # 反養套殺籌碼風控與黑名單隔日沖分點評估（None 表示未計算）
+    anti_trap: Optional[AntiTrapAssessment] = None
+
+
+class AntiTrapAssessment(BaseModel):
+    """反養套殺籌碼風控評估結果（完整符合規格書第 4 節輸出 Schema，缺資料為 None 而非 0）。"""
+
+    code: str
+    risk_tags: list[str] = Field(default_factory=list)
+    flags: list[str] = Field(default_factory=list)  # alias of risk_tags for backward compatibility
+    severity: Literal["none", "warn", "block"] = "none"
+    score_penalty: float = 0.0
+    reasons: list[str] = Field(default_factory=list)
+    badges: list[dict[str, str]] = Field(default_factory=list)
+    summary: str = ""
+    risk_data_date: str = ""
+    is_disposal: bool = False
+    notice_count_5d: int = 0
+    notice_reasons: list[str] = Field(default_factory=list)
+    margin_utilization_rate_pct: Optional[float] = None
+    margin_util_pct: Optional[float] = None  # alias of margin_utilization_rate_pct
+    margin_5d_change_pct: Optional[float] = None
+    margin_5d_chg_pct: Optional[float] = None  # alias of margin_5d_change_pct
+    margin_balance_lots: Optional[int] = None
+    short_balance_lots: Optional[int] = None
+    margin_short_ratio: Optional[float] = None
+    director_pledge_ratio: Optional[float] = None
+    director_pledge_pct: Optional[float] = None  # convenience % (ratio * 100)
+    related_pledge_ratio: Optional[float] = None
+    pledge_data_date: Optional[str] = None
+    pledge_data_month: str = ""
+    fake_foreign_suspected: bool = False
+    blacklist_branch_signal: bool = False
+    daytrade_ratio_pct: Optional[float] = None
+    blacklist_brokers_hit: list[str] = Field(default_factory=list)
+    blacklist_broker_traces: list[dict[str, object]] = Field(default_factory=list)
+    data_freshness: dict[str, object] = Field(default_factory=dict)
+    anti_pump_dump: dict[str, object] = Field(default_factory=dict)
+    data_notes: list[str] = Field(default_factory=list)
 
 
 class SectorExposureItem(BaseModel):
@@ -771,6 +810,8 @@ class ScreenerPick(BaseModel):
     # 02 初篩迷你走勢圖（近 20 日真實 OHLC 與 MACD 12/26/9，由既有 4 個月日線批次抓取零額外成本產出）
     kline_20d: list[list[float]] = Field(default_factory=list)
     macd_20d: list[list[float]] = Field(default_factory=list)
+    # 反養套殺籌碼風控與黑名單隔日沖分點評估
+    anti_trap: Optional[AntiTrapAssessment] = None
 
 
 class MarketScreenerResult(BaseModel):
@@ -846,6 +887,23 @@ class RadarDsaBridgePick(BaseModel):
     chips_consensus: str = "neutral"
     foreign_streak_days: int = 0
     trust_streak_days: int = 0
+    # 規格書第 4 節標準欄位（缺資料固定為 None，絕不以 0 冒充）
+    risk_tags: list[str] = Field(default_factory=list)
+    risk_data_date: str = ""
+    notice_count_5d: int = 0
+    notice_reasons: list[str] = Field(default_factory=list)
+    margin_utilization_rate_pct: Optional[float] = None
+    margin_5d_change_pct: Optional[float] = None
+    margin_balance_lots: Optional[int] = None
+    short_balance_lots: Optional[int] = None
+    margin_short_ratio: Optional[float] = None
+    director_pledge_ratio: Optional[float] = None
+    related_pledge_ratio: Optional[float] = None
+    pledge_data_date: Optional[str] = None
+    fake_foreign_suspected: bool = False
+    blacklist_branch_signal: bool = False
+    anti_trap: Optional[AntiTrapAssessment] = None
+    anti_pump_dump: dict[str, object] = Field(default_factory=dict)
 
 
 class RadarDsaBridgeExportV1(BaseModel):
@@ -866,6 +924,7 @@ class RadarDsaBridgeExportV1(BaseModel):
     watchlist: list[WatchlistItem] = Field(default_factory=list)
     watchlist_chips_60d: dict[str, dict[str, object]] = Field(default_factory=dict)
     watchlist_ai_notes: dict[str, dict[str, object]] = Field(default_factory=dict)
+    anti_trap_by_code: dict[str, dict[str, object]] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
 
 

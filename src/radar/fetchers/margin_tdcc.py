@@ -269,6 +269,45 @@ class MarginFetcher:
             if snap.margin_balance
         }
 
+    def get_full_market_margin_map(self, ref_date: str = "") -> dict[str, MarginSnapshot]:
+        """回傳全市場上市＋上櫃最新官方融資快照 {code: MarginSnapshot}（共用快取，零額外 API 請求）。"""
+        self._ensure_official(ref_date=ref_date)
+        merged: dict[str, MarginSnapshot] = {}
+        merged.update(self._two_map or {})
+        merged.update(self._tw_map or {})
+        return merged
+
+    def get_margin_5d_change_pct_map(self, ref_date: str = "") -> dict[str, float]:
+        """運用磁碟滾動歷史快照（近 5~9 日曆天）估算全市場個股融資餘額 5 日增幅（%）。
+
+        每日將今日全市場餘額快照存一份 `margin_bal_snap_YYYY-MM-DD`，並與 5~9 日曆天前
+        最近的歷史快照比對；若無歷史基準則回傳空值（絕不編造）。
+        """
+        full_map = self.get_full_market_margin_map(ref_date=ref_date)
+        today_str = (ref_date or datetime.date.today().isoformat())[:10]
+        cur_bal = {c: int(s.margin_balance or 0) for c, s in full_map.items() if (s.margin_balance or 0) > 0}
+        if self.cache is not None and cur_bal:
+            self.cache.set(f"margin_bal_snap_{today_str}", cur_bal)
+            try:
+                base_day = datetime.date.fromisoformat(today_str)
+            except ValueError:
+                base_day = datetime.date.today()
+            prev_bal: Optional[dict[str, Any]] = None
+            for offset in (7, 6, 8, 5, 9, 4):
+                cand_d = (base_day - datetime.timedelta(days=offset)).isoformat()
+                snap = self.cache.get(f"margin_bal_snap_{cand_d}", ttl_minutes=60 * 24 * 15)
+                if isinstance(snap, dict) and snap:
+                    prev_bal = snap
+                    break
+            if prev_bal:
+                pct_map: dict[str, float] = {}
+                for c, bal_now in cur_bal.items():
+                    bal_old = prev_bal.get(c)
+                    if bal_old is not None and float(bal_old) > 0:
+                        pct_map[c] = round(((bal_now - float(bal_old)) / float(bal_old)) * 100.0, 2)
+                return pct_map
+        return {}
+
     def get_for_stock(
         self,
         code: str,

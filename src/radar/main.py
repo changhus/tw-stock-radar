@@ -12,6 +12,11 @@ import yaml
 from radar.ai.strata_client import StrataAnalyst
 from radar.backtest import run_ledger_backtest
 from radar.engines.action_lists import build_buy_list, build_sell_list
+from radar.engines.anti_trap import (
+    anti_trap_config_from_settings,
+    detect_foreign_flip_flop,
+    evaluate_anti_trap_risk,
+)
 from radar.engines.low_zone import compute_low_zone, low_zone_thresholds_from_settings
 from radar.engines.ma_xinfa import (
     build_ma_tui_tui_card,
@@ -34,6 +39,11 @@ from radar.engines.screener import apply_technical_audit_to_screener, screen_qua
 from radar.engines.time_machine import build_stock_time_machine_pack
 from radar.engines.dsa_bridge import build_dsa_bridge_export, write_dsa_bridge_export
 from radar.engines.technicals import build_60m_chart, compute_technicals, compute_technicals_60m
+from radar.fetchers.anti_trap_data import (
+    fetch_blacklist_broker_hits_map,
+    fetch_daytrade_shares_map,
+    fetch_director_pledge_map,
+)
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
@@ -922,6 +932,232 @@ def run_daily_radar(
     except Exception as exc:
         print(f"  -> 波波操標籤略過（{exc}）")
 
+    # 2.1d 反養套殺籌碼風控（v1.0 完整規格：A 注意/處置、B 融資單位校準、C 董監本人/關係人設質＋月份、D1 疑似假外資、D2 選配手動分點 CSV）
+    anti_trap_by_code: dict[str, dict[str, object]] = {}
+    anti_trap_cfg = anti_trap_config_from_settings(settings)
+    if bool(anti_trap_cfg.get("enabled", True)):
+        try:
+            notice_5d_map = reg_fetcher.get_all_notice_counts_5d()
+            notice_reasons_map = reg_fetcher.get_all_notice_reasons()
+            disposal_set_at = {a.code.upper() for a in reg_fetcher.get_stock_disposals()}
+            notice_set_at = {a.code.upper() for a in reg_fetcher.get_stock_notices()}
+            full_margin_map = margin_fetcher.get_full_market_margin_map(ref_date=latest_tdate)
+            margin_5d_pct_map = margin_fetcher.get_margin_5d_change_pct_map(ref_date=latest_tdate)
+            pledge_map, pledge_month_str, pledge_src = fetch_director_pledge_map(cache=cache)
+            daytrade_shares_map = fetch_daytrade_shares_map(cache=cache)
+
+            # 選配 D2：僅在本地存在 data/manual_brokers/{YYYYMMDD}_{code}.csv 時讀入並驗證 T-1 -> T 行為（第一期不掃無分點來源）
+            manual_dir = Path(str(anti_trap_cfg.get("manual_brokers_dir") or "data/manual_brokers"))
+            broker_hits_map: dict[str, dict[str, object]] = {}
+            broker_src = "phase1_disabled"
+            if manual_dir.exists() and manual_dir.is_dir():
+                vol_lots_map = {
+                    rec_v.item.code.upper(): int(rec_v.tech.volume_lots)
+                    for rec_v in records
+                    if rec_v.tech is not None and rec_v.tech.volume_lots > 0
+                }
+                all_chk_codes = [rec_v.item.code.upper() for rec_v in records]
+                if screener_res is not None:
+                    for pk_v in list(screener_res.add_picks) + list(screener_res.hold_picks) + list(screener_res.watch_picks):
+                        all_chk_codes.append(pk_v.code.upper())
+                        if pk_v.volume_lots > 0:
+                            vol_lots_map.setdefault(pk_v.code.upper(), int(pk_v.volume_lots))
+                broker_hits_map, broker_src = fetch_blacklist_broker_hits_map(
+                    all_chk_codes,
+                    blacklist_brokers=list(anti_trap_cfg.get("watchlist_branches") or []),
+                    volume_lots_by_code=vol_lots_map,
+                    manual_brokers_dir=manual_dir,
+                    cache=cache,
+                    max_queries=0,  # Phase 1: only manual CSVs if present, zero uncalibrated API calls
+                )
+
+            at_obj_by_code: dict[str, object] = {}
+            wl_trap_warn = 0
+            wl_trap_block = 0
+            for idx_r, rec in enumerate(records):
+                cu = rec.item.code.upper()
+                m_snap = rec.margin or full_margin_map.get(cu)
+                m_util = m_snap.margin_utilization_pct if m_snap is not None else None
+                m_bal = m_snap.margin_balance if m_snap is not None else None
+                s_bal = m_snap.short_balance if m_snap is not None else None
+                m_5d_pct: Optional[float] = None
+                if m_snap is not None and len(m_snap.daily_records) >= 6:
+                    bal_now = m_snap.daily_records[-1].margin_balance
+                    bal_5d = m_snap.daily_records[-6].margin_balance
+                    if bal_5d > 0:
+                        m_5d_pct = round(((bal_now - bal_5d) / bal_5d) * 100.0, 2)
+                if m_5d_pct is None:
+                    m_5d_pct = margin_5d_pct_map.get(cu)
+
+                dt_ratio: Optional[float] = None
+                dt_sh = daytrade_shares_map.get(cu)
+                v_lots = int(rec.tech.volume_lots) if (rec.tech is not None and rec.tech.volume_lots > 0) else 0
+                if dt_sh is not None and v_lots > 0:
+                    dt_ratio = min(100.0, round((dt_sh / (v_lots * 1000.0)) * 100.0, 2))
+
+                bh = broker_hits_map.get(cu) or {}
+                rec_is_disp = (cu in disposal_set_at) or any(a.alert_type == "disposal" and a.is_active for a in (rec.regulatory_alerts or []))
+                rec_is_not = (cu in notice_set_at) or any(a.alert_type == "notice" for a in (rec.regulatory_alerts or []))
+                at_eval = evaluate_anti_trap_risk(
+                    code=cu,
+                    risk_data_date=latest_tdate,
+                    is_disposal=rec_is_disp,
+                    is_notice=rec_is_not,
+                    notice_count_5d=notice_5d_map.get(cu, 1 if rec_is_not else 0),
+                    notice_reasons=notice_reasons_map.get(cu) or [],
+                    margin_utilization_rate_pct=m_util,
+                    margin_5d_change_pct=m_5d_pct,
+                    margin_balance_lots=m_bal,
+                    short_balance_lots=s_bal,
+                    director_pledge_pct=pledge_map.get(cu),
+                    pledge_data_date=pledge_month_str if (cu in pledge_map and pledge_month_str) else None,
+                    foreign_5d_lots=int(rec.chips.foreign_5d_lots) if rec.chips else 0,
+                    trust_5d_lots=int(rec.chips.trust_5d_lots) if rec.chips else 0,
+                    dealer_5d_lots=int(rec.chips.dealer_5d_lots) if rec.chips else 0,
+                    foreign_1d_lots=int(rec.chips.foreign_1d_lots) if rec.chips else 0,
+                    volume_lots=v_lots,
+                    daytrade_ratio_pct=dt_ratio,
+                    blacklist_brokers_hit=bh.get("brokers_hit") or [],
+                    blacklist_broker_traces=bh.get("traces") or [],
+                    broker_csv_loaded=bool(bh.get("broker_csv_loaded")),
+                    config=anti_trap_cfg,
+                )
+                at_obj_by_code[cu] = at_eval
+                sc_key = f"{cu}.{rec.item.market}"
+                anti_trap_by_code[sc_key] = at_eval.model_dump()
+                if at_eval.severity == "block":
+                    wl_trap_block += 1
+                elif at_eval.severity == "warn":
+                    wl_trap_warn += 1
+
+                upd_rec: dict[str, object] = {"anti_trap": at_eval}
+                if rec.risk is not None and (at_eval.score_penalty > 0 or at_eval.severity == "block"):
+                    new_adj = max(0.0, round(rec.risk.adjusted_score - at_eval.score_penalty, 1))
+                    new_rlvl = "high" if at_eval.severity == "block" else ("medium" if rec.risk.risk_level == "low" and at_eval.severity == "warn" else rec.risk.risk_level)
+                    new_rflags = list(rec.risk.risk_flags)
+                    for r_msg in at_eval.reasons:
+                        if r_msg not in new_rflags:
+                            new_rflags.append(r_msg)
+                    upd_rec["risk"] = rec.risk.model_copy(
+                        update={
+                            "adjusted_score": new_adj,
+                            "risk_level": new_rlvl,
+                            "risk_penalty": round(rec.risk.risk_penalty + at_eval.score_penalty, 1),
+                            "risk_flags": new_rflags,
+                        }
+                    )
+                if at_eval.badges:
+                    cur_tags = list(rec.constitution_tags or [])
+                    exist_keys = {t.get("key") for t in cur_tags if isinstance(t, dict)}
+                    for b_tag in at_eval.badges:
+                        if b_tag.get("key") not in exist_keys:
+                            cur_tags.append(
+                                {
+                                    "key": str(b_tag.get("key") or "trap_warn"),
+                                    "short": str(b_tag.get("label") or "⚠️警訊"),
+                                    "label": str(b_tag.get("label") or "⚠️警訊"),
+                                    "cls": "sig-trap-block" if b_tag.get("tone") == "block" else "sig-trap-warn",
+                                    "reason": str(b_tag.get("tip") or ""),
+                                    "tip": str(b_tag.get("tip") or ""),
+                                }
+                            )
+                    upd_rec["constitution_tags"] = cur_tags
+                records[idx_r] = rec.model_copy(update=upd_rec)
+
+            if screener_res is not None:
+                scr_trap_warn = 0
+                scr_trap_block = 0
+
+                def _apply_anti_trap_picks(picks_list: list) -> list:
+                    nonlocal scr_trap_warn, scr_trap_block
+                    out_p = []
+                    for pk in picks_list:
+                        cu_p = pk.code.upper()
+                        at_p = at_obj_by_code.get(cu_p)
+                        if at_p is None:
+                            m_s = full_margin_map.get(cu_p)
+                            dt_sh_p = daytrade_shares_map.get(cu_p)
+                            v_p = int(pk.volume_lots or 0)
+                            dt_r_p = min(100.0, round((dt_sh_p / (v_p * 1000.0)) * 100.0, 2)) if (dt_sh_p is not None and v_p > 0) else None
+                            bh_p = broker_hits_map.get(cu_p) or {}
+                            pk_is_not = (cu_p in notice_set_at)
+                            at_p = evaluate_anti_trap_risk(
+                                code=cu_p,
+                                risk_data_date=latest_tdate,
+                                is_disposal=(cu_p in disposal_set_at),
+                                is_notice=pk_is_not,
+                                notice_count_5d=notice_5d_map.get(cu_p, 1 if pk_is_not else 0),
+                                notice_reasons=notice_reasons_map.get(cu_p) or [],
+                                margin_utilization_rate_pct=m_s.margin_utilization_pct if m_s else None,
+                                margin_5d_change_pct=margin_5d_pct_map.get(cu_p),
+                                margin_balance_lots=m_s.margin_balance if m_s else None,
+                                short_balance_lots=m_s.short_balance if m_s else None,
+                                director_pledge_pct=pledge_map.get(cu_p),
+                                pledge_data_date=pledge_month_str if (cu_p in pledge_map and pledge_month_str) else None,
+                                foreign_5d_lots=int(pk.foreign_5d_lots or 0),
+                                trust_5d_lots=int(pk.trust_5d_lots or 0),
+                                dealer_5d_lots=int(getattr(pk, "dealer_5d_lots", 0) or 0),
+                                foreign_1d_lots=int(getattr(pk, "foreign_1d_lots", 0) or 0),
+                                volume_lots=v_p,
+                                daytrade_ratio_pct=dt_r_p,
+                                blacklist_brokers_hit=bh_p.get("brokers_hit") or [],
+                                blacklist_broker_traces=bh_p.get("traces") or [],
+                                broker_csv_loaded=bool(bh_p.get("broker_csv_loaded")),
+                                config=anti_trap_cfg,
+                            )
+                            at_obj_by_code[cu_p] = at_p
+                        sc_p = f"{cu_p}.{pk.market}"
+                        anti_trap_by_code[sc_p] = at_p.model_dump()
+                        if at_p.severity == "block":
+                            scr_trap_block += 1
+                        elif at_p.severity == "warn":
+                            scr_trap_warn += 1
+                        new_tags = list(pk.sig_tags or [])
+                        exist_k = {t.get("key") for t in new_tags if isinstance(t, dict)}
+                        for b_tag in at_p.badges:
+                            if b_tag.get("key") not in exist_k:
+                                new_tags.append(
+                                    {
+                                        "key": str(b_tag.get("key") or "trap_warn"),
+                                        "short": str(b_tag.get("label") or "⚠️警訊"),
+                                        "label": str(b_tag.get("label") or "⚠️警訊"),
+                                        "cls": "sig-trap-block" if b_tag.get("tone") == "block" else "sig-trap-warn",
+                                        "reason": str(b_tag.get("tip") or ""),
+                                        "tip": str(b_tag.get("tip") or ""),
+                                    }
+                                )
+                        new_score = max(0.0, round(float(pk.score) - float(at_p.score_penalty), 1)) if at_p.score_penalty > 0 else pk.score
+                        new_rlvl = "high" if at_p.severity == "block" else ("medium" if pk.risk_level == "low" and at_p.severity == "warn" else pk.risk_level)
+                        out_p.append(
+                            pk.model_copy(
+                                update={
+                                    "anti_trap": at_p,
+                                    "score": new_score,
+                                    "risk_level": new_rlvl,
+                                    "sig_tags": new_tags,
+                                }
+                            )
+                        )
+                    return out_p
+
+                screener_res = screener_res.model_copy(
+                    update={
+                        "add_picks": _apply_anti_trap_picks(screener_res.add_picks),
+                        "hold_picks": _apply_anti_trap_picks(screener_res.hold_picks),
+                        "watch_picks": _apply_anti_trap_picks(screener_res.watch_picks),
+                        "industry_top_picks": {
+                            k_ind: _apply_anti_trap_picks(v_list)
+                            for k_ind, v_list in (screener_res.industry_top_picks or {}).items()
+                        },
+                    }
+                )
+            print(
+                f"  -> 反養套殺風控完成（董監質押 {pledge_src} [{pledge_month_str or '無月'}] / 分點 {broker_src}"
+                f"｜自選股 BLOCK {wl_trap_block} / WARN {wl_trap_warn}）"
+            )
+        except Exception as exc:
+            print(f"  -> 反養套殺風控略過（{exc}）")
+
     # 2.2 組合 M1 大盤籌碼儀表板（加權/櫃買/台指期/類股/美股期貨/VIX與美債/全市場漲跌分布/6大熱股排行）
     try:
         mo_fetcher = MarketOverviewFetcher(
@@ -1226,6 +1462,7 @@ def run_daily_radar(
             watchlist=items,
             watchlist_chips_60d=wl_chips_60d,
             watchlist_ai_notes=wl_ai_notes,
+            anti_trap_by_code=anti_trap_by_code,
         )
         bridge_latest = out_base / "exports" / "radar_screener_latest.json"
         bridge_dated = out_base / "exports" / f"radar_screener_{today_str}.json"

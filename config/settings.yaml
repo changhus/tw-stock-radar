@@ -82,6 +82,29 @@ portfolio:
   min_fee_regular: 20
   min_fee_odd_lot: 1
 
+anti_trap:
+  # 反養套殺籌碼風控模組（v1.0 完整規格：第 3～8 節，與 DSA 共享第 4 節 Schema）
+  enabled: true
+  notice_5d_block_count: 2
+  margin_util_warn_pct: 20.0
+  margin_5d_surge_pct: 15.0
+  margin_5d_min_balance_lots: 100
+  pledge_director_warn_ratio: 0.20
+  pledge_related_warn_ratio: 0.40
+  fake_foreign_vol_share_pct: 30.0
+  manual_brokers_dir: "data/manual_brokers"
+  # D2 觀察分點名單（第一期無付費分點來源時不觸發，僅精確名稱比對 ==）
+  watchlist_branches:
+    - "凱基-台北"
+    - "富邦-建國"
+    - "群益金鼎-大安"
+  # 外資券商分點（觀察外資流向專用，永遠不得作為隔日沖證據）
+  foreign_branches_watch:
+    - "美林"
+    - "摩根大通"
+    - "摩根士丹利"
+    - "高盛"
+
 backtest:
   horizons: [5, 10]
   round_trip_cost_bps: 45

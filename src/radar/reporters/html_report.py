@@ -519,21 +519,97 @@ def _constitution_badges_html(tags: list[dict[str, str]], inline: bool = False) 
         "chdiv": "sig-chdiv",
         "techweak": "sig-techweak",
         "revweak": "sig-revweak",
+        "trap_reg": "sig-trap-block",
+        "trap_pledge": "sig-trap-block",
+        "trap_margin": "sig-trap-warn",
+        "trap_pledge_w": "sig-trap-warn",
+        "trap_broker": "sig-trap-warn",
+        "trap_fake": "sig-trap-warn",
     }
     pills: list[str] = []
     for t in tags:
         key = str(t.get("key") or "")
-        short = str(t.get("short") or "")
-        reason = str(t.get("reason") or t.get("label") or short)
+        short = str(t.get("short") or t.get("label") or "")
+        reason = str(t.get("reason") or t.get("tip") or t.get("label") or short)
         if not short:
             continue
-        cls = cls_map.get(key, "accent")
+        cls = str(t.get("cls") or cls_map.get(key, "accent"))
         pills.append(f'<span class="badge {cls}" title="{_esc(reason)}">{_esc(short)}</span>')
     if not pills:
         return ""
     if inline:
         return " " + " ".join(pills)
     return '<div class="sig-tag-row">' + "".join(pills) + "</div>"
+
+
+def _render_anti_trap_detail_html(anti_trap: object) -> str:
+    """渲染個股詳情卡片之「🛡️ 反養套殺籌碼風控與黑名單分點」面板。"""
+    if anti_trap is None:
+        return ""
+    sev = str(getattr(anti_trap, "severity", "none") or "none").lower()
+    flags = list(getattr(anti_trap, "flags", None) or [])
+    reasons = list(getattr(anti_trap, "reasons", None) or [])
+    traces = list(getattr(anti_trap, "blacklist_broker_traces", None) or [])
+    m_util = getattr(anti_trap, "margin_utilization_rate_pct", None)
+    if m_util is None:
+        m_util = getattr(anti_trap, "margin_util_pct", None)
+    m_5d = getattr(anti_trap, "margin_5d_change_pct", None)
+    if m_5d is None:
+        m_5d = getattr(anti_trap, "margin_5d_chg_pct", None)
+    dir_r = getattr(anti_trap, "director_pledge_ratio", None)
+    pledge = (round(dir_r * 100.0, 1) if dir_r is not None else getattr(anti_trap, "director_pledge_pct", None))
+    rel_r = getattr(anti_trap, "related_pledge_ratio", None)
+    pledge_dt = str(getattr(anti_trap, "pledge_data_date", None) or getattr(anti_trap, "pledge_data_month", "") or "")
+    risk_dt = str(getattr(anti_trap, "risk_data_date", "") or "")
+    dt_pct = getattr(anti_trap, "daytrade_ratio_pct", None)
+    n5 = int(getattr(anti_trap, "notice_count_5d", 0) or 0)
+    n_reasons = list(getattr(anti_trap, "notice_reasons", None) or [])
+    is_disp = bool(getattr(anti_trap, "is_disposal", False))
+    penalty = float(getattr(anti_trap, "score_penalty", 0.0) or 0.0)
+
+    if sev == "none" and not flags and m_util is None and pledge is None and rel_r is None and dt_pct is None:
+        return ""
+
+    tone_cls = "anti-trap-box block" if sev == "block" else ("anti-trap-box warn" if sev == "warn" else "anti-trap-box ok")
+    status_pill = (
+        '<span class="badge sig-trap-block">⛔ 注意／處置一票否決 (BLOCK)</span>'
+        if sev == "block"
+        else ('<span class="badge sig-trap-warn">⚠️ 籌碼風控警示 (WARN)</span>' if sev == "warn" else '<span class="badge ok">✅ 反養套殺檢查通過</span>')
+    )
+    pen_txt = f' <span class="mono small up">扣分 -{penalty:.0f}</span>' if penalty > 0 else ""
+    date_meta = f'資料日期：{risk_dt or "–"}' + (f'（質押：{pledge_dt}）' if pledge_dt else '')
+
+    cl_s = f'({"、".join(n_reasons[:2])})' if n_reasons else ""
+    metrics_parts = [
+        f'處置/5日注意：<b>{"處置中" if is_disp else f"{n5}次"}{_esc(cl_s)}</b>',
+        f'融資使用率：<b>{f"{m_util:.2f}%" if m_util is not None else "無資料"}</b>' + (f' (5日 {m_5d:+.1f}%)' if m_5d is not None else ""),
+        f'董監本人質押：<b>{f"{pledge:.1f}%" if pledge is not None else "無資料"}</b>' + (f' / 關係人 <b>{rel_r * 100:.1f}%</b>' if rel_r is not None else ""),
+        f'<span class="dim">{_esc(date_meta)}</span>',
+    ]
+    traces_html = ""
+    if traces:
+        t_items = []
+        for tr in traces[:3]:
+            dt_s = str(tr.get("date") or "")[5:10]
+            bk = str(tr.get("broker") or "")
+            rk = tr.get("rank")
+            lots = int(tr.get("net_buy_lots") or 0)
+            vr = tr.get("vol_ratio_pct")
+            vr_s = f" ({float(vr):.1f}%)" if vr is not None else ""
+            t_items.append(f'<span class="badge sig-trap-warn">🕵️ {_esc(dt_s)} {_esc(bk)} 第{rk}名 +{lots:,}張{vr_s}</span>')
+        traces_html = '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">' + "".join(t_items) + "</div>"
+
+    reasons_html = ""
+    if reasons:
+        reasons_html = '<ul class="bullet-list" style="margin-top:5px;">' + "".join(f"<li>{_esc(x)}</li>" for x in reasons) + "</ul>"
+
+    return (
+        f'<div class="{tone_cls}" style="margin-top:10px;">'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">'
+        f'<b>🛡️ 反養套殺籌碼風控與黑名單分點監控</b><div>{status_pill}{pen_txt}</div></div>'
+        f'<div class="small mono dim" style="margin-top:4px;">{" ｜ ".join(metrics_parts)}</div>'
+        f'{traces_html}{reasons_html}</div>'
+    )
 
 
 def _factor_bar(label: str, score: float) -> str:
@@ -894,7 +970,7 @@ def _render_screener_section(
             f'<td class="mono tf-score col-scr-score score-hover-cell" data-scr-score-code="{_esc(p.code)}" aria-label="{_esc(scr_score_tip)}"><b>{p.score:.1f}</b></td>'
             f'<td class="l tf-blade col-scr-blade">{_render_blade_cell_html(p.blade_formation, p.blade_reclaimed_ma240, p.blade_broke_ma60)}{_render_bobo_badge_html(p.bobo_cao)}</td>'
             f'<td class="mono tf-chips col-chips col-scr-chips"><div>{_fmt_lots_comma(p.foreign_5d_lots)} / {_fmt_lots_comma(p.trust_5d_lots)}</div><div class="uni-sub dim">自 {_fmt_lots_comma(p.dealer_5d_lots)} · 合 {_fmt_lots_comma(p.total_5d_lots or (p.foreign_5d_lots + p.trust_5d_lots + p.dealer_5d_lots))}張</div></td>'
-            f'<td class="tf-act col-act"><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div>{_constitution_badges_html(eff_sig_tags)}</td>'
+            f'<td class="tf-act col-act"><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div><span class="risk-badge-container" data-code="{_esc(p.code)}">{_constitution_badges_html(eff_sig_tags)}</span></td>'
             f'<td class="no-print col-ops col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">+ 自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="{_esc(p.code)}" title="以 {_esc(p.name)} 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>'
             f'</tr>'
         )
@@ -1554,6 +1630,7 @@ def render_html_report(
             "intraday": r.intraday_5m,
             "tech_60m": r.tech_60m.model_dump() if r.tech_60m else None,
             "bobo_cao": r.bobo_cao.model_dump() if r.bobo_cao else None,
+            "anti_trap": r.anti_trap.model_dump() if r.anti_trap else None,
             "chart_60m": r.chart_60m.model_dump() if r.chart_60m else None,
             "chips_daily": chips_daily_arr,
             "margin": margin_obj,
@@ -1820,7 +1897,7 @@ def render_html_report(
             f'<td class="mono tf-score score-hover-cell" data-ov-score-code="{_esc(r.item.code)}" aria-label="{_esc(ov_score_tip)}"><b>{r.risk.adjusted_score:.1f}</b></td>'
             f'<td class="l tf-blade">{_render_blade_cell_from_snapshot(r.tech_60m)}{_render_bobo_badge_html(r.bobo_cao)}</td>'
             f'<td class="mono tf-chips col-chips"><div>{f5_html} / {t5_html}</div>{ch_note}</td>'
-            f'<td class="tf-act col-act"><div>{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</div>{_constitution_badges_html(sig_tags_map.get(r.item.code, []))}</td>'
+            f'<td class="tf-act col-act"><div>{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</div><span class="risk-badge-container" data-code="{_esc(r.item.code)}">{_constitution_badges_html(sig_tags_map.get(r.item.code, []))}</span></td>'
             f'<td class="col-ops no-print"><button type="button" class="btn wl-row-btn wl-edit-grp-btn" data-code="{_esc(r.item.code)}" title="編輯或移動所屬自選分組">編輯</button> <button type="button" class="btn danger wl-row-btn wl-row-remove-btn" data-code="{_esc(r.item.code)}" title="從自選股移除">移除</button></td>'
             f'</tr>'
         )
@@ -2057,6 +2134,8 @@ def render_html_report(
             </div>
           </div>
 
+          {_render_anti_trap_detail_html(r.anti_trap)}
+
           <div style="margin-top:12px;">{ai_block}</div>
         </article>
         """)
@@ -2238,6 +2317,12 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .badge.sig-chdiv {{ color: #fb923c; background: rgba(234,88,12,0.16); border-color: rgba(249,115,22,0.48); font-weight: 700; }}
 .badge.sig-techweak {{ color: #ffffff; background: #dc2626; border-color: #ef4444; font-weight: 700; }}
 .badge.sig-revweak {{ color: #fda4af; background: rgba(225,29,72,0.18); border-color: rgba(244,63,94,0.5); font-weight: 700; }}
+.badge.sig-trap-block {{ color: #ffffff; background: #991b1b; border-color: #ef4444; font-weight: 800; box-shadow: 0 0 0 1px rgba(239,68,68,0.45); }}
+.badge.sig-trap-warn {{ color: #fde68a; background: rgba(217,119,6,0.24); border-color: rgba(245,158,11,0.65); font-weight: 700; }}
+.anti-trap-box {{ padding: 10px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--sub); }}
+.anti-trap-box.block {{ background: rgba(220,38,38,0.10); border-color: rgba(239,68,68,0.55); border-left: 4px solid #dc2626; }}
+.anti-trap-box.warn {{ background: rgba(245,158,11,0.10); border-color: rgba(245,158,11,0.55); border-left: 4px solid #d97706; }}
+.anti-trap-box.ok {{ background: var(--down-soft); border-color: rgba(52,211,153,0.3); }}
 [data-theme="light"] .badge.sig-5add {{ color: #be123c; background: rgba(225,29,72,0.10); border-color: rgba(225,29,72,0.35); }}
 [data-theme="light"] .badge.sig-wkup {{ color: #c2410c; background: rgba(234,88,12,0.10); border-color: rgba(234,88,12,0.35); }}
 [data-theme="light"] .badge.sig-3esc {{ color: #ffffff; background: #dc2626; border-color: #b91c1c; }}
@@ -2251,6 +2336,8 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 [data-theme="light"] .badge.sig-chdiv {{ color: #c2410c; background: rgba(234,88,12,0.11); border-color: rgba(234,88,12,0.42); font-weight: 700; }}
 [data-theme="light"] .badge.sig-techweak {{ color: #ffffff; background: #dc2626; border-color: #b91c1c; font-weight: 700; }}
 [data-theme="light"] .badge.sig-revweak {{ color: #be123c; background: rgba(225,29,72,0.11); border-color: rgba(225,29,72,0.4); }}
+[data-theme="light"] .badge.sig-trap-block {{ color: #ffffff; background: #b91c1c; border-color: #991b1b; }}
+[data-theme="light"] .badge.sig-trap-warn {{ color: #92400e; background: rgba(245,158,11,0.16); border-color: rgba(217,119,6,0.55); }}
 .wl-grp-pill {{ display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 12px; margin: 1px 3px 1px 0; }}
 .wl-grp-x {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 13px; font-weight: 800; line-height: 1; padding: 0 2px; border-radius: 3px; opacity: 0.72; }}
 .wl-grp-x:hover {{ opacity: 1; background: rgba(239,68,68,0.22); color: var(--up); }}
@@ -3069,6 +3156,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var INITIAL_HOLDINGS = {_js_json(lots_payload)};
   var INITIAL_REALIZED = {_js_json(realized_payload)};
   var INITIAL_DIVIDENDS = {_js_json(dividends_payload)};
+  // 第 5.1 節狀態分離：唯讀盤後靜態風控徽章字典（即時報價輪詢重繪不得覆寫）
+  var STATIC_RISK_BADGES_BY_CODE = (function() {{
+    var m = {{}};
+    try {{
+      var ss = {_js_json({r.item.code.upper(): list(r.anti_trap.badges) for r in records if r.anti_trap and r.anti_trap.badges})};
+      Object.keys(ss).forEach(function(k) {{ m[k] = ss[k]; }});
+    }} catch (e) {{}}
+    return m;
+  }})();
   var STOCK_SERIES = {_js_json(stock_series_payload)};
   var MARKET_INDEX_SERIES = {_js_json(market_index_series_payload)};
   var MARKET_FUTURES_CHIPS = {_js_json(market_futures_chips_payload)};
@@ -6083,13 +6179,40 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       }}
     }}
     if (ovTd) ovTd.textContent = Math.round(Number(m.overhead_pct || 0)) + "%";
-    if (actTd) actTd.innerHTML = "<div>" + badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + "</div>" + sigBadgesHtmlJs(pack.sig_tags);
+    if (actTd) actTd.innerHTML = "<div>" + badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + "</div><span class='risk-badge-container' data-code='" + escHtml(code) + "'>" + sigBadgesHtmlJs(pack.sig_tags) + "</span>";
     if (rrTd) {{ rrTd.classList.remove("dim"); rrTd.innerHTML = formatRrCellHtmlJs(m.rr, m.score, m.risk_level, pack.sig_tags); }}
   }}
 
   function computeClientConstitutionTagsJs(code, ohlc, macd, tf, cand, packOpt) {{
     var tags = [];
-    if (!Array.isArray(ohlc) || ohlc.length < 2) return tags;
+    // 第 5.1 節狀態分離：所有 return 路徑皆必須保留盤後唯讀靜態風控徽章（包含三逃／無 K 線分支）
+    function attachStaticRiskBadgesJs(arr) {{
+      var staticAtMap = (typeof STATIC_RISK_BADGES_BY_CODE !== "undefined" && STATIC_RISK_BADGES_BY_CODE) ? STATIC_RISK_BADGES_BY_CODE : {{}};
+      var cKeyAt = String(code || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+      var atBadgesSrc = (Array.isArray(staticAtMap[cKeyAt]) && staticAtMap[cKeyAt].length)
+        ? staticAtMap[cKeyAt]
+        : ((packOpt && packOpt.anti_trap && Array.isArray(packOpt.anti_trap.badges)) ? packOpt.anti_trap.badges : []);
+      if (atBadgesSrc.length) {{
+        var seenK = {{}};
+        arr.forEach(function(x) {{ if (x && x.key) seenK[x.key] = true; }});
+        atBadgesSrc.forEach(function(bt) {{
+          if (!bt) return;
+          var bk = bt.key || "trap_warn";
+          if (seenK[bk]) return;
+          seenK[bk] = true;
+          arr.push({{
+            key: bk,
+            short: bt.label || bt.short || "⚠️風控",
+            label: bt.label || bt.short || "⚠️風控",
+            cls: (bt.tone === "block") ? "sig-trap-block" : "sig-trap-warn",
+            reason: bt.tip || bt.reason || "",
+            tip: bt.tip || bt.reason || ""
+          }});
+        }});
+      }}
+      return arr;
+    }}
+    if (!Array.isArray(ohlc) || ohlc.length < 2) return attachStaticRiskBadgesJs(tags);
     var closes = ohlc.map(function(b) {{ return Number(b[3]) || 0; }});
     var cNow = closes[closes.length - 1];
     function maLast(n) {{
@@ -6151,7 +6274,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (rr !== null && rr >= 1.5) {{
         tags.push({{ key: "knife", short: "接刀警", label: "跌深接刀警戒", reason: "接刀警戒：風報比 " + rr.toFixed(2) + "x 雖看似偏高，但趨勢已破線轉弱，嚴禁盲目接刀" }});
       }}
-      return tags;
+      return attachStaticRiskBadgesJs(tags);
     }}
 
     if (!hasDisp && riskLvl !== "high" && sc >= 60 && rr !== null && rr >= 1.5 && isInstLiq && !chWeak && !revWeakJs) {{
@@ -6220,7 +6343,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (revWeakJs) {{
       tags.push({{ key: "revweak", short: "營收弱", label: "月營收衰退警示", reason: "基本面月營收顯著衰退(" + (revYoyJs !== null ? (revYoyJs.toFixed(1) + "%") : "") + ")：低本益比與高殖利率恐屬歷史假象，禁發長投與黃金買" }});
     }}
-    return tags;
+    return attachStaticRiskBadgesJs(tags);
   }}
 
   var liveFetchInFlight = {{}};
@@ -9291,14 +9414,18 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       "gold": "sig-gold", "5add": "sig-5add", "wkup": "sig-wkup",
       "3esc": "sig-3esc", "long": "sig-long", "wait": "sig-wait",
       "knife": "sig-knife", "lowliq": "sig-lowliq", "cyc": "sig-cyc",
-      "chweak": "sig-chweak", "chdiv": "sig-chdiv", "techweak": "sig-techweak", "revweak": "sig-revweak"
+      "chweak": "sig-chweak", "chdiv": "sig-chdiv", "techweak": "sig-techweak", "revweak": "sig-revweak",
+      "trap_reg": "sig-trap-block", "trap_pledge": "sig-trap-block",
+      "trap_margin": "sig-trap-warn", "trap_pledge_w": "sig-trap-warn",
+      "trap_broker": "sig-trap-warn", "trap_fake": "sig-trap-warn"
     }};
     var html = "";
     tags.forEach(function(t) {{
-      if (!t || !t.short) return;
-      var cls = clsMap[t.key] || "accent";
-      var ttl = t.reason || t.label || t.short;
-      html += '<span class="badge ' + cls + '" title="' + escHtml(ttl) + '">' + escHtml(t.short) + '</span>';
+      var lbl = t && (t.short || t.label);
+      if (!lbl) return;
+      var cls = (t.cls) || clsMap[t.key] || "accent";
+      var ttl = t.reason || t.tip || t.label || lbl;
+      html += '<span class="badge ' + cls + '" title="' + escHtml(ttl) + '">' + escHtml(lbl) + '</span>';
     }});
     return html ? ('<div class="sig-tag-row">' + html + '</div>') : "";
   }}
@@ -9606,7 +9733,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           }}
         }}
         if (ovTd) ovTd.textContent = Math.round(Number(m.overhead_pct || 0)) + "%";
-        if (actTd) actTd.innerHTML = "<div>" + badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + "</div>" + sigBadgesHtmlJs(pack.sig_tags);
+        if (actTd) actTd.innerHTML = "<div>" + badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + "</div><span class='risk-badge-container' data-code='" + escHtml(code) + "'>" + sigBadgesHtmlJs(pack.sig_tags) + "</span>";
         if (rrTd) rrTd.innerHTML = formatRrCellHtmlJs(m.rr, m.score, m.risk_level, pack.sig_tags);
       }});
 

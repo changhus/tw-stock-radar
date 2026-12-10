@@ -102,6 +102,22 @@ def _convert_picks(
                 chips_consensus=str(raw.chips_consensus or "neutral"),
                 foreign_streak_days=int(raw.foreign_streak_days or 0),
                 trust_streak_days=int(raw.trust_streak_days or 0),
+                risk_tags=list(raw.anti_trap.risk_tags) if raw.anti_trap else [],
+                risk_data_date=str(raw.anti_trap.risk_data_date or "") if raw.anti_trap else "",
+                notice_count_5d=int(raw.anti_trap.notice_count_5d or 0) if raw.anti_trap else 0,
+                notice_reasons=list(raw.anti_trap.notice_reasons) if raw.anti_trap else [],
+                margin_utilization_rate_pct=raw.anti_trap.margin_utilization_rate_pct if raw.anti_trap else None,
+                margin_5d_change_pct=raw.anti_trap.margin_5d_change_pct if raw.anti_trap else None,
+                margin_balance_lots=raw.anti_trap.margin_balance_lots if raw.anti_trap else None,
+                short_balance_lots=raw.anti_trap.short_balance_lots if raw.anti_trap else None,
+                margin_short_ratio=raw.anti_trap.margin_short_ratio if raw.anti_trap else None,
+                director_pledge_ratio=raw.anti_trap.director_pledge_ratio if raw.anti_trap else None,
+                related_pledge_ratio=raw.anti_trap.related_pledge_ratio if raw.anti_trap else None,
+                pledge_data_date=raw.anti_trap.pledge_data_date if raw.anti_trap else None,
+                fake_foreign_suspected=bool(raw.anti_trap.fake_foreign_suspected) if raw.anti_trap else False,
+                blacklist_branch_signal=bool(raw.anti_trap.blacklist_branch_signal) if raw.anti_trap else False,
+                anti_trap=raw.anti_trap,
+                anti_pump_dump=dict(raw.anti_trap.anti_pump_dump) if raw.anti_trap else {},
             )
         )
     return rows
@@ -115,6 +131,7 @@ def build_dsa_bridge_export(
     watchlist: list[WatchlistItem] | None = None,
     watchlist_chips_60d: dict[str, dict[str, object]] | None = None,
     watchlist_ai_notes: dict[str, dict[str, object]] | None = None,
+    anti_trap_by_code: dict[str, dict[str, object]] | None = None,
 ) -> RadarDsaBridgeExportV1:
     """Build deterministic v1 bridge payload from a MarketScreenerResult.
 
@@ -157,6 +174,11 @@ def build_dsa_bridge_export(
         notes.append(
             f"watchlist：自選股 {len(watchlist)} 檔（config/watchlist.yaml；持股未匯出）"
         )
+    merged_anti_trap: dict[str, dict[str, object]] = dict(anti_trap_by_code or {})
+    for pk in picks:
+        if pk.anti_trap is not None and pk.stock_code not in merged_anti_trap:
+            merged_anti_trap[pk.stock_code] = pk.anti_trap.model_dump()
+
     return RadarDsaBridgeExportV1(
         generated_at=screener.generated_at,
         trade_date=inferred_date,
@@ -171,6 +193,7 @@ def build_dsa_bridge_export(
         watchlist=list(watchlist or []),
         watchlist_chips_60d=dict(watchlist_chips_60d or {}),
         watchlist_ai_notes=dict(watchlist_ai_notes or {}),
+        anti_trap_by_code=merged_anti_trap,
         notes=notes,
     )
 
