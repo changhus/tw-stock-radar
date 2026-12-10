@@ -139,17 +139,23 @@ def compute_lot_pnl(
         buy_fee_auto = True
 
     total_cost = buy_gross + buy_fee_used
-    tax_rate = TW_TAX_RATE_MAP.get(lot.security_type, 0.003)
+    is_us = str(lot.market).upper() == "US"
+    tax_rate = 0.0 if is_us else TW_TAX_RATE_MAP.get(lot.security_type, 0.003)
+    div_adj = max(0, int(getattr(lot, "cash_dividend", 0) or 0))
+    eff_cost_for_be = max(0, total_cost - div_adj)
     sell_drag = TW_BROKER_FEE_RATE * max(lot.fee_discount, 0.0) + tax_rate
-    breakeven = round(total_cost / max(lot.shares * (1.0 - sell_drag), 1e-6), 2)
-    be_tick_price, be_tick_pnl = compute_tw_breakeven_tick(
-        total_cost=total_cost,
-        shares=lot.shares,
-        fee_discount=lot.fee_discount,
-        security_type=lot.security_type,
-        min_fee_regular=min_fee_regular,
-        min_fee_odd_lot=min_fee_odd_lot,
-    )
+    breakeven = round(eff_cost_for_be / max(lot.shares * (1.0 - sell_drag), 1e-6), 2)
+    if is_us:
+        be_tick_price, be_tick_pnl = breakeven, 0
+    else:
+        be_tick_price, be_tick_pnl = compute_tw_breakeven_tick(
+            total_cost=eff_cost_for_be,
+            shares=lot.shares,
+            fee_discount=lot.fee_discount,
+            security_type=lot.security_type,
+            min_fee_regular=min_fee_regular,
+            min_fee_odd_lot=min_fee_odd_lot,
+        )
     cash_cost = 0 if lot.is_gift else total_cost
 
     holding_days: Optional[int] = None
@@ -175,9 +181,9 @@ def compute_lot_pnl(
             min_fee_regular=min_fee_regular,
             min_fee_odd_lot=min_fee_odd_lot,
         )
-        est_sell_tax = compute_tw_sell_tax(market_value, lot.security_type)
+        est_sell_tax = 0 if is_us else compute_tw_sell_tax(market_value, lot.security_type)
         net_proceeds = market_value - est_sell_fee - est_sell_tax
-        unrealized_pnl = net_proceeds - total_cost
+        unrealized_pnl = net_proceeds - total_cost + div_adj
         net_roi_pct = round((unrealized_pnl / total_cost) * 100.0, 2) if total_cost > 0 else 0.0
 
     return HoldingPnLRow(
@@ -234,15 +240,17 @@ def compute_realized_trade_pnl(
             min_fee_odd_lot=min_fee_odd_lot,
         )
     )
+    is_us_trade = str(trade.market).upper() == "US"
     sell_tax_used = (
         int(trade.sell_tax)
         if (trade.sell_tax is not None and trade.sell_tax >= 0)
-        else compute_tw_sell_tax(sell_gross, trade.security_type)
+        else (0 if is_us_trade else compute_tw_sell_tax(sell_gross, trade.security_type))
     )
 
     total_cost = buy_gross + buy_fee_used
     net_proceeds = sell_gross - sell_fee_used - sell_tax_used
-    realized_pnl = net_proceeds - total_cost
+    div_adj = max(0, int(getattr(trade, "cash_dividend", 0) or 0))
+    realized_pnl = net_proceeds - total_cost + div_adj
     roi_pct = round((realized_pnl / total_cost) * 100.0, 2) if total_cost > 0 else 0.0
 
     holding_days: Optional[int] = None

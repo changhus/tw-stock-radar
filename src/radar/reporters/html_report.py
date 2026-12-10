@@ -2257,16 +2257,28 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .wl-tab-chip {{ display: inline-flex; align-items: center; gap: 2px; }}
 .wl-tab-rename-ic {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 12px; padding: 0 3px; opacity: 0.65; border-radius: 4px; }}
 .wl-tab-rename-ic:hover {{ opacity: 1; background: rgba(255,255,255,0.22); }}
-#pf-tbody tr.pf-editing-row {{ background: var(--accent-soft); outline: 1.5px solid var(--accent-hi); }}
+#pf-tbody tr.pf-editing-row, #pf-rz-tbody tr.pf-editing-row {{ background: var(--accent-soft); outline: 1.5px solid var(--accent-hi); }}
 #pf-tbody tr.pf-selling-row {{ background: var(--warn-soft); outline: 1.5px solid var(--warn); }}
 .pf-modal-kpi-bar {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 10px; }}
 @media (max-width: 780px) {{ .pf-modal-kpi-bar {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 .pf-kpi-mini {{ padding: 7px 10px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
 .pf-kpi-mini .lbl {{ font-size: 11.5px; color: var(--muted); }}
 .pf-kpi-mini .val {{ font-size: 15px; font-weight: 700; margin-top: 2px; }}
-.pf-sell-panel {{ margin: 8px 0 10px; padding: 11px 13px; border-radius: 10px; background: var(--warn-soft); border: 1.5px solid rgba(245,158,11,0.55); }}
-.pf-sell-grid {{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }}
+.pf-sell-panel {{ margin: 8px 0 10px; padding: 11px 13px; border-radius: 10px; background: var(--warn-soft); border: 1.5px solid rgba(245,158,11,0.55); box-shadow: 0 6px 18px rgba(245,158,11,0.12); }}
+.pf-sell-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }}
 @media (max-width: 820px) {{ .pf-sell-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+.pf-sell-opt-box {{ margin: 6px 0 10px; padding: 9px 11px; border-radius: 9px; background: var(--sub); border: 1px dashed var(--border-strong); }}
+.pf-sell-opt-head {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }}
+.pf-sell-opt-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }}
+@media (max-width: 820px) {{ .pf-sell-opt-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+.pf-dual-inp {{ display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }}
+.pf-quick-pills {{ display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }}
+.pf-quick-pill {{ padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); line-height: 1.4; transition: all 0.12s; }}
+.pf-quick-pill:hover {{ border-color: var(--accent-hi); color: var(--accent-hi); background: var(--accent-soft); }}
+.pf-date-hint {{ font-size: 11px; color: var(--muted); font-family: var(--font-mono); margin-top: 3px; min-height: 14px; line-height: 1.3; }}
+.pf-date-hint b {{ color: var(--accent-hi); }}
+#pf-modal label.fld {{ font-size: 13px; gap: 3px; }}
+#pf-modal input, #pf-modal select {{ font-size: 14px; padding: 6px 9px; }}
 .btn.sell-btn {{ color: #d97706; border-color: rgba(217,119,6,0.45); background: rgba(245,158,11,0.10); font-weight: 700; }}
 .btn.sell-btn:hover {{ background: rgba(245,158,11,0.22); border-color: #d97706; }}
 [data-theme="dark"] .btn.sell-btn {{ color: #fbbf24; border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.12); }}
@@ -2739,7 +2751,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <option value="TW">上市 TW</option>
         <option value="TWO">上櫃 TWO</option>
       </select>
-      <input type="text" id="wl-group" list="wl-group-list" value="自選股1" placeholder="分組 如 自選股2">
+      <select id="wl-group" title="選擇加入的自選分組（或選最下方新增自訂分組）">
+        <option value="自選股1">自選股1</option>
+        <option value="自選股2">自選股2</option>
+        <option value="自選股3">自選股3</option>
+        <option value="自選股4">自選股4</option>
+        <option value="自選股5">自選股5</option>
+        <option value="__CUSTOM__">＋ 新增自訂分組...</option>
+      </select>
       <datalist id="wl-group-list">
         <option value="自選股1"></option>
         <option value="自選股2"></option>
@@ -2894,9 +2913,34 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <h2 style="margin:0;">💼 持股成本、賣出結算與損益帳本管理</h2>
       <button type="button" class="btn" id="close-pf-btn">關閉</button>
     </div>
-    <div class="small dim" id="pf-mode-hint">輸入股票代號或名稱立即帶出官方簡稱與最新市價；點選任一持股的「賣出」即可精算全數／部分賣出之手續費、證交稅與已實現淨損益。</div>
+    <div class="small dim" id="pf-mode-hint">支援自訂實際／調整賣出價、歷史日期收盤價查詢、自訂雙邊手續費／證交稅、現金股利除息還原、持有天數與年化報酬率（CAGR）精算；不會強制以最新市價覆蓋您的成交價。</div>
 
     <div class="pf-modal-kpi-bar" id="pf-modal-kpi-bar"></div>
+
+    <!-- 置頂賣出結算卡片（點選任一庫存「賣出」即展開並捲動至頂部） -->
+    <div class="pf-sell-panel" id="pf-sell-panel" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div id="pf-sell-header" style="font-weight:700;font-size:14px;"></div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button type="button" class="btn wl-sort-btn" id="pf-sell-all-btn">全數賣出</button>
+          <button type="button" class="btn wl-sort-btn" id="pf-sell-half-btn">賣一半</button>
+          <button type="button" class="btn wl-sort-btn" id="pf-cancel-sell-btn">取消</button>
+        </div>
+      </div>
+      <div class="pf-sell-grid">
+        <label class="fld">賣出日期<input type="date" id="pf-sell-date"><span class="pf-date-hint" id="pf-sell-date-hint"></span></label>
+        <label class="fld">賣出價格（實際／調整價）<input type="number" step="0.01" id="pf-sell-price" placeholder="自由輸入成交或調整價"><span class="pf-quick-pills"><button type="button" class="pf-quick-pill" id="pf-sell-use-date-px" title="帶入上方賣出日期之歷史收盤價">該日收盤</button><button type="button" class="pf-quick-pill" id="pf-sell-use-cur-px" title="帶入目前最新市價">目前市價</button><button type="button" class="pf-quick-pill" id="pf-sell-use-be-px" title="帶入台股保本掛單價">保本價</button></span></label>
+        <label class="fld">賣出股數 (1張=1000)<input type="number" step="1" id="pf-sell-shares"></label>
+        <label class="fld">實付賣出費 (留空自動)<input type="number" step="1" id="pf-sell-fee" placeholder="自動試算"></label>
+        <label class="fld">實付證交稅 (留空自動)<input type="number" step="1" id="pf-sell-tax" placeholder="自動試算（美股預設0）"></label>
+        <label class="fld">已領股利 / 除息調整(元)<input type="number" step="1" id="pf-sell-div" placeholder="如 5000（選填）"></label>
+        <label class="fld" style="grid-column: span 2;">賣出備註（選填）<input type="text" id="pf-sell-note" placeholder="如：停利 / 減碼 / 除息還原調整"></label>
+      </div>
+      <div class="sub-panel small mono" id="pf-sell-preview" style="margin:8px 0;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn primary" id="pf-confirm-sell-btn">✓ 確認以調整價賣出並結算已實現損益</button>
+      </div>
+    </div>
 
     <div class="tab-bar" id="pf-modal-tabs" style="margin-bottom:10px;padding:6px 10px;">
       <button type="button" class="btn primary" data-pf-modal-tab="holdings" id="pf-tab-holdings-btn">📦 庫存持股（買進 / 賣出）</button>
@@ -2905,7 +2949,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
     <div id="pf-modal-pane-holdings">
       <div class="pf-form-grid">
-        <label class="fld">購買者 / 帳戶<input type="text" id="pf-owner" list="wl-group-list" value="自選股1" placeholder="如 自選股1"></label>
+        <label class="fld">購買者 / 帳戶<select id="pf-owner"><option value="自選股1">自選股1</option></select></label>
         <label class="fld">股票代號<input type="text" id="pf-code" placeholder="如 2308 或 2412"></label>
         <label class="fld">官方簡稱（自動帶出）<input type="text" id="pf-name" placeholder="自動帶出"></label>
         <label class="fld">市場別<select id="pf-market"><option value="TW">上市 TW</option><option value="TWO">上櫃 TWO</option><option value="US">美股 US</option></select></label>
@@ -2915,37 +2959,34 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <label class="fld">持股股數 (1張=1000)<input type="number" step="1" id="pf-shares" value="1000"></label>
         <label class="fld">券商手續費折數<input type="number" step="0.01" id="pf-disc" value="{default_fee_discount}"></label>
         <label class="fld">購入手續費 (留空自動算)<input type="number" step="1" id="pf-buyfee" placeholder="自動試算"></label>
-        <label class="fld" style="grid-column: span 2;">備註（選填）<input type="text" id="pf-note" placeholder="例如：核心長期存股 / 分批第一筆"></label>
-        <label class="fld" style="display:flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer;align-self:end;padding-bottom:6px;"><input type="checkbox" id="pf-is-gift" style="width:auto;margin:0;"><span>🎁 贈與 / 0現金成本</span></label>
-        <div style="display:flex;align-items:flex-end;gap:6px;">
-          <button type="button" class="btn primary" id="pf-add-btn" style="flex:1;">＋ 新增持股</button>
-          <button type="button" class="btn" id="pf-cancel-edit-btn" style="display:none;" title="取消目前編輯狀態">取消</button>
-        </div>
-      </div>
-      <div class="sub-panel small mono" id="pf-live-preview" style="margin-bottom:10px;">
-        即時試算預覽：輸入代號、購入價格與股數後，立即同步比對最新市價並顯示賣出手續費、證交稅與淨損益。
+        <label class="fld">已領股利 / 除息調整(元)<input type="number" step="1" id="pf-form-div" placeholder="選填，如 5000"></label>
+        <label class="fld">備註（選填）<input type="text" id="pf-note" placeholder="如：核心長期存股 / 分批第一筆"></label>
       </div>
 
-      <div class="pf-sell-panel" id="pf-sell-panel" style="display:none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div id="pf-sell-header" style="font-weight:700;font-size:14.5px;"></div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button type="button" class="btn wl-sort-btn" id="pf-sell-all-btn">全數賣出</button>
-            <button type="button" class="btn wl-sort-btn" id="pf-sell-half-btn">賣一半</button>
-            <button type="button" class="btn wl-sort-btn" id="pf-cancel-sell-btn">取消</button>
+      <div class="pf-sell-opt-box">
+        <div class="pf-sell-opt-head">
+          <span>🎯 賣出日期與調整賣價（選填：只填賣價＝目標賣價試算；同填賣出日期＋賣價＝直接結算為已實現損益）</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="badge" id="pf-form-mode-badge">📦 庫存買進（對照現價）</span>
+            <button type="button" class="pf-quick-pill" id="pf-form-clear-sell-btn" style="display:none;">✕ 清除賣出欄</button>
           </div>
         </div>
-        <div class="pf-sell-grid">
-          <label class="fld">賣出日期<input type="date" id="pf-sell-date"></label>
-          <label class="fld">賣出價格<input type="number" step="0.01" id="pf-sell-price" placeholder="成交價"></label>
-          <label class="fld">賣出股數 (1張=1000)<input type="number" step="1" id="pf-sell-shares"></label>
-          <label class="fld">實付賣出費 (留空自動)<input type="number" step="1" id="pf-sell-fee" placeholder="自動試算"></label>
-          <label class="fld">賣出備註（選填）<input type="text" id="pf-sell-note" placeholder="如：停利 / 減碼"></label>
+        <div class="pf-sell-opt-grid">
+          <label class="fld">賣出日期（填寫即結算已實現）<input type="date" id="pf-form-sell-date"><span class="pf-date-hint" id="pf-form-sell-date-hint"></span></label>
+          <label class="fld">賣出 / 目標調整價（非強制市價）<input type="number" step="0.01" id="pf-form-sell-price" placeholder="輸入調整賣價或目標價"><span class="pf-quick-pills"><button type="button" class="pf-quick-pill" id="pf-form-use-date-px" title="帶入賣出日期之歷史收盤價">該日收盤</button><button type="button" class="pf-quick-pill" id="pf-form-use-cur-px" title="帶入目前最新市價">目前市價</button><button type="button" class="pf-quick-pill" id="pf-form-use-be-px" title="帶入台股保本掛單價">保本價</button></span></label>
+          <label class="fld">實付賣費 / 證交稅（留空自動）<div class="pf-dual-inp"><input type="number" step="1" id="pf-form-sell-fee" placeholder="賣出費"><input type="number" step="1" id="pf-form-sell-tax" placeholder="證交稅"></div></label>
+          <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:6px;">
+            <label class="fld" style="display:flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="pf-is-gift" style="width:auto;margin:0;"><span>🎁 贈與 / 0現金成本</span></label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="btn primary" id="pf-add-btn" style="flex:1;">＋ 新增持股</button>
+              <button type="button" class="btn" id="pf-cancel-edit-btn" style="display:none;" title="取消目前編輯狀態">取消</button>
+            </div>
+          </div>
         </div>
-        <div class="sub-panel small mono" id="pf-sell-preview" style="margin:8px 0;"></div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button type="button" class="btn primary" id="pf-confirm-sell-btn">✓ 確認賣出並結算已實現損益</button>
-        </div>
+      </div>
+
+      <div class="sub-panel small mono" id="pf-live-preview" style="margin-bottom:10px;">
+        即時試算預覽：輸入代號、購入價格與股數後，可選擇填入「賣出 / 目標調整價」立即精算稅後損益、除息調整與年化報酬率，不再受限於即時市價。
       </div>
 
       <div class="scroll" style="max-height:280px;">
@@ -2963,30 +3004,35 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
     <div id="pf-modal-pane-realized" style="display:none;">
       <div class="pf-form-grid">
-        <label class="fld">購買者 / 帳戶<input type="text" id="pf-rz-owner" list="wl-group-list" value="自選股1" placeholder="如 自選股1"></label>
+        <label class="fld">購買者 / 帳戶<select id="pf-rz-owner"><option value="自選股1">自選股1</option></select></label>
         <label class="fld">股票代號<input type="text" id="pf-rz-code" placeholder="如 2308 或 2330"></label>
         <label class="fld">官方簡稱（可輸名反推）<input type="text" id="pf-rz-name" placeholder="自動帶出或輸入股名"></label>
+        <label class="fld">市場別<select id="pf-rz-market"><option value="TW">上市 TW</option><option value="TWO">上櫃 TWO</option><option value="US">美股 US</option></select></label>
         <label class="fld">稅別<select id="pf-rz-type"><option value="stock">一般個股 (0.3% 稅)</option><option value="etf">股票型ETF (0.1% 稅)</option><option value="bond_etf">債券ETF (0% 免稅)</option></select></label>
         <label class="fld">購入日期<input type="date" id="pf-rz-buy-date"></label>
-        <label class="fld">賣出日期<input type="date" id="pf-rz-sell-date"></label>
-        <label class="fld">購入價格<input type="number" step="0.01" id="pf-rz-buy-price" placeholder="如 700"></label>
-        <label class="fld">賣出價格<input type="number" step="0.01" id="pf-rz-sell-price" placeholder="如 760"></label>
+        <label class="fld">賣出日期<input type="date" id="pf-rz-sell-date"><span class="pf-date-hint" id="pf-rz-sell-date-hint"></span></label>
         <label class="fld">賣出股數 (1張=1000)<input type="number" step="1" id="pf-rz-shares" value="1000"></label>
+        <label class="fld">購入價格<input type="number" step="0.01" id="pf-rz-buy-price" placeholder="如 700"></label>
+        <label class="fld">賣出價格（實際／調整價）<input type="number" step="0.01" id="pf-rz-sell-price" placeholder="自由輸入成交或調整價"><span class="pf-quick-pills"><button type="button" class="pf-quick-pill" id="pf-rz-use-date-px" title="帶入賣出日期之歷史收盤價">該日收盤</button><button type="button" class="pf-quick-pill" id="pf-rz-use-cur-px" title="帶入目前最新市價">目前市價</button></span></label>
         <label class="fld">手續費折數<input type="number" step="0.01" id="pf-rz-disc" value="{default_fee_discount}"></label>
-        <label class="fld" style="grid-column: span 2;">備註（選填）<input type="text" id="pf-rz-note" placeholder="如：波段停利 / 停損換股"></label>
-        <div style="display:flex;align-items:flex-end;grid-column: span 2;">
-          <button type="button" class="btn primary" id="pf-rz-add-btn" style="width:100%;">＋ 直接登錄已實現賣出紀錄</button>
+        <label class="fld">已領股利 / 除息調整(元)<input type="number" step="1" id="pf-rz-div" placeholder="如 5000（選填）"></label>
+        <label class="fld">實付買費 (留空自動)<input type="number" step="1" id="pf-rz-buy-fee" placeholder="自動試算"></label>
+        <label class="fld">實付賣費 / 證交稅 (留空自動)<div class="pf-dual-inp"><input type="number" step="1" id="pf-rz-sell-fee" placeholder="賣出費"><input type="number" step="1" id="pf-rz-sell-tax" placeholder="證交稅"></div></label>
+        <label class="fld">備註（選填）<input type="text" id="pf-rz-note" placeholder="如：波段停利 / 停損換股"></label>
+        <div style="display:flex;align-items:flex-end;gap:6px;">
+          <button type="button" class="btn primary" id="pf-rz-add-btn" style="flex:1;">＋ 登錄已實現賣出</button>
+          <button type="button" class="btn" id="pf-rz-cancel-edit-btn" style="display:none;" title="取消目前編輯狀態">取消</button>
         </div>
       </div>
       <div class="sub-panel small mono" id="pf-rz-preview" style="margin-bottom:10px;">
-        輸入買賣價格與股數後，即時精算雙邊手續費、證交稅、稅後已實現淨損益與報酬率。
+        輸入買進價、賣出調整價與股數後，即時精算雙邊手續費、證交稅、含息調整、持有天數與年化報酬率（CAGR）。
       </div>
       <div class="scroll" style="max-height:280px;">
         <table>
           <thead>
             <tr>
               <th class="l">買 → 賣日</th><th class="l">標的</th><th>股數</th><th>買價 → 賣價</th>
-              <th>總成本</th><th>淨入帳</th><th>手續費+稅</th><th>已實現淨損益</th><th>淨報酬%</th><th>操作</th>
+              <th>總成本</th><th>淨入帳</th><th>手續費+稅</th><th>已實現淨損益</th><th>淨報酬% / 年化</th><th>操作</th>
             </tr>
           </thead>
           <tbody id="pf-rz-tbody"></tbody>
@@ -4550,8 +4596,61 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return {{ price: p, pnl: g2 - calcFeeJs(g2, disc, shares) - Math.floor(g2 * taxRate) - totalCost }};
   }}
 
+  function calcHoldingDaysJs(buyDate, sellDate) {{
+    var bd = String(buyDate || "").slice(0, 10);
+    var sd = String(sellDate || "").slice(0, 10);
+    if (!bd || !sd) return null;
+    var d1 = new Date(bd + "T00:00:00");
+    var d2 = new Date(sd + "T00:00:00");
+    if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return null;
+    return Math.max(0, Math.round((d2 - d1) / 86400000));
+  }}
+
+  function calcAnnualizedRoiJs(roiPct, holdDays) {{
+    if (holdDays === null || holdDays === undefined || holdDays < 7 || !isFinite(roiPct)) return null;
+    var factor = 1 + (roiPct / 100);
+    if (factor <= 0) return -100.0;
+    var cagr = (Math.pow(factor, 365 / holdDays) - 1) * 100;
+    if (!isFinite(cagr)) return null;
+    return Math.max(-100, Math.min(999.9, cagr));
+  }}
+
+  function lookupCloseByDateJs(rawCode, market, dateStr) {{
+    var code = String(rawCode || "").trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var target = String(dateStr || "").slice(0, 10);
+    if (!code || !target) return null;
+    var dates = null, closes = null;
+    if (typeof STOCK_SERIES !== "undefined" && STOCK_SERIES && STOCK_SERIES[code] && Array.isArray(STOCK_SERIES[code].dates) && Array.isArray(STOCK_SERIES[code].ohlc)) {{
+      dates = STOCK_SERIES[code].dates;
+      closes = STOCK_SERIES[code].ohlc.map(function(b) {{ return Array.isArray(b) ? Number(b[3]) : Number(b); }});
+    }} else if (typeof US_SERIES_1Y !== "undefined" && US_SERIES_1Y && US_SERIES_1Y[code] && Array.isArray(US_SERIES_1Y[code].dates) && Array.isArray(US_SERIES_1Y[code].closes)) {{
+      dates = US_SERIES_1Y[code].dates;
+      closes = US_SERIES_1Y[code].closes.map(Number);
+    }}
+    if (!dates || !closes || !dates.length) return null;
+    var n = Math.min(dates.length, closes.length);
+    var bestIdx = -1;
+    for (var i = 0; i < n; i++) {{
+      var d = String(dates[i] || "").slice(0, 10);
+      if (!d) continue;
+      if (d === target) {{
+        bestIdx = i;
+        break;
+      }}
+      if (d < target) bestIdx = i;
+      else break;
+    }}
+    if (bestIdx < 0) return null;
+    var px = Number(closes[bestIdx]);
+    if (!isFinite(px) || px <= 0) return null;
+    var matched = String(dates[bestIdx]).slice(0, 10);
+    return {{ price: Number(px.toFixed(2)), matchedDate: matched, exact: (matched === target) }};
+  }}
+
   function evalLotJs(lot) {{
     var code = String(lot.code || "").trim().toUpperCase();
+    var market = String(lot.market || "TW").toUpperCase();
+    var isUs = (market === "US");
     var shares = parseInt(lot.shares, 10) || 0;
     var buyPrice = Number(lot.buy_price) || 0;
     var disc = (lot.fee_discount !== undefined && lot.fee_discount !== null && lot.fee_discount !== "") ? Number(lot.fee_discount) : DEFAULT_DISC;
@@ -4560,23 +4659,25 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var isAutoFee = (lot.buy_fee === null || lot.buy_fee === undefined || lot.buy_fee === "");
     var buyFee = isAutoFee ? calcFeeJs(buyGross, disc, shares) : Math.max(0, parseInt(lot.buy_fee, 10) || 0);
     var totalCost = buyGross + buyFee;
+    var cashDiv = Math.max(0, parseInt(lot.cash_dividend, 10) || 0);
+    var effCostForBe = Math.max(0, totalCost - cashDiv);
     var isGift = !!(lot.is_gift || (lot.note && (String(lot.note).indexOf("贈與") >= 0 || String(lot.note).indexOf("朋友送") >= 0)));
     var cashCost = isGift ? 0 : totalCost;
-    var taxRate = calcTaxRateJs(secType);
+    var taxRate = isUs ? 0 : calcTaxRateJs(secType);
     var drag = 0.001425 * Math.max(disc, 0) + taxRate;
-    var breakeven = shares > 0 ? (totalCost / (shares * (1 - drag))) : 0;
-    var beTickObj = (String(lot.market || "TW").toUpperCase() === "US")
+    var breakeven = shares > 0 ? (effCostForBe / (shares * (1 - drag))) : 0;
+    var beTickObj = isUs
       ? {{ price: Number(breakeven.toFixed(2)), pnl: 0 }}
-      : computeTwBreakevenTickJs(totalCost, shares, disc, secType);
+      : computeTwBreakevenTickJs(effCostForBe, shares, disc, secType);
 
     var curPrice = KNOWN_PRICES[code] || null;
     var mv = null, sellFee = null, sellTax = null, netProceeds = null, pnl = null, roi = null;
     if (curPrice && curPrice > 0 && shares > 0) {{
       mv = Math.round(curPrice * shares);
       sellFee = calcFeeJs(mv, disc, shares);
-      sellTax = Math.floor(mv * taxRate);
+      sellTax = isUs ? 0 : Math.floor(mv * taxRate);
       netProceeds = mv - sellFee - sellTax;
-      pnl = netProceeds - totalCost;
+      pnl = netProceeds - totalCost + cashDiv;
       roi = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
     }}
     var holdDays = null;
@@ -4585,13 +4686,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var d2 = new Date();
       if (!isNaN(d1.getTime())) holdDays = Math.max(0, Math.floor((d2 - d1) / 86400000));
     }}
+    var cagrPct = (roi !== null && holdDays !== null) ? calcAnnualizedRoiJs(roi, holdDays) : null;
     return {{
-      code: code, name: lot.name || code, market: lot.market || "TW", secType: secType,
+      code: code, name: lot.name || code, market: market, secType: secType,
       shares: shares, buyPrice: buyPrice, disc: disc, buyGross: buyGross,
-      buyFee: buyFee, isAutoFee: isAutoFee, totalCost: totalCost, cashCost: cashCost, isGift: isGift,
+      buyFee: buyFee, isAutoFee: isAutoFee, totalCost: totalCost, cashCost: cashCost,
+      cashDividend: cashDiv, isGift: isGift,
       breakeven: breakeven, breakevenTick: beTickObj.price, breakevenTickPnl: beTickObj.pnl,
       curPrice: curPrice, mv: mv, sellFee: sellFee, sellTax: sellTax,
-      netProceeds: netProceeds, pnl: pnl, roi: roi, holdDays: holdDays
+      netProceeds: netProceeds, pnl: pnl, roi: roi, holdDays: holdDays, cagrPct: cagrPct
     }};
   }}
 
@@ -4793,12 +4896,77 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     return indices;
   }}
 
+  function setOwnerSelectValueJs(selId, desiredVal) {{
+    var sel = document.getElementById(selId);
+    if (!sel) return;
+    var owners = (typeof getAllOwners === "function") ? getAllOwners() : DEFAULT_OWNERS;
+    var cur = (desiredVal !== undefined && desiredVal !== null && String(desiredVal).trim() !== "" && desiredVal !== "__CUSTOM__")
+      ? String(desiredVal).trim()
+      : ((sel.value && sel.value !== "__CUSTOM__") ? sel.value : (owners[0] || "自選股1"));
+    if (sel.tagName === "SELECT") {{
+      var list = owners.slice();
+      if (cur && list.indexOf(cur) < 0) list.unshift(cur);
+      var customLbl = (selId === "wl-group") ? "＋ 新增自訂分組..." : "＋ 新增自訂購買者 / 帳戶...";
+      sel.innerHTML = list.map(function(o) {{
+        return '<option value="' + escHtml(o) + '">' + escHtml(o) + '</option>';
+      }}).join("") + '<option value="__CUSTOM__">' + customLbl + '</option>';
+      sel.value = cur;
+      sel.setAttribute("data-last-owner", cur);
+    }} else {{
+      sel.value = cur;
+    }}
+  }}
+
+  function syncOwnerSelectsJs(overrides) {{
+    var ov = overrides || {{}};
+    setOwnerSelectValueJs("wl-group", ov["wl-group"]);
+    setOwnerSelectValueJs("pf-owner", ov["pf-owner"]);
+    setOwnerSelectValueJs("pf-rz-owner", ov["pf-rz-owner"]);
+  }}
+
   function syncGroupDatalist() {{
     var dl = document.getElementById("wl-group-list");
-    if (!dl) return;
     var owners = (typeof getAllOwners === "function") ? getAllOwners() : DEFAULT_OWNERS;
-    dl.innerHTML = owners.map(function(o) {{ return '<option value="' + escHtml(o) + '"></option>'; }}).join("");
+    if (dl) {{
+      dl.innerHTML = owners.map(function(o) {{ return '<option value="' + escHtml(o) + '"></option>'; }}).join("");
+    }}
+    syncOwnerSelectsJs();
   }}
+
+  ["wl-group", "pf-owner", "pf-rz-owner"].forEach(function(selId) {{
+    var sel = document.getElementById(selId);
+    if (!sel || sel.tagName !== "SELECT") return;
+    sel.addEventListener("change", function() {{
+      if (sel.value === "__CUSTOM__") {{
+        var prev = sel.getAttribute("data-last-owner") || (DEFAULT_OWNERS[0] || "自選股1");
+        var promptTitle = (selId === "wl-group")
+          ? "請輸入新的自選分組名稱（例如：AI概念、存股核心）："
+          : "請輸入新的購買者 / 帳戶名稱（例如：資安概念、長投帳戶、家人）：";
+        var nm = String(window.prompt(promptTitle, "") || "").trim();
+        if (nm && nm !== "all" && nm !== "全部") {{
+          if (DEFAULT_OWNERS.indexOf(nm) < 0 && customOwners.indexOf(nm) < 0) {{
+            customOwners.push(nm);
+            try {{ localStorage.setItem(LS_OWNERS_KEY, JSON.stringify(customOwners)); }} catch (e) {{}}
+          }}
+          var ov = {{}}; ov[selId] = nm;
+          syncGroupDatalist();
+          syncOwnerSelectsJs(ov);
+          if (typeof renderWlOwnerTabs === "function") renderWlOwnerTabs();
+          if (typeof renderWlModalGroupTabs === "function") renderWlModalGroupTabs();
+          if (typeof renderPortfolioBook === "function") renderPortfolioBook();
+          if (selId === "wl-group") {{
+            if (typeof showWlStatus === "function") showWlStatus("✓ 已新增分組「" + nm + "」並套用。", "ok");
+          }} else if (typeof showPfStatus === "function") {{
+            showPfStatus("✓ 已新增購買者 / 帳戶「" + nm + "」並套用。", "ok");
+          }}
+        }} else {{
+          sel.value = prev;
+        }}
+      }} else {{
+        sel.setAttribute("data-last-owner", sel.value);
+      }}
+    }});
+  }});
 
   function renameWatchlistGroup(oldName, newName) {{
     var oldG = String(oldName || "").trim();
@@ -4990,11 +5158,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var gInp = document.getElementById("wl-group");
     var addBtn = document.getElementById("wl-add-btn");
     if (!gInp) return;
-    if (activeWlModalGrp && activeWlModalGrp !== "all") {{
-      gInp.value = activeWlModalGrp;
-    }} else if (!gInp.value.trim()) {{
-      gInp.value = DEFAULT_OWNERS[0] || "自選股1";
-    }}
+    var targetVal = (activeWlModalGrp && activeWlModalGrp !== "all")
+      ? activeWlModalGrp
+      : ((gInp.value && gInp.value !== "__CUSTOM__") ? gInp.value.trim() : (DEFAULT_OWNERS[0] || "自選股1"));
+    setOwnerSelectValueJs("wl-group", targetVal);
     if (addBtn) {{
       var targetLbl = gInp.value.trim() || DEFAULT_OWNERS[0] || "自選股1";
       addBtn.setAttribute("title", "將標的加入至「" + targetLbl + "」");
@@ -5002,9 +5169,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
   var wlGroupInputEl = document.getElementById("wl-group");
   if (wlGroupInputEl) {{
-    wlGroupInputEl.addEventListener("input", function() {{
-      var addBtn = document.getElementById("wl-add-btn");
-      if (addBtn) addBtn.setAttribute("title", "將標的加入至「" + (this.value.trim() || DEFAULT_OWNERS[0] || "自選股1") + "」");
+    ["input", "change"].forEach(function(evtName) {{
+      wlGroupInputEl.addEventListener(evtName, function() {{
+        if (this.value === "__CUSTOM__") return;
+        var addBtn = document.getElementById("wl-add-btn");
+        if (addBtn) addBtn.setAttribute("title", "將標的加入至「" + (this.value.trim() || DEFAULT_OWNERS[0] || "自選股1") + "」");
+      }});
     }});
   }}
   document.getElementById("open-wl-btn").addEventListener("click", function() {{
@@ -5297,7 +5467,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var code = normCodeJs(rawCodeVal);
     var name = document.getElementById("wl-name").value.trim();
     var market = document.getElementById("wl-market").value;
-    var grp = (document.getElementById("wl-group") ? document.getElementById("wl-group").value.trim() : "") || DEFAULT_OWNERS[0] || "自選股1";
+    var rawWlGrp = document.getElementById("wl-group") ? document.getElementById("wl-group").value.trim() : "";
+    var grp = (rawWlGrp && rawWlGrp !== "__CUSTOM__") ? rawWlGrp : (DEFAULT_OWNERS[0] || "自選股1");
     var kw = document.getElementById("wl-kw").value.trim();
     if (!/^[0-9A-Z]{{4,8}}$/.test(code)) {{
       var revAdd = lookupByNameOrCodeJs(name || rawCodeVal);
@@ -6641,14 +6812,81 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     try {{ localStorage.setItem(LS_HOLDINGS_KEY, JSON.stringify(holdings)); }} catch (e) {{}}
   }}
 
+  function updateDateCloseHintJs(code, market, dateStr, hintElId) {{
+    var hintEl = document.getElementById(hintElId);
+    if (!hintEl) return null;
+    if (!code || !dateStr) {{
+      hintEl.innerHTML = "";
+      return null;
+    }}
+    var hit = lookupCloseByDateJs(code, market, dateStr);
+    if (hit) {{
+      hintEl.innerHTML = (hit.exact ? "該日收盤 " : ("近一日(" + esc(hit.matchedDate) + ")收盤 ")) + "<b>" + hit.price.toFixed(2) + "</b>";
+    }} else {{
+      hintEl.innerHTML = '<span class="dim">無該日歷史收盤（請手動輸入成交／調整價）</span>';
+    }}
+    return hit;
+  }}
+
+  function fmtCagrTagJs(cagrPct, holdDays) {{
+    if (cagrPct !== null && cagrPct !== undefined && isFinite(cagrPct)) {{
+      var capTxt = (cagrPct >= 999.9) ? ">999%" : ((cagrPct > 0 ? "+" : "") + cagrPct.toFixed(1) + "%");
+      var cls = cagrPct > 0 ? "up" : (cagrPct < 0 ? "down" : "dim");
+      return '<span class="' + cls + '">年化 ' + capTxt + '</span>';
+    }}
+    if (holdDays !== null && holdDays !== undefined && holdDays >= 0) {{
+      return '<span class="dim">持有 ' + holdDays + ' 天</span>';
+    }}
+    return "";
+  }}
+
   function updatePfPreview() {{
     var code = document.getElementById("pf-code").value.trim().toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
+    var market = document.getElementById("pf-market").value || "TW";
     var price = parseFloat(document.getElementById("pf-price").value);
     var shares = parseInt(document.getElementById("pf-shares").value, 10);
     var disc = parseFloat(document.getElementById("pf-disc").value);
     var buyFeeRaw = document.getElementById("pf-buyfee").value.trim();
     var secType = document.getElementById("pf-type").value;
+    var divRaw = (document.getElementById("pf-form-div") ? document.getElementById("pf-form-div").value.trim() : "");
+    var cashDiv = Math.max(0, parseInt(divRaw, 10) || 0);
+    var sellDate = (document.getElementById("pf-form-sell-date") ? document.getElementById("pf-form-sell-date").value : "");
+    var sellPriceRaw = (document.getElementById("pf-form-sell-price") ? document.getElementById("pf-form-sell-price").value.trim() : "");
+    var sellPrice = parseFloat(sellPriceRaw);
+    var sellFeeRaw = (document.getElementById("pf-form-sell-fee") ? document.getElementById("pf-form-sell-fee").value.trim() : "");
+    var sellTaxRaw = (document.getElementById("pf-form-sell-tax") ? document.getElementById("pf-form-sell-tax").value.trim() : "");
     var box = document.getElementById("pf-live-preview");
+    var badgeEl = document.getElementById("pf-form-mode-badge");
+    var clearBtn = document.getElementById("pf-form-clear-sell-btn");
+    var addBtn = document.getElementById("pf-add-btn");
+
+    updateDateCloseHintJs(code, market, sellDate, "pf-form-sell-date-hint");
+
+    var hasSellDate = !!(sellDate && sellDate.length >= 8);
+    var hasSellPrice = !!(isFinite(sellPrice) && sellPrice > 0);
+    var isDirectSettle = hasSellDate && hasSellPrice;
+    if (clearBtn) clearBtn.style.display = (hasSellDate || hasSellPrice || sellFeeRaw !== "" || sellTaxRaw !== "") ? "" : "none";
+
+    if (badgeEl) {{
+      if (isDirectSettle) {{
+        badgeEl.className = "badge warn";
+        badgeEl.textContent = "📤 已實現賣出結算（以調整賣價計算）";
+      }} else if (hasSellPrice) {{
+        badgeEl.className = "badge accent";
+        badgeEl.textContent = "🎯 目標賣價試算（儲存仍為庫存）";
+      }} else {{
+        badgeEl.className = "badge";
+        badgeEl.textContent = "📦 庫存買進（對照最新市價）";
+      }}
+    }}
+    if (addBtn) {{
+      if (isDirectSettle) {{
+        addBtn.textContent = (pfEditingIdx >= 0) ? "✓ 結算此筆並移至已實現損益" : "✓ 登錄為已實現賣出損益";
+      }} else {{
+        addBtn.textContent = (pfEditingIdx >= 0) ? "💾 儲存修改" : "＋ 新增持股";
+      }}
+    }}
+
     if (!price || price <= 0 || !shares || shares <= 0) {{
       var curOnly = KNOWN_PRICES[code];
       var hitOnly = lookupLocalDir(code);
@@ -6656,40 +6894,117 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         box.textContent = "已鎖定標的：" + (hitOnly ? (hitOnly.name + " (" + hitOnly.code + "." + hitOnly.market + ")") : code) +
           (curOnly ? (" ｜ 最新市價：" + curOnly.toFixed(2)) : " ｜ 請輸入購入價格與股數進行損益試算");
       }} else {{
-        box.textContent = "即時試算預覽：請輸入股票代號、購入價格與股數，即可立即同步比對最新市價與稅後淨損益。";
+        box.textContent = "即時試算預覽：輸入代號、購入價格與股數後，可填入「賣出 / 目標調整價」與「賣出日期」立即精算稅後損益、除息調整與年化報酬率。";
       }}
       return;
     }}
     var isGiftChk = document.getElementById("pf-is-gift");
+    var buyDate = document.getElementById("pf-date").value;
     var ev = evalLotJs({{
       code: code,
       name: document.getElementById("pf-name").value.trim() || code,
-      market: document.getElementById("pf-market").value,
+      market: market,
       security_type: secType,
-      buy_date: document.getElementById("pf-date").value,
+      buy_date: buyDate,
       buy_price: price,
       shares: shares,
       buy_fee: buyFeeRaw === "" ? null : buyFeeRaw,
       fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
+      cash_dividend: cashDiv,
       is_gift: !!(isGiftChk && isGiftChk.checked)
     }});
-    var baseTxt = "買進金額 " + ev.buyGross.toLocaleString() + " + 購入手續費 " + ev.buyFee.toLocaleString() +
-      " = 總成本 " + ev.totalCost.toLocaleString() + (ev.isGift ? "（🎁 贈與/0現金成本）" : "") +
-      " ｜ 保本掛單 " + ev.breakevenTick.toFixed(2) + "（理論 " + ev.breakeven.toFixed(2) + "）";
-    if (ev.curPrice && ev.pnl !== null) {{
-      var sign = ev.pnl >= 0 ? "+" : "";
+    var divTxt = cashDiv > 0 ? (" ＋ 已領股利 " + cashDiv.toLocaleString()) : "";
+    var baseTxt = "買進金額 " + ev.buyGross.toLocaleString() + " + 買費 " + ev.buyFee.toLocaleString() +
+      " = 總成本 " + ev.totalCost.toLocaleString() + (ev.isGift ? "（🎁 贈與/0現金成本）" : "") + divTxt +
+      " ｜ " + (cashDiv > 0 ? "含息" : "") + "保本掛單 " + ev.breakevenTick.toFixed(2) + "（理論 " + ev.breakeven.toFixed(2) + "）";
+
+    if (hasSellPrice) {{
+      var rzSim = evalRealizedJs({{
+        code: code,
+        market: market,
+        security_type: secType,
+        buy_date: buyDate,
+        sell_date: sellDate || new Date().toISOString().slice(0, 10),
+        buy_price: price,
+        sell_price: sellPrice,
+        shares: shares,
+        buy_fee: ev.buyFee,
+        sell_fee: sellFeeRaw === "" ? null : Math.max(0, parseInt(sellFeeRaw, 10) || 0),
+        sell_tax: sellTaxRaw === "" ? null : Math.max(0, parseInt(sellTaxRaw, 10) || 0),
+        fee_discount: ev.disc,
+        cash_dividend: cashDiv
+      }});
+      var modeTitle = isDirectSettle ? "📤 調整賣出結算價" : "🎯 目標／調整賣價";
+      var holdInfo = (hasSellDate && rzSim.holdDays !== null) ? (" ｜ 持有 " + rzSim.holdDays + " 天" + (rzSim.cagrPct !== null ? (" · " + fmtCagrTagJs(rzSim.cagrPct, rzSim.holdDays)) : "")) : "";
+      var refCur = (ev.curPrice && Math.abs(ev.curPrice - sellPrice) > 0.005) ? (' <span class="dim">（市價參考 ' + ev.curPrice.toFixed(2) + '）</span>') : "";
+      box.innerHTML = esc(baseTxt) +
+        '<br>' + modeTitle + ' <b>' + sellPrice.toFixed(2) + '</b>' + refCur +
+        '（賣出總價 ' + Math.round(sellPrice * shares).toLocaleString() + ' － 賣費 ' + rzSim.sellFee.toLocaleString() + ' － 證交稅 ' + rzSim.sellTax.toLocaleString() +
+        ' ＝ 淨入帳 <b>' + rzSim.netProceeds.toLocaleString() + '</b>）' + holdInfo +
+        ' → 稅後淨損益 <b>' + fmtSignedHtml(rzSim.pnl, false) + ' 元 (' + fmtSignedHtml(rzSim.roi, true) + ')</b>';
+    }} else if (ev.curPrice && ev.pnl !== null) {{
       box.innerHTML = esc(baseTxt) +
         " ｜ 對照市價 <b>" + ev.curPrice.toFixed(2) + "</b>（賣出費 " + ev.sellFee.toLocaleString() + " + 證交稅 " + ev.sellTax.toLocaleString() +
-        "）→ 淨損益 <b>" + fmtSignedHtml(ev.pnl, false) + " (" + fmtSignedHtml(ev.roi, true) + ")</b>";
+        "）→ 未實現淨損益 <b>" + fmtSignedHtml(ev.pnl, false) + " (" + fmtSignedHtml(ev.roi, true) + ")</b>";
     }} else {{
-      box.textContent = baseTxt + " ｜ （此代號尚未載入最新市價，儲存後重掃即自動比對）";
+      box.textContent = baseTxt + " ｜ （未填調整賣價且尚未載入市價；可於上方填入調整賣價直接試算）";
     }}
   }}
 
-  ["pf-code", "pf-price", "pf-shares", "pf-disc", "pf-buyfee", "pf-type", "pf-is-gift"].forEach(function(id) {{
+  ["pf-code", "pf-market", "pf-date", "pf-price", "pf-shares", "pf-disc", "pf-buyfee", "pf-type", "pf-is-gift", "pf-form-div", "pf-form-sell-date", "pf-form-sell-price", "pf-form-sell-fee", "pf-form-sell-tax"].forEach(function(id) {{
     var el = document.getElementById(id);
     if (el) {{ el.addEventListener("input", updatePfPreview); el.addEventListener("change", updatePfPreview); }}
   }});
+  (function bindPfFormQuickBtns() {{
+    var bDate = document.getElementById("pf-form-use-date-px");
+    var bCur = document.getElementById("pf-form-use-cur-px");
+    var bBe = document.getElementById("pf-form-use-be-px");
+    var bClr = document.getElementById("pf-form-clear-sell-btn");
+    if (bDate) bDate.addEventListener("click", function() {{
+      var c = normCodeJs(document.getElementById("pf-code").value);
+      var m = document.getElementById("pf-market").value || "TW";
+      var dt = document.getElementById("pf-form-sell-date").value || new Date().toISOString().slice(0, 10);
+      var hit = lookupCloseByDateJs(c, m, dt);
+      if (hit) {{
+        document.getElementById("pf-form-sell-price").value = hit.price.toFixed(2);
+        updatePfPreview();
+      }} else {{
+        showPfStatus("查無 " + (c || "該標的") + " 於 " + dt + " 之歷史收盤價，請直接手動輸入成交／調整價。", "warn");
+      }}
+    }});
+    if (bCur) bCur.addEventListener("click", function() {{
+      var c = normCodeJs(document.getElementById("pf-code").value);
+      var px = KNOWN_PRICES[c];
+      if (px && px > 0) {{
+        document.getElementById("pf-form-sell-price").value = px.toFixed(2);
+        updatePfPreview();
+      }} else {{
+        showPfStatus("尚無 " + (c || "該標的") + " 之即時市價，請手動輸入。", "warn");
+      }}
+    }});
+    if (bBe) bBe.addEventListener("click", function() {{
+      var bp = parseFloat(document.getElementById("pf-price").value);
+      var sh = parseInt(document.getElementById("pf-shares").value, 10);
+      if (!bp || bp <= 0 || !sh || sh <= 0) {{ showPfStatus("請先輸入購入價格與股數以計算保本價。", "warn"); return; }}
+      var ev = evalLotJs({{
+        code: document.getElementById("pf-code").value,
+        market: document.getElementById("pf-market").value,
+        security_type: document.getElementById("pf-type").value,
+        buy_price: bp, shares: sh,
+        buy_fee: document.getElementById("pf-buyfee").value.trim() || null,
+        fee_discount: parseFloat(document.getElementById("pf-disc").value) || DEFAULT_DISC,
+        cash_dividend: parseInt((document.getElementById("pf-form-div") && document.getElementById("pf-form-div").value) || "0", 10) || 0
+      }});
+      document.getElementById("pf-form-sell-price").value = ev.breakevenTick.toFixed(2);
+      updatePfPreview();
+    }});
+    if (bClr) bClr.addEventListener("click", function() {{
+      ["pf-form-sell-date", "pf-form-sell-price", "pf-form-sell-fee", "pf-form-sell-tax"].forEach(function(id) {{
+        var el = document.getElementById(id); if (el) el.value = "";
+      }});
+      updatePfPreview();
+    }});
+  }})();
 
   function syncPfCodeLookup() {{
     var rawCode = document.getElementById("pf-code").value.trim();
@@ -6759,15 +7074,16 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (l.buy_fee !== null && l.buy_fee !== undefined && l.buy_fee !== "") lines.push('    buy_fee: ' + parseInt(l.buy_fee, 10));
       lines.push('    fee_discount: ' + Number(l.fee_discount || DEFAULT_DISC));
       if (l.is_gift) lines.push('    is_gift: true');
+      if (parseInt(l.cash_dividend, 10) > 0) lines.push('    cash_dividend: ' + parseInt(l.cash_dividend, 10));
       if (l.note) lines.push('    note: "' + String(l.note).replace(/"/g, '\\"') + '"');
     }});
     return lines.join("\\n") + "\\n";
   }}
 
   function pfToCsv(lots) {{
-    var lines = ["lot_id,code,name,market,security_type,buy_date,buy_price,shares,buy_fee,fee_discount,is_gift,note"];
+    var lines = ["lot_id,code,name,market,security_type,buy_date,buy_price,shares,buy_fee,fee_discount,is_gift,cash_dividend,note"];
     lots.forEach(function(l) {{
-      lines.push([l.lot_id || "", l.code, l.name || "", l.market || "TW", l.security_type || "stock", l.buy_date, l.buy_price, l.shares, (l.buy_fee == null ? "" : l.buy_fee), l.fee_discount || DEFAULT_DISC, l.is_gift ? "true" : "false", l.note || ""].join(","));
+      lines.push([l.lot_id || "", l.code, l.name || "", l.market || "TW", l.security_type || "stock", l.buy_date, l.buy_price, l.shares, (l.buy_fee == null ? "" : l.buy_fee), l.fee_discount || DEFAULT_DISC, l.is_gift ? "true" : "false", parseInt(l.cash_dividend, 10) || 0, l.note || ""].join(","));
     }});
     return lines.join("\\n") + "\\n";
   }}
@@ -6821,11 +7137,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (!code || !bp || bp <= 0 || !sh || sh <= 0) return;
       var hit = lookupLocalDir(code);
       var rawFee = (row.buy_fee !== undefined) ? row.buy_fee : row["購入手續費"];
+      var rawMkt = String(row.market || row["市場"] || "TW").toUpperCase();
+      var parsedMkt = hit ? hit.market : (rawMkt === "US" ? "US" : (rawMkt === "TWO" ? "TWO" : "TW"));
       imported.push({{
         lot_id: String(row.lot_id || ("L_" + Date.now().toString(36) + idx)),
+        owner: String(row.owner || row["購買者"] || "自選股1"),
         code: code,
         name: (hit ? hit.name : (row.name || row["名稱"] || code)),
-        market: hit ? hit.market : ((String(row.market || row["市場"] || "TW").toUpperCase() === "TWO") ? "TWO" : "TW"),
+        market: parsedMkt,
         security_type: row.security_type || (hit ? hit.security_type : (code.startsWith("00") ? "etf" : "stock")),
         buy_date: String(row.buy_date || row["購入日期"] || new Date().toISOString().slice(0, 10)).slice(0, 10),
         buy_price: bp,
@@ -6833,6 +7152,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         buy_fee: (rawFee === null || rawFee === undefined || String(rawFee).trim() === "") ? null : Math.max(0, parseInt(String(rawFee).replace(/,/g, ""), 10) || 0),
         fee_discount: (row.fee_discount !== null && row.fee_discount !== undefined && String(row.fee_discount).trim() !== "") ? parseFloat(row.fee_discount) : DEFAULT_DISC,
         is_gift: (row.is_gift === true || String(row.is_gift || row["贈與"] || "").trim().toLowerCase() === "true" || String(row.is_gift || "").trim() === "1"),
+        cash_dividend: Math.max(0, parseInt(String(row.cash_dividend || row["已領股利"] || "0").replace(/,/g, ""), 10) || 0),
         note: String(row.note || row["備註"] || "")
       }});
     }});
@@ -6842,6 +7162,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   var pfEditingIdx = -1;
   var pfSellingIdx = -1;
+  var pfRzEditingIdx = -1;
   var activePfModalTab = "holdings";
 
   function pfBookToYaml() {{
@@ -6866,6 +7187,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (t.sell_fee !== null && t.sell_fee !== undefined && t.sell_fee !== "") out += '    sell_fee: ' + parseInt(t.sell_fee, 10) + '\\n';
         if (t.sell_tax !== null && t.sell_tax !== undefined && t.sell_tax !== "") out += '    sell_tax: ' + parseInt(t.sell_tax, 10) + '\\n';
         out += '    fee_discount: ' + Number(t.fee_discount !== undefined && t.fee_discount !== null ? t.fee_discount : DEFAULT_DISC) + '\\n';
+        if (parseInt(t.cash_dividend, 10) > 0) out += '    cash_dividend: ' + parseInt(t.cash_dividend, 10) + '\\n';
         if (t.note) out += '    note: "' + String(t.note).replace(/"/g, '\\"') + '"\\n';
       }});
     }}
@@ -6887,13 +7209,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   }}
 
   function pfRealizedToCsv(trades) {{
-    var lines = ["trade_id,owner,code,name,market,security_type,buy_date,sell_date,buy_price,sell_price,shares,total_cost,net_proceeds,fee_and_tax,realized_net_pnl,realized_roi_pct,note"];
+    var lines = ["trade_id,owner,code,name,market,security_type,buy_date,sell_date,buy_price,sell_price,shares,total_cost,net_proceeds,fee_and_tax,cash_dividend,realized_net_pnl,realized_roi_pct,note"];
     (trades || []).forEach(function(t) {{
       var ev = evalRealizedJs(t);
       lines.push([
-        t.trade_id || "", ev.owner, ev.code, ev.name, t.market || "TW", t.security_type || "stock",
+        t.trade_id || "", ev.owner, ev.code, ev.name, ev.market || "TW", ev.secType || "stock",
         ev.buyDate, ev.sellDate, ev.buyPrice, ev.sellPrice, ev.shares,
-        ev.totalCost, ev.netProceeds, ev.feeAndTax, ev.pnl, ev.roi.toFixed(2), ev.note || ""
+        ev.totalCost, ev.netProceeds, ev.feeAndTax, ev.cashDividend || 0, ev.pnl, ev.roi.toFixed(2), ev.note || ""
       ].join(","));
     }});
     return lines.join("\\n") + "\\n";
@@ -6958,12 +7280,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         var sh = parseInt(String(r.shares || "").replace(/,/g, ""), 10);
         if (!c || !bp || bp <= 0 || !sp || sp <= 0 || !sh || sh <= 0) return;
         var hit = lookupLocalDir(c);
+        var rMktRaw = String(r.market || "TW").toUpperCase();
+        var rMkt = hit ? hit.market : (rMktRaw === "US" ? "US" : (rMktRaw === "TWO" ? "TWO" : "TW"));
         outRz.push({{
           trade_id: String(r.trade_id || ("R_" + Date.now().toString(36) + idx)),
           owner: String(r.owner || "自選股1"),
           code: c,
           name: hit ? hit.name : String(r.name || c),
-          market: hit ? hit.market : (String(r.market || "TW").toUpperCase() === "TWO" ? "TWO" : "TW"),
+          market: rMkt,
           security_type: r.security_type || (hit ? hit.security_type : (c.indexOf("00") === 0 ? "etf" : "stock")),
           buy_date: String(r.buy_date || "").slice(0, 10) || new Date().toISOString().slice(0, 10),
           sell_date: String(r.sell_date || "").slice(0, 10) || new Date().toISOString().slice(0, 10),
@@ -6974,6 +7298,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           sell_fee: (r.sell_fee === null || r.sell_fee === undefined || String(r.sell_fee).trim() === "") ? null : parseInt(r.sell_fee, 10),
           sell_tax: (r.sell_tax === null || r.sell_tax === undefined || String(r.sell_tax).trim() === "") ? null : parseInt(r.sell_tax, 10),
           fee_discount: (r.fee_discount !== null && r.fee_discount !== undefined && String(r.fee_discount).trim() !== "") ? parseFloat(r.fee_discount) : DEFAULT_DISC,
+          cash_dividend: Math.max(0, parseInt(String(r.cash_dividend || "0").replace(/,/g, ""), 10) || 0),
           note: String(r.note || "")
         }});
       }});
@@ -7050,9 +7375,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var sellPrice = parseFloat(document.getElementById("pf-sell-price").value);
     var sellShares = parseInt(document.getElementById("pf-sell-shares").value, 10);
     var sellFeeRaw = document.getElementById("pf-sell-fee").value.trim();
+    var sellTaxRaw = document.getElementById("pf-sell-tax") ? document.getElementById("pf-sell-tax").value.trim() : "";
+    var sellDivRaw = document.getElementById("pf-sell-div") ? document.getElementById("pf-sell-div").value.trim() : "";
+    var sellDiv = Math.max(0, parseInt(sellDivRaw, 10) || 0);
     var sellDate = document.getElementById("pf-sell-date").value || new Date().toISOString().slice(0, 10);
+
+    updateDateCloseHintJs(evLot.code, evLot.market, sellDate, "pf-sell-date-hint");
+
     if (!sellPrice || sellPrice <= 0 || !sellShares || sellShares <= 0) {{
-      box.textContent = "請輸入有效賣出價格與股數（可賣上限 " + evLot.shares.toLocaleString() + " 股）。";
+      box.textContent = "請輸入有效賣出價格（實際或調整價）與股數（可賣上限 " + evLot.shares.toLocaleString() + " 股）。";
       return;
     }}
     if (sellShares > evLot.shares) {{
@@ -7064,22 +7395,25 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var allocBuyFee = (sellShares === evLot.shares) ? evLot.buyFee : Math.round(evLot.buyFee * ratio);
     var totalCost = allocBuyGross + allocBuyFee;
     var sellGross = Math.round(sellPrice * sellShares);
+    var isUs = String(evLot.market || "TW").toUpperCase() === "US";
     var sellFee = (sellFeeRaw === "") ? calcFeeJs(sellGross, evLot.disc, sellShares) : Math.max(0, parseInt(sellFeeRaw, 10) || 0);
-    var sellTax = Math.floor(sellGross * calcTaxRateJs(evLot.secType));
+    var sellTax = (sellTaxRaw === "") ? (isUs ? 0 : Math.floor(sellGross * calcTaxRateJs(evLot.secType))) : Math.max(0, parseInt(sellTaxRaw, 10) || 0);
     var netProceeds = sellGross - sellFee - sellTax;
-    var pnl = netProceeds - totalCost;
+    var pnl = netProceeds - totalCost + sellDiv;
     var roi = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
     var remain = evLot.shares - sellShares;
-    var holdDaysTxt = "";
-    if (lot.buy_date && sellDate) {{
-      var dDiff = Math.round((new Date(sellDate + "T00:00:00") - new Date(String(lot.buy_date).slice(0, 10) + "T00:00:00")) / 86400000);
-      if (isFinite(dDiff) && dDiff >= 0) holdDaysTxt = " ｜ 持有 " + dDiff + " 天";
-    }}
+    var holdDays = calcHoldingDaysJs(lot.buy_date, sellDate);
+    var cagrPct = (holdDays !== null) ? calcAnnualizedRoiJs(roi, holdDays) : null;
+    var holdDaysTxt = (holdDays !== null) ? (" ｜ 持有 " + holdDays + " 天" + (cagrPct !== null ? (" · " + fmtCagrTagJs(cagrPct, holdDays)) : "")) : "";
+    var divNote = sellDiv > 0 ? (' ＋ 已領股利調整 <b>+' + sellDiv.toLocaleString() + '</b>') : "";
+    var refCur = (evLot.curPrice && Math.abs(evLot.curPrice - sellPrice) > 0.005)
+      ? (' <span class="dim">（市價參考 ' + evLot.curPrice.toFixed(2) + '，非強制套用）</span>')
+      : "";
     box.innerHTML =
       '分攤買進成本 <b>' + totalCost.toLocaleString() + '</b> (含買費 ' + allocBuyFee.toLocaleString() + ')' +
-      ' ｜ 賣出總價 <b>' + sellGross.toLocaleString() + '</b>' +
+      ' ｜ 賣出總價 <b>' + sellGross.toLocaleString() + '</b> (@ ' + sellPrice.toFixed(2) + ')' + refCur +
       ' ｜ 賣費 ' + sellFee.toLocaleString() + ' ＋ 證交稅 ' + sellTax.toLocaleString() +
-      ' ｜ 淨入帳 <b>' + netProceeds.toLocaleString() + '</b>' + holdDaysTxt +
+      ' ｜ 淨入帳 <b>' + netProceeds.toLocaleString() + '</b>' + divNote + holdDaysTxt +
       '<br>👉 預估稅後已實現淨損益：<b>' + fmtSignedHtml(pnl, false) + ' 元</b>（<b>' + fmtSignedHtml(roi, true) + '</b>）' +
       (remain > 0 ? (' ｜ 賣出後剩餘庫存 <b>' + remain.toLocaleString() + ' 股</b>') : ' ｜ <span style="color:var(--accent-hi);">全數出清並結轉至已實現損益</span>');
   }}
@@ -7097,12 +7431,22 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       hdr.innerHTML = '📤 賣出結算：<b>' + esc(ev.name) + ' ' + esc(ev.code) + '.' + esc(ev.market) + '</b>' +
         ' <span class="small dim">（帳戶：' + esc(lot.owner || "自選股1") + '｜買價 ' + ev.buyPrice.toFixed(2) + '｜保本 ' + ev.breakevenTick.toFixed(2) + '｜可賣 ' + ev.shares.toLocaleString() + ' 股）</span>';
     }}
-    document.getElementById("pf-sell-date").value = new Date().toISOString().slice(0, 10);
-    document.getElementById("pf-sell-price").value = (ev.curPrice && ev.curPrice > 0) ? ev.curPrice.toFixed(2) : ev.buyPrice.toFixed(2);
+    var todayStr = new Date().toISOString().slice(0, 10);
+    document.getElementById("pf-sell-date").value = todayStr;
+    var dtHit = lookupCloseByDateJs(ev.code, ev.market, todayStr);
+    var initPx = dtHit ? dtHit.price : ((ev.curPrice && ev.curPrice > 0) ? ev.curPrice : ev.buyPrice);
+    document.getElementById("pf-sell-price").value = initPx.toFixed(2);
     document.getElementById("pf-sell-shares").value = String(ev.shares);
     document.getElementById("pf-sell-fee").value = "";
+    var taxEl = document.getElementById("pf-sell-tax");
+    if (taxEl) taxEl.value = "";
+    var divEl = document.getElementById("pf-sell-div");
+    if (divEl) divEl.value = (ev.cashDividend > 0) ? String(ev.cashDividend) : "";
     document.getElementById("pf-sell-note").value = "";
-    if (panel) panel.style.display = "";
+    if (panel) {{
+      panel.style.display = "";
+      if (panel.scrollIntoView) panel.scrollIntoView({{ behavior: "smooth", block: "nearest" }});
+    }}
     renderPfTable();
     updatePfSellPreview();
     var spEl = document.getElementById("pf-sell-price");
@@ -7117,8 +7461,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var sellPrice = parseFloat(document.getElementById("pf-sell-price").value);
     var sellShares = parseInt(document.getElementById("pf-sell-shares").value, 10);
     var sellFeeRaw = document.getElementById("pf-sell-fee").value.trim();
+    var sellTaxRaw = document.getElementById("pf-sell-tax") ? document.getElementById("pf-sell-tax").value.trim() : "";
+    var sellDivRaw = document.getElementById("pf-sell-div") ? document.getElementById("pf-sell-div").value.trim() : "";
+    var sellDiv = Math.max(0, parseInt(sellDivRaw, 10) || 0);
     var sellNote = (document.getElementById("pf-sell-note").value || "").trim();
-    if (!sellPrice || sellPrice <= 0) {{ showPfStatus("請輸入有效賣出價格。", "warn"); return; }}
+    if (!sellPrice || sellPrice <= 0) {{ showPfStatus("請輸入有效賣出價格（實際／調整價）。", "warn"); return; }}
     if (!sellShares || sellShares <= 0 || sellShares > evLot.shares) {{
       showPfStatus("賣出股數須介於 1 ～ " + evLot.shares.toLocaleString() + " 股之間。", "warn");
       return;
@@ -7126,8 +7473,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var ratio = sellShares / Math.max(evLot.shares, 1);
     var allocBuyFee = (sellShares === evLot.shares) ? evLot.buyFee : Math.round(evLot.buyFee * ratio);
     var sellGross = Math.round(sellPrice * sellShares);
+    var isUs = String(evLot.market || "TW").toUpperCase() === "US";
     var sellFee = (sellFeeRaw === "") ? calcFeeJs(sellGross, evLot.disc, sellShares) : Math.max(0, parseInt(sellFeeRaw, 10) || 0);
-    var sellTax = Math.floor(sellGross * calcTaxRateJs(evLot.secType));
+    var sellTax = (sellTaxRaw === "") ? (isUs ? 0 : Math.floor(sellGross * calcTaxRateJs(evLot.secType))) : Math.max(0, parseInt(sellTaxRaw, 10) || 0);
     var combinedNote = [lot.note || "", sellNote].filter(Boolean).join("｜");
     var rzObj = {{
       trade_id: "R_" + Date.now().toString(36),
@@ -7145,6 +7493,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       sell_fee: sellFee,
       sell_tax: sellTax,
       fee_discount: evLot.disc,
+      cash_dividend: sellDiv,
       note: combinedNote || (sellShares < evLot.shares ? "部分賣出" : "全數出清")
     }};
     var rzEv = evalRealizedJs(rzObj);
@@ -7156,6 +7505,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (lot.buy_fee !== null && lot.buy_fee !== undefined && lot.buy_fee !== "") {{
         lot.buy_fee = Math.max(0, Number(lot.buy_fee) - allocBuyFee);
       }}
+      if (parseInt(lot.cash_dividend, 10) > 0 && sellDiv > 0) {{
+        lot.cash_dividend = Math.max(0, parseInt(lot.cash_dividend, 10) - sellDiv);
+      }}
     }}
     cancelSellHoldingLot();
     saveLocalDraft();
@@ -7164,10 +7516,58 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     renderPfRealizedTable();
     renderMainPortfolioSection();
     showPfStatus(
-      "✓ 已賣出 " + evLot.name + " (" + evLot.code + ") " + sellShares.toLocaleString() + " 股 @ " + sellPrice.toFixed(2) +
-      "，已實現淨損益 " + (rzEv.pnl >= 0 ? "+" : "") + rzEv.pnl.toLocaleString() + " 元 (" + (rzEv.roi >= 0 ? "+" : "") + rzEv.roi.toFixed(2) + "%)！",
+      "✓ 已於 " + sellDate + " 賣出 " + evLot.name + " (" + evLot.code + ") " + sellShares.toLocaleString() + " 股 @ " + sellPrice.toFixed(2) +
+      "，稅後已實現淨損益 " + (rzEv.pnl >= 0 ? "+" : "") + rzEv.pnl.toLocaleString() + " 元 (" + (rzEv.roi >= 0 ? "+" : "") + rzEv.roi.toFixed(2) + "%)！",
       "ok"
     );
+  }}
+
+  function resetPfRzEditForm() {{
+    pfRzEditingIdx = -1;
+    var todayStr = new Date().toISOString().slice(0, 10);
+    setOwnerSelectValueJs("pf-rz-owner", (activePfOwner && activePfOwner !== "all") ? activePfOwner : (DEFAULT_OWNERS[0] || "自選股1"));
+    ["pf-rz-code", "pf-rz-name", "pf-rz-buy-price", "pf-rz-sell-price", "pf-rz-buy-fee", "pf-rz-sell-fee", "pf-rz-sell-tax", "pf-rz-div", "pf-rz-note"].forEach(function(id) {{
+      var el = document.getElementById(id); if (el) el.value = "";
+    }});
+    var mEl = document.getElementById("pf-rz-market"); if (mEl) mEl.value = "TW";
+    var tEl = document.getElementById("pf-rz-type"); if (tEl) tEl.value = "stock";
+    var bdEl = document.getElementById("pf-rz-buy-date"); if (bdEl) bdEl.value = todayStr;
+    var sdEl = document.getElementById("pf-rz-sell-date"); if (sdEl) sdEl.value = todayStr;
+    var shEl = document.getElementById("pf-rz-shares"); if (shEl) shEl.value = "1000";
+    var dEl = document.getElementById("pf-rz-disc"); if (dEl) dEl.value = String(DEFAULT_DISC);
+    var btn = document.getElementById("pf-rz-add-btn"); if (btn) btn.textContent = "＋ 登錄已實現賣出";
+    var cBtn = document.getElementById("pf-rz-cancel-edit-btn"); if (cBtn) cBtn.style.display = "none";
+    updatePfRzPreview();
+  }}
+
+  function startEditRealizedTrade(idx) {{
+    if (isNaN(idx) || !realizedTrades[idx]) return;
+    var t = realizedTrades[idx];
+    pfRzEditingIdx = idx;
+    setPfModalTab("realized");
+    setOwnerSelectValueJs("pf-rz-owner", t.owner || DEFAULT_OWNERS[0] || "自選股1");
+    document.getElementById("pf-rz-code").value = t.code || "";
+    document.getElementById("pf-rz-name").value = t.name || "";
+    var mEl = document.getElementById("pf-rz-market"); if (mEl) mEl.value = t.market || "TW";
+    var tEl = document.getElementById("pf-rz-type"); if (tEl) tEl.value = t.security_type || "stock";
+    document.getElementById("pf-rz-buy-date").value = String(t.buy_date || "").slice(0, 10);
+    document.getElementById("pf-rz-sell-date").value = String(t.sell_date || "").slice(0, 10);
+    document.getElementById("pf-rz-buy-price").value = t.buy_price !== undefined ? String(t.buy_price) : "";
+    document.getElementById("pf-rz-sell-price").value = t.sell_price !== undefined ? String(t.sell_price) : "";
+    document.getElementById("pf-rz-shares").value = t.shares !== undefined ? String(t.shares) : "1000";
+    document.getElementById("pf-rz-disc").value = (t.fee_discount !== undefined && t.fee_discount !== null) ? String(t.fee_discount) : String(DEFAULT_DISC);
+    var bfEl = document.getElementById("pf-rz-buy-fee"); if (bfEl) bfEl.value = (t.buy_fee !== null && t.buy_fee !== undefined && t.buy_fee !== "") ? String(t.buy_fee) : "";
+    var sfEl = document.getElementById("pf-rz-sell-fee"); if (sfEl) sfEl.value = (t.sell_fee !== null && t.sell_fee !== undefined && t.sell_fee !== "") ? String(t.sell_fee) : "";
+    var stEl = document.getElementById("pf-rz-sell-tax"); if (stEl) stEl.value = (t.sell_tax !== null && t.sell_tax !== undefined && t.sell_tax !== "") ? String(t.sell_tax) : "";
+    var dvEl = document.getElementById("pf-rz-div"); if (dvEl) dvEl.value = (parseInt(t.cash_dividend, 10) > 0) ? String(parseInt(t.cash_dividend, 10)) : "";
+    document.getElementById("pf-rz-note").value = t.note || "";
+    var btn = document.getElementById("pf-rz-add-btn"); if (btn) btn.textContent = "💾 儲存已實現修改";
+    var cBtn = document.getElementById("pf-rz-cancel-edit-btn"); if (cBtn) cBtn.style.display = "";
+    renderPfRealizedTable();
+    updatePfRzPreview();
+    showPfStatus("✏️ 正在編輯第 " + (idx + 1) + " 筆已實現賣出（" + (t.code || "") + " " + (t.name || "") + "），修改完成後請點「💾 儲存已實現修改」。", "ok");
+    var spEl = document.getElementById("pf-rz-sell-price");
+    if (spEl && spEl.focus) {{ spEl.focus(); spEl.select(); }}
   }}
 
   function renderPfRealizedTable() {{
@@ -7175,27 +7575,26 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     renderPfModalKpiBar();
     if (!tbody) return;
     if (!realizedTrades.length) {{
-      tbody.innerHTML = '<tr><td colspan="10" class="dim" style="text-align:center;">尚無已實現賣出紀錄；可在「庫存持股」點選「賣出」，或於上方直接登錄買賣紀錄。</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="dim" style="text-align:center;">尚無已實現賣出紀錄；可在「庫存持股」點選「賣出」或填入賣出日期／賣價直接結算，或於上方登錄。</td></tr>';
       return;
     }}
     tbody.innerHTML = realizedTrades.map(function(t, idx) {{
       var ev = evalRealizedJs(t);
-      var holdDaysTxt = "";
-      if (ev.buyDate && ev.sellDate) {{
-        var dd = Math.round((new Date(ev.sellDate + "T00:00:00") - new Date(ev.buyDate + "T00:00:00")) / 86400000);
-        if (isFinite(dd) && dd >= 0) holdDaysTxt = " (" + dd + "天)";
-      }}
-      return '<tr>' +
+      var holdDaysTxt = (ev.holdDays !== null) ? (" (" + ev.holdDays + "天)") : "";
+      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:10.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var cagrSub = (ev.cagrPct !== null) ? ('<div class="small">' + fmtCagrTagJs(ev.cagrPct, ev.holdDays) + '</div>') : '';
+      var rowCls = (idx === pfRzEditingIdx) ? ' class="pf-editing-row"' : '';
+      return '<tr' + rowCls + '>' +
         '<td class="l mono small">' + esc(ev.buyDate) + ' → ' + esc(ev.sellDate) + holdDaysTxt + '<div class="dim">' + esc(ev.owner) + '</div></td>' +
-        '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim">' + esc(ev.code) + '</span>' + (ev.note ? '<div class="small dim">' + esc(ev.note) + '</div>' : '') + '</td>' +
+        '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim">' + esc(ev.code) + '.' + esc(ev.market) + '</span>' + divBadge + (ev.note ? '<div class="small dim">' + esc(ev.note) + '</div>' : '') + '</td>' +
         '<td class="mono">' + ev.shares.toLocaleString() + '</td>' +
-        '<td class="mono">' + ev.buyPrice.toFixed(2) + ' → ' + ev.sellPrice.toFixed(2) + '</td>' +
+        '<td class="mono">' + ev.buyPrice.toFixed(2) + ' → <b>' + ev.sellPrice.toFixed(2) + '</b></td>' +
         '<td class="mono">' + ev.totalCost.toLocaleString() + '</td>' +
         '<td class="mono">' + ev.netProceeds.toLocaleString() + '</td>' +
-        '<td class="mono dim">' + ev.feeAndTax.toLocaleString() + '</td>' +
+        '<td class="mono dim" title="買費 ' + ev.buyFee + ' + 賣費 ' + ev.sellFee + ' + 稅 ' + ev.sellTax + '">' + ev.feeAndTax.toLocaleString() + '</td>' +
         '<td class="mono"><b>' + fmtSignedHtml(ev.pnl, false) + '</b></td>' +
-        '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b></td>' +
-        '<td><button type="button" class="btn danger wl-sort-btn" data-pf-rz-del="' + idx + '">移除</button></td>' +
+        '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b>' + cagrSub + '</td>' +
+        '<td style="white-space:nowrap;"><button type="button" class="btn wl-sort-btn" data-pf-rz-edit="' + idx + '" title="編輯此筆已實現賣出日期、調整價與稅費">編輯</button> <button type="button" class="btn danger wl-sort-btn" data-pf-rz-del="' + idx + '">移除</button></td>' +
         '</tr>';
     }}).join("");
   }}
@@ -7203,33 +7602,52 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   function updatePfRzPreview() {{
     var box = document.getElementById("pf-rz-preview");
     if (!box) return;
+    var code = normCodeJs(document.getElementById("pf-rz-code").value || "");
+    var mkt = document.getElementById("pf-rz-market") ? document.getElementById("pf-rz-market").value : "TW";
+    var bd = document.getElementById("pf-rz-buy-date").value || "";
+    var sd = document.getElementById("pf-rz-sell-date").value || "";
     var bp = parseFloat(document.getElementById("pf-rz-buy-price").value);
     var sp = parseFloat(document.getElementById("pf-rz-sell-price").value);
     var sh = parseInt(document.getElementById("pf-rz-shares").value, 10);
     var disc = parseFloat(document.getElementById("pf-rz-disc").value);
     var secType = document.getElementById("pf-rz-type").value;
+    var bfRaw = document.getElementById("pf-rz-buy-fee") ? document.getElementById("pf-rz-buy-fee").value.trim() : "";
+    var sfRaw = document.getElementById("pf-rz-sell-fee") ? document.getElementById("pf-rz-sell-fee").value.trim() : "";
+    var stRaw = document.getElementById("pf-rz-sell-tax") ? document.getElementById("pf-rz-sell-tax").value.trim() : "";
+    var dvRaw = document.getElementById("pf-rz-div") ? document.getElementById("pf-rz-div").value.trim() : "";
+
+    updateDateCloseHintJs(code, mkt, sd, "pf-rz-sell-date-hint");
+
     if (!bp || bp <= 0 || !sp || sp <= 0 || !sh || sh <= 0) {{
-      box.textContent = "輸入買進價、賣出價與股數後，即時精算雙邊手續費、證交稅、稅後已實現淨損益與報酬率。";
+      box.textContent = "輸入買進價、賣出調整價與股數後，即時精算雙邊手續費、證交稅、含息調整、持有天數與年化報酬率（CAGR）。";
       return;
     }}
     var ev = evalRealizedJs({{
-      code: document.getElementById("pf-rz-code").value || "",
+      code: code,
+      market: mkt,
       security_type: secType,
+      buy_date: bd,
+      sell_date: sd,
       buy_price: bp,
       sell_price: sp,
       shares: sh,
-      fee_discount: isNaN(disc) ? DEFAULT_DISC : disc
+      buy_fee: bfRaw === "" ? null : Math.max(0, parseInt(bfRaw, 10) || 0),
+      sell_fee: sfRaw === "" ? null : Math.max(0, parseInt(sfRaw, 10) || 0),
+      sell_tax: stRaw === "" ? null : Math.max(0, parseInt(stRaw, 10) || 0),
+      fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
+      cash_dividend: Math.max(0, parseInt(dvRaw, 10) || 0)
     }});
+    var divTxt = ev.cashDividend > 0 ? (' ＋ 股利 <b>+' + ev.cashDividend.toLocaleString() + '</b>') : '';
+    var holdTxt = (ev.holdDays !== null) ? (' ｜ 持有 ' + ev.holdDays + ' 天' + (ev.cagrPct !== null ? (' · ' + fmtCagrTagJs(ev.cagrPct, ev.holdDays)) : '')) : '';
     box.innerHTML =
-      '買進總成本 <b>' + ev.totalCost.toLocaleString() + '</b> ｜ 賣出淨入帳 <b>' + ev.netProceeds.toLocaleString() + '</b>' +
-      ' ｜ 雙邊費＋稅 ' + ev.feeAndTax.toLocaleString() +
-      ' ｜ 👉 稅後已實現淨損益：<b>' + fmtSignedHtml(ev.pnl, false) + ' 元</b>（<b>' + fmtSignedHtml(ev.roi, true) + '</b>）';
+      '買進總成本 <b>' + ev.totalCost.toLocaleString() + '</b> (買費 ' + ev.buyFee.toLocaleString() + ') ｜ 賣出淨入帳 <b>' + ev.netProceeds.toLocaleString() + '</b>' +
+      ' (賣費 ' + ev.sellFee.toLocaleString() + ' + 稅 ' + ev.sellTax.toLocaleString() + ')' + divTxt + holdTxt +
+      '<br>👉 稅後已實現淨損益：<b>' + fmtSignedHtml(ev.pnl, false) + ' 元</b>（<b>' + fmtSignedHtml(ev.roi, true) + '</b>）';
   }}
 
   function resetPfEditForm() {{
     pfEditingIdx = -1;
-    var ownEl = document.getElementById("pf-owner");
-    if (ownEl) ownEl.value = (activePfOwner && activePfOwner !== "all") ? activePfOwner : (DEFAULT_OWNERS[0] || "自選股1");
+    setOwnerSelectValueJs("pf-owner", (activePfOwner && activePfOwner !== "all") ? activePfOwner : (DEFAULT_OWNERS[0] || "自選股1"));
     document.getElementById("pf-code").value = "";
     document.getElementById("pf-name").value = "";
     document.getElementById("pf-market").value = "TW";
@@ -7240,6 +7658,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     document.getElementById("pf-disc").value = String(DEFAULT_DISC);
     document.getElementById("pf-buyfee").value = "";
     document.getElementById("pf-note").value = "";
+    ["pf-form-div", "pf-form-sell-date", "pf-form-sell-price", "pf-form-sell-fee", "pf-form-sell-tax"].forEach(function(id) {{
+      var el = document.getElementById(id); if (el) el.value = "";
+    }});
     var isGiftEl = document.getElementById("pf-is-gift");
     if (isGiftEl) isGiftEl.checked = false;
     var addBtn = document.getElementById("pf-add-btn");
@@ -7253,8 +7674,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (isNaN(idx) || !holdings[idx]) return;
     var l = holdings[idx];
     pfEditingIdx = idx;
-    var ownEl = document.getElementById("pf-owner");
-    if (ownEl) ownEl.value = l.owner || DEFAULT_OWNERS[0] || "自選股1";
+    setOwnerSelectValueJs("pf-owner", l.owner || DEFAULT_OWNERS[0] || "自選股1");
     document.getElementById("pf-code").value = l.code || "";
     document.getElementById("pf-name").value = l.name || "";
     document.getElementById("pf-market").value = l.market || "TW";
@@ -7264,6 +7684,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     document.getElementById("pf-shares").value = l.shares !== undefined ? String(l.shares) : "1000";
     document.getElementById("pf-disc").value = (l.fee_discount !== undefined && l.fee_discount !== null) ? String(l.fee_discount) : String(DEFAULT_DISC);
     document.getElementById("pf-buyfee").value = (l.buy_fee !== null && l.buy_fee !== undefined && l.buy_fee !== "") ? String(l.buy_fee) : "";
+    var fDiv = document.getElementById("pf-form-div");
+    if (fDiv) fDiv.value = (parseInt(l.cash_dividend, 10) > 0) ? String(parseInt(l.cash_dividend, 10)) : "";
+    ["pf-form-sell-date", "pf-form-sell-price", "pf-form-sell-fee", "pf-form-sell-tax"].forEach(function(id) {{
+      var el = document.getElementById(id); if (el) el.value = "";
+    }});
     document.getElementById("pf-note").value = l.note || "";
     var isGiftEl = document.getElementById("pf-is-gift");
     if (isGiftEl) isGiftEl.checked = !!l.is_gift;
@@ -7273,7 +7698,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (cancelBtn) cancelBtn.style.display = "";
     renderPfTable();
     updatePfPreview();
-    showPfStatus("✏️ 正在編輯第 " + (idx + 1) + " 筆持股（" + (l.code || "") + " " + (l.name || "") + "），修改完成後請點「💾 儲存修改」。", "ok");
+    showPfStatus("✏️ 正在編輯第 " + (idx + 1) + " 筆持股（" + (l.code || "") + " " + (l.name || "") + "），修改完成後請點「💾 儲存修改」（或填入賣出日期＋調整價直接結算）。", "ok");
     var codeEl = document.getElementById("pf-price");
     if (codeEl && codeEl.focus) codeEl.focus();
   }}
@@ -7291,10 +7716,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         ? ((ev.sellFee + ev.sellTax).toLocaleString() + '<div class="small dim">' + ev.sellFee + '+' + ev.sellTax + '</div>')
         : '<span class="dim">–</span>';
       var giftTag = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 4px;font-size:10.5px;">🎁贈與</span>' : '';
+      var divTag = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:10.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
       var rowCls = (idx === pfSellingIdx) ? ' class="pf-selling-row"' : ((idx === pfEditingIdx) ? ' class="pf-editing-row"' : '');
       return '<tr' + rowCls + '>' +
         '<td class="l mono">' + esc(l.buy_date) + (l.owner ? '<div class="small dim">' + esc(l.owner) + '</div>' : '') + '</td>' +
-        '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim">' + esc(ev.code) + '.' + esc(ev.market) + '</span>' + giftTag + '</td>' +
+        '<td class="l"><b>' + esc(ev.name) + '</b> <span class="mono dim">' + esc(ev.code) + '.' + esc(ev.market) + '</span>' + giftTag + divTag + '</td>' +
         '<td class="mono">' + ev.shares.toLocaleString() + '</td>' +
         '<td class="mono">' + ev.buyPrice.toFixed(2) + '<div class="small dim" title="理論兩平 ' + ev.breakeven.toFixed(2) + '">保本 ' + ev.breakevenTick.toFixed(2) + '</div></td>' +
         '<td class="mono">' + ev.buyFee.toLocaleString() + '<div class="small dim">' + (ev.isAutoFee ? '自動' : '實付') + '</div></td>' +
@@ -7302,23 +7728,18 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         '<td class="mono dim">' + exitTxt + '</td>' +
         '<td class="mono"><b>' + fmtSignedHtml(ev.pnl, false) + '</b></td>' +
         '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b></td>' +
-        '<td style="white-space:nowrap;"><button type="button" class="btn sell-btn wl-sort-btn" data-pf-sell="' + idx + '" title="賣出此筆持股並結算已實現損益（支援部分或全數賣出）">賣出</button> <button type="button" class="btn wl-sort-btn" data-pf-edit="' + idx + '" title="編輯此筆持股紀錄">編輯</button> <button type="button" class="btn danger wl-sort-btn" data-pf-del="' + idx + '">移除</button></td>' +
+        '<td style="white-space:nowrap;"><button type="button" class="btn sell-btn wl-sort-btn" data-pf-sell="' + idx + '" title="賣出此筆持股並結算已實現損益（支援調整賣價、部分或全數賣出）">賣出</button> <button type="button" class="btn wl-sort-btn" data-pf-edit="' + idx + '" title="編輯此筆持股紀錄">編輯</button> <button type="button" class="btn danger wl-sort-btn" data-pf-del="' + idx + '">移除</button></td>' +
         '</tr>';
     }}).join("");
   }}
 
   var pfModal = document.getElementById("pf-modal");
-  function openPfModal(sellLotIdxOpt) {{
+  function openPfModal(sellLotIdxOpt, editRzIdxOpt) {{
     normalizeLotNames(holdings);
+    syncGroupDatalist();
     resetPfEditForm();
+    resetPfRzEditForm();
     cancelSellHoldingLot();
-    var todayStr = new Date().toISOString().slice(0, 10);
-    var rzBd = document.getElementById("pf-rz-buy-date");
-    var rzSd = document.getElementById("pf-rz-sell-date");
-    if (rzBd && !rzBd.value) rzBd.value = todayStr;
-    if (rzSd && !rzSd.value) rzSd.value = todayStr;
-    var rzOwn = document.getElementById("pf-rz-owner");
-    if (rzOwn) rzOwn.value = (activePfOwner && activePfOwner !== "all") ? activePfOwner : (DEFAULT_OWNERS[0] || "自選股1");
     setPfModalTab("holdings");
     renderPfTable();
     renderPfRealizedTable();
@@ -7326,6 +7747,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     pfModal.classList.add("open");
     if (typeof sellLotIdxOpt === "number" && sellLotIdxOpt >= 0 && holdings[sellLotIdxOpt]) {{
       startSellHoldingLot(sellLotIdxOpt);
+    }} else if (typeof editRzIdxOpt === "number" && editRzIdxOpt >= 0 && realizedTrades[editRzIdxOpt]) {{
+      startEditRealizedTrade(editRzIdxOpt);
     }}
     holdings.forEach(function(l) {{
       if (!KNOWN_PRICES[l.code]) {{
@@ -7334,8 +7757,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }});
   }}
   document.getElementById("open-pf-btn").addEventListener("click", function() {{ openPfModal(); }});
-  document.getElementById("close-pf-btn").addEventListener("click", function() {{ resetPfEditForm(); cancelSellHoldingLot(); pfModal.classList.remove("open"); }});
-  pfModal.addEventListener("click", function(e) {{ if (e.target === pfModal) {{ resetPfEditForm(); cancelSellHoldingLot(); pfModal.classList.remove("open"); }} }});
+  document.getElementById("close-pf-btn").addEventListener("click", function() {{ resetPfEditForm(); resetPfRzEditForm(); cancelSellHoldingLot(); pfModal.classList.remove("open"); }});
+  pfModal.addEventListener("click", function(e) {{ if (e.target === pfModal) {{ resetPfEditForm(); resetPfRzEditForm(); cancelSellHoldingLot(); pfModal.classList.remove("open"); }} }});
   var pfCancelEditBtn = document.getElementById("pf-cancel-edit-btn");
   if (pfCancelEditBtn) {{
     pfCancelEditBtn.addEventListener("click", function() {{
@@ -7347,7 +7770,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   document.getElementById("pf-add-btn").addEventListener("click", function() {{
     var ownEl = document.getElementById("pf-owner");
-    var owner = (ownEl && ownEl.value.trim()) ? ownEl.value.trim() : (DEFAULT_OWNERS[0] || "自選股1");
+    var rawOwn = (ownEl && ownEl.value.trim() && ownEl.value !== "__CUSTOM__") ? ownEl.value.trim() : "";
+    var owner = rawOwn || (DEFAULT_OWNERS[0] || "自選股1");
     var rawPfCode = document.getElementById("pf-code").value.trim();
     var code = rawPfCode.toUpperCase().replace(/\\.TWO$|\\.TW$/i, "");
     var name = document.getElementById("pf-name").value.trim();
@@ -7370,6 +7794,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var shares = parseInt(document.getElementById("pf-shares").value, 10);
     var disc = parseFloat(document.getElementById("pf-disc").value);
     var buyFeeRaw = document.getElementById("pf-buyfee").value.trim();
+    var divRaw = document.getElementById("pf-form-div") ? document.getElementById("pf-form-div").value.trim() : "";
+    var cashDiv = Math.max(0, parseInt(divRaw, 10) || 0);
+    var formSellDate = document.getElementById("pf-form-sell-date") ? document.getElementById("pf-form-sell-date").value : "";
+    var formSellPrice = parseFloat(document.getElementById("pf-form-sell-price") ? document.getElementById("pf-form-sell-price").value : "");
+    var formSellFeeRaw = document.getElementById("pf-form-sell-fee") ? document.getElementById("pf-form-sell-fee").value.trim() : "";
+    var formSellTaxRaw = document.getElementById("pf-form-sell-tax") ? document.getElementById("pf-form-sell-tax").value.trim() : "";
     var note = document.getElementById("pf-note").value.trim();
     var isGiftEl = document.getElementById("pf-is-gift");
     var isGift = !!(isGiftEl && isGiftEl.checked);
@@ -7386,6 +7816,45 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
 
     var isEdit = (pfEditingIdx >= 0 && pfEditingIdx < holdings.length);
+
+    // 若同時填寫了「賣出日期」與「賣出調整價」，直接結算並登錄為已實現賣出損益！
+    if (formSellDate && isFinite(formSellPrice) && formSellPrice > 0) {{
+      var rzObj = {{
+        trade_id: "R_" + Date.now().toString(36),
+        owner: owner,
+        code: code,
+        name: name || code,
+        market: market,
+        security_type: secType,
+        buy_date: buyDate,
+        sell_date: formSellDate,
+        buy_price: buyPrice,
+        sell_price: formSellPrice,
+        shares: shares,
+        buy_fee: buyFeeRaw === "" ? null : Math.max(0, parseInt(buyFeeRaw, 10) || 0),
+        sell_fee: formSellFeeRaw === "" ? null : Math.max(0, parseInt(formSellFeeRaw, 10) || 0),
+        sell_tax: formSellTaxRaw === "" ? null : Math.max(0, parseInt(formSellTaxRaw, 10) || 0),
+        fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
+        cash_dividend: cashDiv,
+        note: note || "直接結算"
+      }};
+      var rzEv = evalRealizedJs(rzObj);
+      realizedTrades.unshift(rzObj);
+      if (isEdit) holdings.splice(pfEditingIdx, 1);
+      saveLocalDraft();
+      saveBookDrafts();
+      resetPfEditForm();
+      renderPfTable();
+      renderPfRealizedTable();
+      renderMainPortfolioSection();
+      showPfStatus(
+        "✓ 已於 " + formSellDate + " 以調整價 " + formSellPrice.toFixed(2) + " 結算 " + (name || code) + " (" + code + ")，稅後已實現淨損益 " +
+        (rzEv.pnl >= 0 ? "+" : "") + rzEv.pnl.toLocaleString() + " 元 (" + (rzEv.roi >= 0 ? "+" : "") + rzEv.roi.toFixed(2) + "%)！",
+        "ok"
+      );
+      return;
+    }}
+
     var lotObj = {{
       lot_id: isEdit ? (holdings[pfEditingIdx].lot_id || ("L_" + Date.now().toString(36))) : ("L_" + Date.now().toString(36)),
       owner: owner,
@@ -7399,6 +7868,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       buy_fee: buyFeeRaw === "" ? null : Math.max(0, parseInt(buyFeeRaw, 10) || 0),
       fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
       is_gift: isGift,
+      cash_dividend: cashDiv,
       note: note
     }};
     if (isEdit) {{
@@ -7458,10 +7928,43 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       setPfModalTab(b.getAttribute("data-pf-modal-tab"));
     }});
   }}
-  ["pf-sell-date", "pf-sell-price", "pf-sell-shares", "pf-sell-fee"].forEach(function(id) {{
+  ["pf-sell-date", "pf-sell-price", "pf-sell-shares", "pf-sell-fee", "pf-sell-tax", "pf-sell-div"].forEach(function(id) {{
     var el = document.getElementById(id);
-    if (el) el.addEventListener("input", updatePfSellPreview);
+    if (el) {{ el.addEventListener("input", updatePfSellPreview); el.addEventListener("change", updatePfSellPreview); }}
   }});
+  (function bindPfSellQuickBtns() {{
+    var bDate = document.getElementById("pf-sell-use-date-px");
+    var bCur = document.getElementById("pf-sell-use-cur-px");
+    var bBe = document.getElementById("pf-sell-use-be-px");
+    if (bDate) bDate.addEventListener("click", function() {{
+      if (pfSellingIdx < 0 || !holdings[pfSellingIdx]) return;
+      var ev = evalLotJs(holdings[pfSellingIdx]);
+      var dt = document.getElementById("pf-sell-date").value || new Date().toISOString().slice(0, 10);
+      var hit = lookupCloseByDateJs(ev.code, ev.market, dt);
+      if (hit) {{
+        document.getElementById("pf-sell-price").value = hit.price.toFixed(2);
+        updatePfSellPreview();
+      }} else {{
+        showPfStatus("查無 " + ev.code + " 於 " + dt + " 之歷史收盤價，請手動輸入賣出價。", "warn");
+      }}
+    }});
+    if (bCur) bCur.addEventListener("click", function() {{
+      if (pfSellingIdx < 0 || !holdings[pfSellingIdx]) return;
+      var ev = evalLotJs(holdings[pfSellingIdx]);
+      if (ev.curPrice && ev.curPrice > 0) {{
+        document.getElementById("pf-sell-price").value = ev.curPrice.toFixed(2);
+        updatePfSellPreview();
+      }} else {{
+        showPfStatus("此標的尚未載入即時市價，請手動輸入。", "warn");
+      }}
+    }});
+    if (bBe) bBe.addEventListener("click", function() {{
+      if (pfSellingIdx < 0 || !holdings[pfSellingIdx]) return;
+      var ev = evalLotJs(holdings[pfSellingIdx]);
+      document.getElementById("pf-sell-price").value = ev.breakevenTick.toFixed(2);
+      updatePfSellPreview();
+    }});
+  }})();
   var pfSellAllBtn = document.getElementById("pf-sell-all-btn");
   if (pfSellAllBtn) {{
     pfSellAllBtn.addEventListener("click", function() {{
@@ -7491,13 +7994,45 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var pfConfirmSellBtn = document.getElementById("pf-confirm-sell-btn");
   if (pfConfirmSellBtn) pfConfirmSellBtn.addEventListener("click", confirmSellHoldingLot);
 
-  ["pf-rz-buy-price", "pf-rz-sell-price", "pf-rz-shares", "pf-rz-disc", "pf-rz-type"].forEach(function(id) {{
+  ["pf-rz-code", "pf-rz-market", "pf-rz-buy-date", "pf-rz-sell-date", "pf-rz-buy-price", "pf-rz-sell-price", "pf-rz-shares", "pf-rz-disc", "pf-rz-type", "pf-rz-buy-fee", "pf-rz-sell-fee", "pf-rz-sell-tax", "pf-rz-div"].forEach(function(id) {{
     var el = document.getElementById(id);
     if (el) {{
       el.addEventListener("input", updatePfRzPreview);
       el.addEventListener("change", updatePfRzPreview);
     }}
   }});
+  (function bindPfRzQuickBtns() {{
+    var bDate = document.getElementById("pf-rz-use-date-px");
+    var bCur = document.getElementById("pf-rz-use-cur-px");
+    var bCan = document.getElementById("pf-rz-cancel-edit-btn");
+    if (bDate) bDate.addEventListener("click", function() {{
+      var c = normCodeJs(document.getElementById("pf-rz-code").value || "");
+      var m = document.getElementById("pf-rz-market") ? document.getElementById("pf-rz-market").value : "TW";
+      var dt = document.getElementById("pf-rz-sell-date").value || new Date().toISOString().slice(0, 10);
+      var hit = lookupCloseByDateJs(c, m, dt);
+      if (hit) {{
+        document.getElementById("pf-rz-sell-price").value = hit.price.toFixed(2);
+        updatePfRzPreview();
+      }} else {{
+        showPfStatus("查無 " + (c || "該標的") + " 於 " + dt + " 之歷史收盤價，請手動輸入成交／調整價。", "warn");
+      }}
+    }});
+    if (bCur) bCur.addEventListener("click", function() {{
+      var c = normCodeJs(document.getElementById("pf-rz-code").value || "");
+      var px = KNOWN_PRICES[c];
+      if (px && px > 0) {{
+        document.getElementById("pf-rz-sell-price").value = px.toFixed(2);
+        updatePfRzPreview();
+      }} else {{
+        showPfStatus("尚無 " + (c || "該標的") + " 之最新市價，請手動輸入。", "warn");
+      }}
+    }});
+    if (bCan) bCan.addEventListener("click", function() {{
+      resetPfRzEditForm();
+      renderPfRealizedTable();
+      showPfStatus("已取消編輯已實現紀錄。", "warn");
+    }});
+  }})();
   var pfRzCodeEl = document.getElementById("pf-rz-code");
   var pfRzNameEl = document.getElementById("pf-rz-name");
   if (pfRzCodeEl) {{
@@ -7507,6 +8042,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (hit) {{
         pfRzCodeEl.value = hit.code;
         if (pfRzNameEl) pfRzNameEl.value = hit.name;
+        var mEl = document.getElementById("pf-rz-market");
+        if (mEl && hit.market) mEl.value = hit.market;
         var tEl = document.getElementById("pf-rz-type");
         if (tEl && hit.security_type) tEl.value = hit.security_type;
       }}
@@ -7520,6 +8057,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (hit) {{
         if (pfRzCodeEl) pfRzCodeEl.value = hit.code;
         pfRzNameEl.value = hit.name;
+        var mEl = document.getElementById("pf-rz-market");
+        if (mEl && hit.market) mEl.value = hit.market;
         var tEl = document.getElementById("pf-rz-type");
         if (tEl && hit.security_type) tEl.value = hit.security_type;
         updatePfRzPreview();
@@ -7529,7 +8068,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var pfRzAddBtn = document.getElementById("pf-rz-add-btn");
   if (pfRzAddBtn) {{
     pfRzAddBtn.addEventListener("click", function() {{
-      var owner = (document.getElementById("pf-rz-owner").value || DEFAULT_OWNERS[0] || "自選股1").trim();
+      var rzOwnRaw = document.getElementById("pf-rz-owner").value || "";
+      var owner = ((rzOwnRaw && rzOwnRaw !== "__CUSTOM__") ? rzOwnRaw : (DEFAULT_OWNERS[0] || "自選股1")).trim();
       var rawC = (document.getElementById("pf-rz-code").value || "").trim();
       var rawN = (document.getElementById("pf-rz-name").value || "").trim();
       var code = normCodeJs(rawC);
@@ -7539,7 +8079,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (hit) code = hit.code;
       }}
       var name = hit ? hit.name : (rawN || code);
-      var market = hit ? hit.market : "TW";
+      var market = (document.getElementById("pf-rz-market") ? document.getElementById("pf-rz-market").value : "") || (hit ? hit.market : "TW");
       var secType = document.getElementById("pf-rz-type").value || (hit ? hit.security_type : "stock");
       var bd = document.getElementById("pf-rz-buy-date").value || new Date().toISOString().slice(0, 10);
       var sd = document.getElementById("pf-rz-sell-date").value || new Date().toISOString().slice(0, 10);
@@ -7547,39 +8087,60 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var sp = parseFloat(document.getElementById("pf-rz-sell-price").value);
       var sh = parseInt(document.getElementById("pf-rz-shares").value, 10);
       var disc = parseFloat(document.getElementById("pf-rz-disc").value);
+      var bfRaw = document.getElementById("pf-rz-buy-fee") ? document.getElementById("pf-rz-buy-fee").value.trim() : "";
+      var sfRaw = document.getElementById("pf-rz-sell-fee") ? document.getElementById("pf-rz-sell-fee").value.trim() : "";
+      var stRaw = document.getElementById("pf-rz-sell-tax") ? document.getElementById("pf-rz-sell-tax").value.trim() : "";
+      var dvRaw = document.getElementById("pf-rz-div") ? document.getElementById("pf-rz-div").value.trim() : "";
       var note = (document.getElementById("pf-rz-note").value || "").trim();
       if (!code || !bp || bp <= 0 || !sp || sp <= 0 || !sh || sh <= 0) {{
-        showPfStatus("請填寫完整代號、買進價、賣出價與股數。", "warn");
+        showPfStatus("請填寫完整代號、買進價、賣出調整價與股數。", "warn");
         return;
       }}
+      var isRzEdit = (pfRzEditingIdx >= 0 && pfRzEditingIdx < realizedTrades.length);
       var rzObj = {{
-        trade_id: "R_" + Date.now().toString(36),
+        trade_id: isRzEdit ? (realizedTrades[pfRzEditingIdx].trade_id || ("R_" + Date.now().toString(36))) : ("R_" + Date.now().toString(36)),
         owner: owner, code: code, name: name, market: market, security_type: secType,
         buy_date: bd, sell_date: sd, buy_price: bp, sell_price: sp, shares: sh,
-        fee_discount: isNaN(disc) ? DEFAULT_DISC : disc, note: note
+        buy_fee: bfRaw === "" ? null : Math.max(0, parseInt(bfRaw, 10) || 0),
+        sell_fee: sfRaw === "" ? null : Math.max(0, parseInt(sfRaw, 10) || 0),
+        sell_tax: stRaw === "" ? null : Math.max(0, parseInt(stRaw, 10) || 0),
+        fee_discount: isNaN(disc) ? DEFAULT_DISC : disc,
+        cash_dividend: Math.max(0, parseInt(dvRaw, 10) || 0),
+        note: note
       }};
       var ev = evalRealizedJs(rzObj);
-      realizedTrades.unshift(rzObj);
+      if (isRzEdit) {{
+        realizedTrades[pfRzEditingIdx] = rzObj;
+      }} else {{
+        realizedTrades.unshift(rzObj);
+      }}
       saveBookDrafts();
+      resetPfRzEditForm();
       renderPfRealizedTable();
       renderMainPortfolioSection();
-      document.getElementById("pf-rz-code").value = "";
-      document.getElementById("pf-rz-name").value = "";
-      document.getElementById("pf-rz-buy-price").value = "";
-      document.getElementById("pf-rz-sell-price").value = "";
-      document.getElementById("pf-rz-note").value = "";
-      updatePfRzPreview();
-      showPfStatus("✓ 已登錄已實現賣出：" + name + " (" + code + ") 淨損益 " + (ev.pnl >= 0 ? "+" : "") + ev.pnl.toLocaleString() + " 元 (" + (ev.roi >= 0 ? "+" : "") + ev.roi.toFixed(2) + "%)！", "ok");
+      showPfStatus(
+        (isRzEdit ? "✓ 已更新已實現賣出：" : "✓ 已登錄已實現賣出：") + name + " (" + code + ") @ " + sp.toFixed(2) +
+        "，稅後淨損益 " + (ev.pnl >= 0 ? "+" : "") + ev.pnl.toLocaleString() + " 元 (" + (ev.roi >= 0 ? "+" : "") + ev.roi.toFixed(2) + "%)！",
+        "ok"
+      );
     }});
   }}
   var pfRzTbodyEl = document.getElementById("pf-rz-tbody");
   if (pfRzTbodyEl) {{
     pfRzTbodyEl.addEventListener("click", function(e) {{
+      var editBtn = e.target.closest("button[data-pf-rz-edit]");
+      if (editBtn) {{
+        var eIdx = parseInt(editBtn.getAttribute("data-pf-rz-edit"), 10);
+        if (!isNaN(eIdx)) startEditRealizedTrade(eIdx);
+        return;
+      }}
       var b = e.target.closest("button[data-pf-rz-del]");
       if (!b) return;
       var idx = parseInt(b.getAttribute("data-pf-rz-del"), 10);
       if (!isNaN(idx) && realizedTrades[idx]) {{
         realizedTrades.splice(idx, 1);
+        if (pfRzEditingIdx === idx) resetPfRzEditForm();
+        else if (pfRzEditingIdx > idx) pfRzEditingIdx--;
         saveBookDrafts();
         renderPfRealizedTable();
         renderMainPortfolioSection();
@@ -8181,6 +8742,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   function evalRealizedJs(t) {{
     var code = String(t.code || "").trim().toUpperCase();
+    var market = String(t.market || "TW").toUpperCase();
+    var isUs = (market === "US");
     var shares = parseInt(t.shares, 10) || 0;
     var bp = Number(t.buy_price) || 0;
     var sp = Number(t.sell_price) || 0;
@@ -8188,18 +8751,23 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var secType = t.security_type || (code.startsWith("00") ? (/^00\\d+B$/i.test(code) ? "bond_etf" : "etf") : "stock");
     var buyGross = Math.round(bp * shares);
     var sellGross = Math.round(sp * shares);
-    var buyFee = (t.buy_fee !== undefined && t.buy_fee !== null && t.buy_fee !== "") ? Number(t.buy_fee) : calcFeeJs(buyGross, disc, shares);
-    var sellFee = (t.sell_fee !== undefined && t.sell_fee !== null && t.sell_fee !== "") ? Number(t.sell_fee) : calcFeeJs(sellGross, disc, shares);
-    var sellTax = (t.sell_tax !== undefined && t.sell_tax !== null && t.sell_tax !== "") ? Number(t.sell_tax) : Math.floor(sellGross * calcTaxRateJs(secType));
+    var buyFee = (t.buy_fee !== undefined && t.buy_fee !== null && t.buy_fee !== "") ? Math.max(0, Number(t.buy_fee)) : calcFeeJs(buyGross, disc, shares);
+    var sellFee = (t.sell_fee !== undefined && t.sell_fee !== null && t.sell_fee !== "") ? Math.max(0, Number(t.sell_fee)) : calcFeeJs(sellGross, disc, shares);
+    var sellTax = (t.sell_tax !== undefined && t.sell_tax !== null && t.sell_tax !== "") ? Math.max(0, Number(t.sell_tax)) : (isUs ? 0 : Math.floor(sellGross * calcTaxRateJs(secType)));
+    var cashDiv = Math.max(0, parseInt(t.cash_dividend, 10) || 0);
     var totalCost = buyGross + buyFee;
     var netProceeds = sellGross - sellFee - sellTax;
-    var pnl = netProceeds - totalCost;
+    var pnl = netProceeds - totalCost + cashDiv;
     var roi = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
+    var holdDays = calcHoldingDaysJs(t.buy_date, t.sell_date);
+    var cagrPct = (holdDays !== null) ? calcAnnualizedRoiJs(roi, holdDays) : null;
     return {{
-      owner: t.owner || "自選股1", code: code, name: t.name || code, shares: shares,
+      owner: t.owner || "自選股1", code: code, name: t.name || code, market: market, secType: secType,
+      shares: shares, disc: disc,
       buyDate: t.buy_date || "", sellDate: t.sell_date || "", buyPrice: bp, sellPrice: sp,
+      buyFee: buyFee, sellFee: sellFee, sellTax: sellTax, cashDividend: cashDiv,
       totalCost: totalCost, netProceeds: netProceeds, feeAndTax: buyFee + sellFee + sellTax,
-      pnl: pnl, roi: roi, note: t.note || ""
+      pnl: pnl, roi: roi, holdDays: holdDays, cagrPct: cagrPct, note: t.note || ""
     }};
   }}
 
@@ -8422,17 +8990,20 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var st = ensureOwner(ev.owner);
       st.rCnt++; st.rCost += ev.totalCost; st.rPnl += ev.pnl;
       if (activePfOwner !== "all" && ev.owner !== activePfOwner) return;
+      var holdTxt = (ev.holdDays !== null) ? (" (" + ev.holdDays + "天)") : "";
+      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:10.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var cagrSub = (ev.cagrPct !== null) ? ('<div class="small">' + fmtCagrTagJs(ev.cagrPct, ev.holdDays) + '</div>') : '';
       rzHtml += '<tr>' +
-        '<td class="l"><span class="badge accent">' + escHtml(ev.owner) + '</span><div class="mono small dim">' + escHtml(ev.buyDate) + ' → ' + escHtml(ev.sellDate) + '</div></td>' +
-        '<td class="l"><b>' + escHtml(ev.name) + '</b> <span class="mono dim small">' + escHtml(ev.code) + '</span>' + (ev.note ? '<div class="small dim">' + escHtml(ev.note) + '</div>' : '') + '</td>' +
+        '<td class="l"><span class="badge accent">' + escHtml(ev.owner) + '</span><div class="mono small dim">' + escHtml(ev.buyDate) + ' → ' + escHtml(ev.sellDate) + holdTxt + '</div></td>' +
+        '<td class="l"><b>' + escHtml(ev.name) + '</b> <span class="mono dim small">' + escHtml(ev.code) + '.' + escHtml(ev.market) + '</span>' + divBadge + (ev.note ? '<div class="small dim">' + escHtml(ev.note) + '</div>' : '') + '</td>' +
         '<td class="mono">' + ev.shares.toLocaleString() + '</td>' +
-        '<td class="mono">' + ev.buyPrice.toFixed(2) + ' → ' + ev.sellPrice.toFixed(2) + '</td>' +
+        '<td class="mono">' + ev.buyPrice.toFixed(2) + ' → <b>' + ev.sellPrice.toFixed(2) + '</b></td>' +
         '<td class="mono">' + ev.totalCost.toLocaleString() + '</td>' +
         '<td class="mono">' + ev.netProceeds.toLocaleString() + '</td>' +
-        '<td class="mono dim">' + ev.feeAndTax.toLocaleString() + '</td>' +
+        '<td class="mono dim" title="買費 ' + ev.buyFee + ' + 賣費 ' + ev.sellFee + ' + 稅 ' + ev.sellTax + '">' + ev.feeAndTax.toLocaleString() + '</td>' +
         '<td class="mono"><b>' + fmtSignedHtml(ev.pnl, false) + '</b></td>' +
-        '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b></td>' +
-        '<td class="no-print"><button type="button" class="btn danger" data-del-rz="' + idx + '">刪除</button></td></tr>';
+        '<td class="mono"><b>' + fmtSignedHtml(ev.roi, true) + '</b>' + cagrSub + '</td>' +
+        '<td class="no-print" style="white-space:nowrap;"><button type="button" class="btn wl-row-btn" data-sec3-rz-edit="' + idx + '" title="開啟帳本修改此筆賣出日期、調整價與稅費">編輯</button> <button type="button" class="btn danger wl-row-btn" data-del-rz="' + idx + '">刪除</button></td></tr>';
     }});
     if (rzTb) rzTb.innerHTML = rzHtml || '<tr><td colspan="10" class="l dim">尚無已實現賣出紀錄</td></tr>';
 
@@ -8582,6 +9153,12 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         if (!isNaN(sIdx3)) openPfModal(sIdx3);
         return;
       }}
+      var editRzSec3 = e.target.closest("button[data-sec3-rz-edit]");
+      if (editRzSec3) {{
+        var rIdx3 = parseInt(editRzSec3.getAttribute("data-sec3-rz-edit"), 10);
+        if (!isNaN(rIdx3)) openPfModal(null, rIdx3);
+        return;
+      }}
       var delRz = e.target.closest("button[data-del-rz]");
       if (delRz) {{
         realizedTrades.splice(parseInt(delRz.getAttribute("data-del-rz"), 10), 1);
@@ -8593,26 +9170,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         saveBookDrafts(); renderPortfolioBook(); showToast("已刪除配息紀錄"); return;
       }}
       if (e.target.closest("#pf-export-book-btn")) {{
-        var out = pfToYaml(holdings);
-        out += "\\nrealized_trades:\\n";
-        realizedTrades.forEach(function(t) {{
-          out += '  - trade_id: "' + (t.trade_id || "") + '"\\n';
-          out += '    owner: "' + (t.owner || "自選股1") + '"\\n';
-          out += '    code: "' + t.code + '"\\n    name: "' + (t.name || t.code) + '"\\n';
-          out += '    buy_date: "' + t.buy_date + '"\\n    sell_date: "' + t.sell_date + '"\\n';
-          out += '    buy_price: ' + t.buy_price + '\\n    sell_price: ' + t.sell_price + '\\n    shares: ' + t.shares + '\\n';
-          if (t.note) out += '    note: "' + String(t.note).replace(/"/g, '\\\\"') + '"\\n';
-        }});
-        out += "\\ndividends:\\n";
-        cashDividends.forEach(function(d) {{
-          out += '  - div_id: "' + (d.div_id || "") + '"\\n';
-          out += '    owner: "' + (d.owner || "自選股1") + '"\\n';
-          out += '    code: "' + d.code + '"\\n    name: "' + (d.name || d.code) + '"\\n';
-          out += '    ex_date: "' + d.ex_date + '"\\n    cash_per_share: ' + d.cash_per_share + '\\n    shares: ' + d.shares + '\\n    total_cash: ' + d.total_cash + '\\n';
-          if (d.note) out += '    note: "' + String(d.note).replace(/"/g, '\\\\"') + '"\\n';
-        }});
-        downloadFile("holdings.yaml", out, "text/yaml;charset=utf-8");
-        showToast("已匯出完整帳本 holdings.yaml（含持股、已實現賣出與配息）");
+        downloadFile("holdings.yaml", pfBookToYaml(), "text/yaml;charset=utf-8");
+        showToast("已匯出完整帳本 holdings.yaml（含持股、已實現賣出、稅費與配息）");
       }}
     }});
   }}

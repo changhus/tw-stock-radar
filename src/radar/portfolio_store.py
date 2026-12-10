@@ -12,12 +12,13 @@ from radar.fetchers.registry import infer_security_type
 from radar.schemas import (
     DividendRecord,
     HoldingLot,
+    HoldingMarketType,
     MarketType,
     RealizedTrade,
     SecurityCategoryType,
 )
 
-_VALID_CODE_RE = re.compile(r"^[0-9A-Za-z]{4,8}$")
+_VALID_CODE_RE = re.compile(r"^[0-9A-Za-z.-]{1,10}$")
 
 
 def normalize_holding_lot(raw: dict[str, Any], default_fee_discount: float = 0.6) -> HoldingLot:
@@ -34,7 +35,7 @@ def normalize_holding_lot(raw: dict[str, Any], default_fee_discount: float = 0.6
 
     name = str(raw.get("name") or raw.get("名稱") or code).strip()
     raw_mkt = str(raw.get("market") or raw.get("市場") or market_hint or "TW").strip().upper()
-    market: MarketType = "TWO" if raw_mkt in ("TWO", "OTC", "上櫃") else "TW"
+    market: HoldingMarketType = "US" if raw_mkt in ("US", "USA", "美股") else ("TWO" if raw_mkt in ("TWO", "OTC", "上櫃") else "TW")
 
     raw_type = str(raw.get("security_type") or raw.get("類別") or "").strip().lower()
     if raw_type in ("stock", "etf", "bond_etf"):
@@ -70,6 +71,10 @@ def normalize_holding_lot(raw: dict[str, Any], default_fee_discount: float = 0.6
     note = str(raw.get("note") or raw.get("備註") or "").strip()
     raw_gift = raw.get("is_gift") if "is_gift" in raw else raw.get("贈與")
     is_gift = bool(raw_gift) if isinstance(raw_gift, bool) else (str(raw_gift or "").strip().lower() in ("1", "true", "yes", "y", "是"))
+    raw_div = raw.get("cash_dividend") if "cash_dividend" in raw else raw.get("已領股利")
+    cash_dividend = 0
+    if raw_div is not None and str(raw_div).strip() != "":
+        cash_dividend = max(0, int(round(float(str(raw_div).replace(",", "")))))
 
     return HoldingLot(
         lot_id=lot_id,
@@ -84,6 +89,7 @@ def normalize_holding_lot(raw: dict[str, Any], default_fee_discount: float = 0.6
         buy_fee=buy_fee,
         fee_discount=round(fee_discount, 4),
         is_gift=is_gift,
+        cash_dividend=cash_dividend,
         note=note,
     )
 
@@ -102,7 +108,7 @@ def normalize_realized_trade(raw: dict[str, Any], default_fee_discount: float = 
 
     name = str(raw.get("name") or raw.get("名稱") or code).strip()
     raw_mkt = str(raw.get("market") or raw.get("市場") or market_hint or "TW").strip().upper()
-    market: MarketType = "TWO" if raw_mkt in ("TWO", "OTC", "上櫃") else "TW"
+    market: HoldingMarketType = "US" if raw_mkt in ("US", "USA", "美股") else ("TWO" if raw_mkt in ("TWO", "OTC", "上櫃") else "TW")
     raw_type = str(raw.get("security_type") or raw.get("類別") or "").strip().lower()
     sec_type: SecurityCategoryType = raw_type if raw_type in ("stock", "etf", "bond_etf") else infer_security_type(code)  # type: ignore[assignment]
 
@@ -128,6 +134,9 @@ def normalize_realized_trade(raw: dict[str, Any], default_fee_discount: float = 
     trade_id = str(raw.get("trade_id") or "").strip() or f"R_{uuid.uuid4().hex[:8]}"
     note = str(raw.get("note") or raw.get("備註") or "").strip()
 
+    raw_div = raw.get("cash_dividend") if "cash_dividend" in raw else raw.get("已領股利")
+    cash_dividend = _opt_int(raw_div) or 0
+
     return RealizedTrade(
         trade_id=trade_id,
         owner=owner,
@@ -144,6 +153,7 @@ def normalize_realized_trade(raw: dict[str, Any], default_fee_discount: float = 
         sell_fee=_opt_int(raw.get("sell_fee")),
         sell_tax=_opt_int(raw.get("sell_tax")),
         fee_discount=round(fee_discount, 4),
+        cash_dividend=cash_dividend,
         note=note,
     )
 

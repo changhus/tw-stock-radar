@@ -882,6 +882,7 @@ class HoldingLot(BaseModel):
     buy_fee: Optional[int] = None
     fee_discount: float = 0.6
     is_gift: bool = False
+    cash_dividend: int = 0
     note: str = ""
 
 
@@ -901,6 +902,7 @@ class RealizedTrade(BaseModel):
     sell_fee: Optional[int] = None
     sell_tax: Optional[int] = None
     fee_discount: float = 0.6
+    cash_dividend: int = 0
     note: str = ""
 
 
