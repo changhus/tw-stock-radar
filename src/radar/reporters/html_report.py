@@ -24,6 +24,7 @@ from radar.reporters.portfolio_m5 import (
 from radar.reporters.pro_views import (
     PRO_VIEWS_CSS,
     PRO_VIEWS_JS,
+    _render_sparkline_svg,
     render_bottom_ticker_bar,
     render_chart_detail_modal,
     render_cloud_status_and_timestamps_bar,
@@ -210,6 +211,203 @@ def _render_wl_target_meta_html(
         f'<span class="wl-vol-track"><span class="wl-vol-fill {tone}" style="width:{bar_pct}%"></span></span>'
         f'<span class="wl-vol-txt mono {tone}">{_esc(vol_txt)}</span>'
         f'</span></div>'
+    )
+
+
+def _render_scr_target_meta_html(
+    code: str,
+    theme_tags: list[str],
+    industry: str,
+    turnover_m: float,
+    volume_lots: int,
+    pct_change: Optional[float],
+    is_inst_liquid: bool = False,
+) -> str:
+    """產出 02 標的名稱下方與 01 完全一致之「類別標籤 ＋ 依今日漲跌著色之成交額短桿」。"""
+    short_ind = _short_industry_label(industry, code)
+    has_real_ind = bool(short_ind and short_ind not in ("其他", "個股"))
+    primary_lbl = short_ind
+    for raw_t in (theme_tags or []):
+        t = str(raw_t or "").strip()
+        if t and not (t == "其他" and has_real_ind):
+            primary_lbl = t
+            break
+    if not primary_lbl:
+        primary_lbl = "其他"
+    tm = max(0.0, float(turnover_m or 0.0))
+    tm_b = tm / 100.0
+    vl = max(0, int(volume_lots or 0))
+    pct = float(pct_change) if pct_change is not None else 0.0
+    tone = "up" if pct > 0 else ("down" if pct < 0 else "flat")
+    bar_pct = min(100, max(12, int(round(math.log10(tm + 1.0) * 25.0)))) if tm > 0 else 0
+    tm_txt = f"{tm_b:.2f}億" if tm > 0 else "–"
+    tm_flag = (
+        ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:10.5px;">低量</span>'
+        if (tm < 100.0 and vl < 1000)
+        else ""
+    )
+    liq_note = "機構主流流動性" if (is_inst_liquid or tm >= 500.0 or vl >= 5000) else "一般流動性"
+    vol_tip = f"日成交額 {tm_b:.2f} 億（約 {vl:,} 張）｜{liq_note}｜配色依今日漲跌（紅漲／綠跌／灰平）"
+    return (
+        f'<div class="wl-meta-row">'
+        f'<span class="wl-cat-tag" title="官方產業：{_esc(industry or primary_lbl)}">{_esc(primary_lbl)}</span>'
+        f'<span class="wl-vol-chip {tone}" title="{_esc(vol_tip)}">'
+        f'<span class="wl-vol-track"><span class="wl-vol-fill {tone}" style="width:{bar_pct}%"></span></span>'
+        f'<span class="wl-vol-txt mono {tone}">{_esc(tm_txt)}</span>{tm_flag}'
+        f'</span></div>'
+    )
+
+
+def _calc_streak_from_vals(vals: list[int]) -> int:
+    """從依日期遞增排列的淨買賣超陣列計算最新連買（正）或連賣（負）日數。"""
+    if not vals:
+        return 0
+    last = int(vals[-1] or 0)
+    if last == 0:
+        return 0
+    sign = 1 if last > 0 else -1
+    cnt = 0
+    for v in reversed(vals):
+        iv = int(v or 0)
+        if (sign > 0 and iv > 0) or (sign < 0 and iv < 0):
+            cnt += 1
+        else:
+            break
+    return cnt * sign
+
+
+def _fmt_streak_lbl(prefix: str, streak: int) -> str:
+    if streak > 0:
+        return f"{prefix}連買{streak}日"
+    if streak < 0:
+        return f"{prefix}連賣{abs(streak)}日"
+    return f"{prefix}連0日"
+
+
+def _fmt_lots_comma(val: Optional[int]) -> str:
+    if val is None:
+        return '<span class="dim">–</span>'
+    iv = int(val)
+    cls = "up" if iv > 0 else ("down" if iv < 0 else "dim")
+    txt = f"{iv:+,d}" if iv != 0 else "0"
+    return f'<span class="{cls}">{txt}</span>'
+
+
+def _render_stock_chips_panel_html(code: str, chips: Optional[object]) -> str:
+    """產出個股「三大法人籌碼動向」零重複整合卡：
+    頂部精簡連買賣狀態列 ＋ 上下兩段免橫捲緊湊矩陣（1~10日 / 11~20日 外資・投信・自營商・合計累計）＋ 可展開逐日單日明細。
+    """
+    if chips is None:
+        return '<div class="small dim">查無近期三大法人資料</div>'
+    daily = list(getattr(chips, "daily_records", None) or [])
+    daily_sorted = sorted(daily, key=lambda d: str(getattr(d, "date", "") or ""))
+    n_avail = len(daily_sorted)
+
+    def _agg(days: int) -> Optional[tuple[int, int, int, int]]:
+        if n_avail >= 1:
+            if days > n_avail:
+                return None
+            sub = daily_sorted[-days:]
+            return (
+                sum(int(getattr(d, "foreign_lots", 0) or 0) for d in sub),
+                sum(int(getattr(d, "trust_lots", 0) or 0) for d in sub),
+                sum(int(getattr(d, "dealer_lots", 0) or 0) for d in sub),
+                sum(int(getattr(d, "total_lots", 0) or 0) for d in sub),
+            )
+        if days == 1:
+            return (
+                int(getattr(chips, "foreign_1d_lots", 0) or 0),
+                int(getattr(chips, "trust_1d_lots", 0) or 0),
+                int(getattr(chips, "dealer_1d_lots", 0) or 0),
+                int(getattr(chips, "total_1d_lots", 0) or 0),
+            )
+        if days == 5:
+            return (
+                int(getattr(chips, "foreign_5d_lots", 0) or 0),
+                int(getattr(chips, "trust_5d_lots", 0) or 0),
+                int(getattr(chips, "dealer_5d_lots", 0) or 0),
+                int(getattr(chips, "total_5d_lots", 0) or 0),
+            )
+        return None
+
+    f_st = int(getattr(chips, "foreign_streak_days", 0) or 0)
+    t_st = int(getattr(chips, "trust_streak_days", 0) or 0)
+    d_st = _calc_streak_from_vals([int(getattr(x, "dealer_lots", 0) or 0) for x in daily_sorted])
+    tot_st = _calc_streak_from_vals([int(getattr(x, "total_lots", 0) or 0) for x in daily_sorted])
+
+    def _st_pill(prefix: str, st: int) -> str:
+        cls = "up-soft" if st > 0 else ("down-soft" if st < 0 else "")
+        return f'<span class="sc-st-pill {cls}">{_fmt_streak_lbl(prefix, st)}</span>'
+
+    streak_strip = (
+        '<div class="sc-chips-streak-bar">'
+        f'{_st_pill("合計", tot_st)}{_st_pill("外資", f_st)}{_st_pill("投信", t_st)}{_st_pill("自營", d_st)}'
+        '<span class="sc-chips-unit dim">單位：張（近 N 日累計）</span>'
+        '</div>'
+    )
+
+    def _build_tier_table(day_nums: list[int], hi_days: set[int]) -> str:
+        ths = "".join(
+            f'<th class="{"sc-ch-hi" if d in hi_days else ""}">{"20日(月)" if d == 20 else f"{d}日"}</th>'
+            for d in day_nums
+        )
+        agg_cols = [(d, _agg(d)) for d in day_nums]
+        rows_def = [("外資", 0, False), ("投信", 1, False), ("自營商", 2, False), ("合計", 3, True)]
+        body_rows: list[str] = []
+        for r_lbl, r_idx, is_tot in rows_def:
+            tds: list[str] = []
+            for d, vals in agg_cols:
+                hi_cls = " sc-ch-hi" if d in hi_days else ""
+                if vals is None:
+                    tds.append(f'<td class="mono dim{hi_cls}">–</td>')
+                else:
+                    cell_h = _fmt_lots_comma(vals[r_idx])
+                    tds.append(f'<td class="mono{hi_cls}">{"<b>" + cell_h + "</b>" if is_tot else cell_h}</td>')
+            tr_cls = ' class="sc-ch-tot-row"' if is_tot else ""
+            body_rows.append(
+                f'<tr{tr_cls}><td class="l sc-ch-row-lbl">{"<b>" + r_lbl + "</b>" if is_tot else r_lbl}</td>{"".join(tds)}</tr>'
+            )
+        return (
+            '<div class="sc-chips-tier">'
+            '<table class="sc-chips-matrix">'
+            f'<thead><tr><th class="l sc-ch-row-lbl">法人</th>{ths}</tr></thead>'
+            f'<tbody>{"".join(body_rows)}</tbody>'
+            '</table></div>'
+        )
+
+    tier_1 = _build_tier_table(list(range(1, 11)), {1, 5})
+    tier_2 = _build_tier_table(list(range(11, 21)), {20})
+
+    daily_20 = list(reversed(daily_sorted[-20:])) if daily_sorted else []
+    if daily_20:
+        d_rows = "".join(
+            f'<tr>'
+            f'<td class="l mono">{_esc(str(getattr(d, "date", "") or ""))}</td>'
+            f'<td class="mono">{_fmt_lots_comma(int(getattr(d, "foreign_lots", 0) or 0))}</td>'
+            f'<td class="mono">{_fmt_lots_comma(int(getattr(d, "trust_lots", 0) or 0))}</td>'
+            f'<td class="mono">{_fmt_lots_comma(int(getattr(d, "dealer_lots", 0) or 0))}</td>'
+            f'<td class="mono"><b>{_fmt_lots_comma(int(getattr(d, "total_lots", 0) or 0))}</b></td>'
+            f'</tr>'
+            for d in daily_20
+        )
+        daily_details_html = (
+            f'<details class="sc-chips-daily-det">'
+            f'<summary>展開近 {len(daily_20)} 個交易日逐日單日明細</summary>'
+            f'<div class="scroll sc-chips-daily-scroll">'
+            f'<table class="sc-chips-daily-tbl">'
+            f'<thead><tr><th class="l">日期</th><th>外資(張)</th><th>投信(張)</th><th>自營商(張)</th><th>三大法人合計</th></tr></thead>'
+            f'<tbody>{d_rows}</tbody></table></div></details>'
+        )
+    else:
+        daily_details_html = ""
+
+    return (
+        f'<div class="sc-chips-panel" data-sc-chips-code="{_esc(code)}">'
+        f'{streak_strip}'
+        f'{tier_1}'
+        f'{tier_2}'
+        f'{daily_details_html}'
+        f'</div>'
     )
 
 
@@ -413,11 +611,11 @@ def _render_blade_cell_html(
     if not formation or formation == "資料不足":
         return '<span class="dim">資料不足</span>'
     form_cls = {"多方排列": "ok", "空方排列": "bad", "糾結": "accent"}.get(formation, "")
-    out = f'<span class="badge {form_cls}">三刀流 · {_esc(formation)}</span>'
+    out = f'<span class="badge blade-pill {form_cls}">三刀流 · {_esc(formation)}</span>'
     if reclaimed_ma240:
-        out += ' <span class="badge ok">收復小橘</span>'
+        out += ' <span class="badge blade-sub ok">收復小橘</span>'
     if broke_ma60:
-        out += ' <span class="badge bad">跌破小綠</span>'
+        out += ' <span class="badge blade-sub bad">跌破小綠</span>'
     return out
 
 
@@ -551,11 +749,21 @@ def _render_global_markets_section(global_markets: Optional[list[GlobalMarketQuo
             cls = "up" if q.pct_change > 0 else ("down" if q.pct_change < 0 else "")
             sign = "+" if q.pct_change > 0 else ""
             chg_sign = "+" if q.change > 0 else ""
+            spark = _render_sparkline_svg(q.sparkline, q.pct_change >= 0) if q.sparkline else ""
+            has_series = bool(q.ohlc_1y or q.sparkline)
+            click_cls = " clickable-card" if has_series else ""
+            sym_attr = f' data-mkt-sym="{_esc(q.symbol)}"' if has_series else ""
+            zoom_hint = ' <span class="mkt-zoom-hint">🔍</span>' if has_series else ""
+            tip_attr = ' title="點擊放大檢視 1 年完整走勢、均線、MACD 與區間統計"' if has_series else ""
+            sym_badge = "" if (q.symbol.upper() in q.name.upper()) else f' <span class="mono dim mkt-sym-sub">{_esc(q.symbol)}</span>'
             cells.append(
-                f'<div class="p-cell">'
-                f'<div class="lbl">{_esc(q.name)} <span class="mono dim">{_esc(q.symbol)}</span></div>'
-                f'<div class="val mono">{q.close:,.2f} <span class="{cls}">{sign}{q.pct_change:.2f}%</span></div>'
-                f'<div class="small mono dim">{chg_sign}{q.change:,.2f} · {_esc(q.trade_date)}</div>'
+                f'<div class="mkt-card{click_cls}"{sym_attr}{tip_attr}>'
+                f'<div class="mkt-card-top"><div style="min-width:0;flex:1 1 auto;">'
+                f'<div class="mkt-lbl">{_esc(q.name)}{sym_badge}{zoom_hint}</div>'
+                f'<div class="mkt-val mono {cls}">{q.close:,.2f}</div>'
+                f'</div>{spark}</div>'
+                f'<div class="mkt-chg mono"><span class="{cls}">{chg_sign}{q.change:,.2f}</span> (<span class="{cls}">{sign}{q.pct_change:.2f}%</span>)</div>'
+                f'<div class="small dim mono mkt-extra" style="margin-top:2px;">{_esc(q.trade_date)}</div>'
                 f'</div>'
             )
         return "".join(cells)
@@ -564,24 +772,27 @@ def _render_global_markets_section(global_markets: Optional[list[GlobalMarketQuo
     if us_quotes:
         blocks.append(
             f'<div class="sub-panel">'
-            f'<h4 class="subhead">🇺🇸 前一日重要美股與科技權值收盤</h4>'
-            f'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;">{_quote_cards(us_quotes)}</div>'
+            f'<h4 class="subhead" style="margin:0 0 8px;">🇺🇸 前一日重要美股與科技權值收盤</h4>'
+            f'<div class="global-mkt-grid">{_quote_cards(us_quotes)}</div>'
             f'</div>'
         )
     if in_quotes:
         blocks.append(
             f'<div class="sub-panel">'
-            f'<h4 class="subhead">🇮🇳 前一日印度股市主要指數收盤</h4>'
-            f'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;">{_quote_cards(in_quotes)}</div>'
+            f'<h4 class="subhead" style="margin:0 0 8px;">🇮🇳 前一日印度股市主要指數收盤</h4>'
+            f'<div class="global-mkt-grid">{_quote_cards(in_quotes)}</div>'
             f'</div>'
         )
     return f"""
     <section class="panel" id="global-markets">
       <div class="sec-head">
-        <h2 style="margin:0;">🌐 國際股市前日收盤總覽（美股 ＋ 印度股市）</h2>
-        <span class="small dim">台股配色：紅漲綠跌（前一個國際交易日收盤）</span>
+        <div>
+          <h2 style="margin:0;">🌐 國際股市前日收盤總覽（美股 ＋ 印度股市）</h2>
+          <div class="small dim">與大盤同步視覺與字級（台股紅漲綠跌 · 點擊任一卡片可放大檢視 1 年完整走勢與 MACD）</div>
+        </div>
+        <span class="badge accent mono">前一個國際交易日</span>
       </div>
-      <div class="grid" style="gap:12px;">{"".join(blocks)}</div>
+      <div class="grid" style="gap:10px;">{"".join(blocks)}</div>
     </section>
     """
 
@@ -621,7 +832,7 @@ def _render_screener_section(
     failed_liq = max(0, screener.universe_scanned - screener.red_flag_excluded - screener.passed_liquidity)
     theme_counts: dict[str, int] = {t: 0 for t in SCREENER_THEME_ORDER}
     rows_html: list[str] = []
-    for p in all_picks:
+    for scr_idx, p in enumerate(all_picks, start=1):
         cat_key = "add" if p.recommendation == "建議加碼" else ("hold" if p.recommendation == "建議續抱" else "watch")
         disp_rec = "初篩強勢" if p.recommendation == "建議加碼" else ("穩健續抱" if p.recommendation == "建議續抱" else (p.recommendation or "趨勢觀察"))
         rec_cls = "ok" if cat_key == "add" else ("accent" if cat_key == "hold" else "neutral")
@@ -629,14 +840,24 @@ def _render_screener_section(
         for t in tags:
             theme_counts[t] = theme_counts.get(t, 0) + 1
         themes_attr = "|" + "|".join(tags) + "|"
-        cat_cell_html = _render_scr_theme_industry_html(tags, p.industry, p.code)
+        scr_meta_html = _render_scr_target_meta_html(
+            p.code,
+            tags,
+            p.industry,
+            p.turnover_m,
+            p.volume_lots,
+            p.pct_change,
+            p.is_inst_liquid,
+        )
         pe_txt = f"{p.pe_ratio:.1f}" if p.pe_ratio is not None else "–"
         pb_txt = f"{p.pb_ratio:.2f}" if p.pb_ratio is not None else "–"
         dy_txt = f"{p.dividend_yield_pct:.1f}%" if p.dividend_yield_pct is not None else "–"
         yoy_html = _fmt_pct(p.rev_yoy_pct, 1) if p.rev_yoy_pct is not None else '<span class="dim">–</span>'
-        tm_b = p.turnover_m / 100.0
-        tm_cls = "up" if p.is_inst_liquid else ("dim" if p.turnover_m < 100.0 else "")
-        tm_flag = ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:11px;">低量</span>' if (p.turnover_m < 100.0 and p.volume_lots < 1000) else ""
+        cum_yoy_sub = (
+            f'<div class="uni-sub dim">累 {_fmt_pct(p.rev_cum_yoy_pct, 1)}</div>'
+            if p.rev_cum_yoy_pct is not None
+            else ""
+        )
         reasons_html = _render_scr_reasons_html(p.reasons)
         wl_override = (wl_risk_tags_map or {}).get(p.code.upper())
         _r_rank = {"low": 1, "medium": 2, "high": 3}
@@ -650,21 +871,31 @@ def _render_screener_section(
             eff_risk_lvl = p.risk_level or "medium"
             eff_sig_tags = p.sig_tags or []
         scr_score_tip = f"02 初篩評分 {p.score:.1f}（{disp_rec}）｜近5日外資 {p.foreign_5d_lots:+,} 張 / 投信 {p.trust_5d_lots:+,} 張｜依據：{'；'.join(p.reasons)}"
+        scr_kline_html = (
+            f'<div class="spark-frame">{_render_mini_kline_svg(p.kline_20d)}</div>'
+            if p.kline_20d
+            else '<span class="dim">–</span>'
+        )
+        scr_macd_html = (
+            f'<div class="spark-frame">{_render_mini_macd_svg(p.macd_20d)}</div>'
+            if p.macd_20d
+            else '<span class="dim">–</span>'
+        )
         rows_html.append(
             f'<tr data-scr-code="{_esc(p.code)}" data-scr-cat="{cat_key}" data-scr-themes="{_esc(themes_attr)}">'
-            f'<td class="col-act"><div class="scr-act-pin-wrap"><button type="button" class="wl-pin-dot scr-pin-dot" data-scr-pin-code="{_esc(p.code)}" title="固定此標的在 02 最上方，方便對照其他標的或一鍵同體質掃描（再點解鎖）" aria-label="固定 {_esc(p.code)}"></button><div><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div>{_constitution_badges_html(eff_sig_tags)}</div></div></td>'
-            f'<td class="l col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="點擊在右欄即時顯示詳細資料"><b>{_esc(p.name)}</b></a><div class="mono dim small">{_esc(p.code)}.{_esc(p.market)}</div></td>'
-            f'<td class="l col-scr-cat">{cat_cell_html}</td>'
-            f'<td class="mono col-scr-px"><div><b>{p.close:.2f}</b></div><div class="small">{_fmt_pct(p.pct_change)}</div></td>'
-            f'<td class="mono {tm_cls}">{tm_b:.2f}億{tm_flag}</td>'
-            f'<td class="mono">{pe_txt} / {pb_txt}</td>'
-            f'<td class="mono">{dy_txt}</td>'
-            f'<td class="mono">{yoy_html}</td>'
-            f'<td class="mono col-scr-chips"><div>{_fmt_lots(p.foreign_5d_lots)} / {_fmt_lots(p.trust_5d_lots)}</div><div class="small dim" style="font-size:11px;">自營 {_fmt_lots(p.dealer_5d_lots)} · 合 {_fmt_lots(p.total_5d_lots or (p.foreign_5d_lots + p.trust_5d_lots + p.dealer_5d_lots))}張</div></td>'
-            f'<td class="mono col-scr-score score-hover-cell" data-scr-score-code="{_esc(p.code)}" aria-label="{_esc(scr_score_tip)}"><b>{p.score:.1f}</b></td>'
-            f'<td class="l col-scr-blade">{_render_blade_cell_html(p.blade_formation, p.blade_reclaimed_ma240, p.blade_broke_ma60)}{_render_bobo_badge_html(p.bobo_cao)}</td>'
+            f'<td class="tf-rank"><div class="wl-rank-wrap"><button type="button" class="wl-pin-dot scr-pin-dot" data-scr-pin-code="{_esc(p.code)}" title="固定此標的在 02 最上方，方便對照其他標的或一鍵同體質掃描（再點解鎖）" aria-label="固定 {_esc(p.code)}"></button><span class="rank-num {"top" if scr_idx <= 2 else ""}">{scr_idx}</span></div></td>'
+            f'<td class="l col-target col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="點擊在右欄即時顯示詳細資料"><b>{_esc(p.name)}</b></a> <span class="mono dim code-sub">{_esc(p.code)}.{_esc(p.market)}</span>{scr_meta_html}</td>'
+            f'<td class="mono tf-close col-scr-px"><div class="px-main">{p.close:.2f}</div><div class="today-chg">{_fmt_pct(p.pct_change)}</div></td>'
+            f'<td class="kline-cell scr-spark-cell" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="近 20 日真實 K 線走勢（點擊開右欄大圖）">{scr_kline_html}</td>'
+            f'<td class="macd-cell scr-spark-cell" data-stock-code="{_esc(p.code)}" data-stock-name="{_esc(p.name)}" data-stock-market="{_esc(p.market)}" title="近 20 日 MACD (12,26,9) 動能（點擊開右欄大圖）">{scr_macd_html}</td>'
+            f'<td class="mono col-scr-yoy"><div>{yoy_html}</div>{cum_yoy_sub}</td>'
+            f'<td class="mono col-scr-val"><div>{pe_txt} <span class="dim">/</span> {pb_txt}</div><div class="uni-sub dim">殖 {dy_txt}</div></td>'
             f'<td class="l col-scr-reasons">{reasons_html}</td>'
-            f'<td class="no-print col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">＋自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="{_esc(p.code)}" title="以 {_esc(p.name)} 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>'
+            f'<td class="mono tf-score col-scr-score score-hover-cell" data-scr-score-code="{_esc(p.code)}" aria-label="{_esc(scr_score_tip)}"><b>{p.score:.1f}</b></td>'
+            f'<td class="l tf-blade col-scr-blade">{_render_blade_cell_html(p.blade_formation, p.blade_reclaimed_ma240, p.blade_broke_ma60)}{_render_bobo_badge_html(p.bobo_cao)}</td>'
+            f'<td class="mono tf-chips col-chips col-scr-chips"><div>{_fmt_lots_comma(p.foreign_5d_lots)} / {_fmt_lots_comma(p.trust_5d_lots)}</div><div class="uni-sub dim">自 {_fmt_lots_comma(p.dealer_5d_lots)} · 合 {_fmt_lots_comma(p.total_5d_lots or (p.foreign_5d_lots + p.trust_5d_lots + p.dealer_5d_lots))}張</div></td>'
+            f'<td class="tf-act col-act"><div><span class="badge {rec_cls}" title="財報／籌碼初篩入選，買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">{_esc(disp_rec)}</span> {_risk_badge(eff_risk_lvl)}</div>{_constitution_badges_html(eff_sig_tags)}</td>'
+            f'<td class="no-print col-ops col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="{_esc(p.code)}" data-name="{_esc(p.name)}" data-market="{_esc(p.market)}">+ 自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="{_esc(p.code)}" title="以 {_esc(p.name)} 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>'
             f'</tr>'
         )
 
@@ -690,8 +921,8 @@ def _render_screener_section(
         <div class="warn-box" style="padding:7px 11px;font-size:13.5px;margin-bottom:8px;">
           🛡️ <b>防誤判提醒</b>：本表僅為「財報＋法人初篩候選」，並非直接下單明牌！買進前請務必先加入 01 自選股，確認同時符合三道安全閥（<b>綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 成交額 ≥ 5 億或 ≥ 5,000 張</b>）再分批低接。
         </div>
-        <div class="sec-head" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;">
-          <span class="small dim">全市場精選最高 100 檔，點擊下方官方產業標籤可展開各產業 Top 35 初篩名單</span>
+        <div class="sec-head" style="margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+          <span class="small dim">全市場精選最高 100 檔，橫捲或展開下方官方產業標籤可切換各產業 Top 35 初篩名單</span>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <div class="filter-group no-print" id="scr-filter-group">
               <button type="button" class="btn primary" data-scr-filter="all">全部</button>
@@ -707,11 +938,14 @@ def _render_screener_section(
             </div>
           </div>
         </div>
-        <div class="tab-bar no-print" id="scr-industry-tabs">
-          {"".join(ind_tabs)}
+        <div class="scr-ind-ribbon no-print" id="scr-ind-ribbon">
+          <div class="tab-bar uni-slim-bar" id="scr-industry-tabs">
+            {"".join(ind_tabs)}
+          </div>
+          <button type="button" class="btn scr-ind-expand-btn" id="scr-ind-expand-btn" title="展開或收合全部官方產業標籤">展開全部 ▾</button>
         </div>
-        <div class="sub-panel no-print" id="scr-chips-days-bar" style="padding:7px 10px;margin-bottom:8px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-          <span class="small" style="font-weight:700;white-space:nowrap;">🏦 法人買賣超日數：</span>
+        <div class="tab-bar uni-slim-bar no-print" id="scr-chips-days-bar">
+          <span class="tf-bar-lbl">🏦法人日數</span>
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="1">1日</button>
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="2">2日</button>
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="3">3日</button>
@@ -725,26 +959,27 @@ def _render_screener_section(
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="30">30日</button>
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="40">40日</button>
           <button type="button" class="btn scr-chip-day-btn" data-scr-chips-days="60">60日</button>
-          <span class="small dim" id="scr-chips-status" style="margin-left:auto;">已同步精算近 5 個交易日三大法人（外資／投信／自營）淨買賣超（盤後官方公告，盤中為前一交易日）</span>
+          <span class="tf-bar-sep" aria-hidden="true"></span>
+          <span class="scr-chips-status-inline dim" id="scr-chips-status">✓ 已精算近 5 日三大法人籌碼（點擊表頭排序）</span>
         </div>
         <div class="sub-panel no-print scr-pin-bar" id="scr-pin-bar" style="display:none;"></div>
         <div class="scroll">
-          <table>
+          <table class="radar-unified-table">
             <thead id="scr-thead">
               <tr>
-                <th class="col-act th-sort" data-scr-sort="rec" title="點擊依初篩分級、風險等級與體質訊號（黃金買/5加/周上/長投/低量/循環/籌弱）綜合排序">初篩 / 風險<span class="sort-ind">⇅</span></th>
-                <th class="l th-sort col-scr-name" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></th>
-                <th class="l th-sort col-scr-cat" data-scr-sort="industry" title="點擊依類別／產業排序">類別 / 題材<span class="sort-ind">⇅</span></th>
-                <th class="col-scr-px"><span class="th-sort" data-scr-sort="close" title="點擊依收盤價排序">收盤<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="pct" title="點擊依當日漲跌幅排序">漲跌<span class="sort-ind">⇅</span></span></th>
-                <th class="th-sort" data-scr-sort="tm" title="點擊依日成交金額(億元)排序；建議優先挑選 ≥ 5 億之主流股">成交額<span class="sort-ind">⇅</span></th>
-                <th class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序">PE / PB<span class="sort-ind">⇅</span></th>
-                <th class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></th>
-                <th class="th-sort" data-scr-sort="yoy" title="點擊依月營收 YoY 排序">營收YoY<span class="sort-ind">⇅</span></th>
-                <th id="scr-chips-th" class="th-sort col-scr-chips" data-scr-sort="chips" title="點擊依所選交易日數之三大法人（外資+投信+自營）合計排序"><span id="scr-chips-th-lbl">5日外/投/自(張)</span><span class="sort-ind">⇅</span></th>
-                <th class="th-sort sort-active" data-scr-sort="score" title="02 初篩評分 = 財報估值成長基礎分 ＋ 所選交易日數之法人籌碼動態加減分（點選上方 1~60 日時即時連動；移至任一分數可看拆解）">評分<span class="sort-ind">▼</span></th>
-                <th class="l" title="60 分 K 三刀流判讀（張飛 20MA／關羽 60MA／劉備 240MA），涵蓋自選股與全市場精選 100 檔；不足 240 根 60 分 K 顯示「資料不足」">三刀流（60分K）</th>
+                <th class="col-rank" title="序號與固定鎖定小圓點">#</th>
+                <th class="l col-target col-scr-name"><span class="th-sort" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="industry" title="點擊依類別／產業排序">類股<span class="sort-ind">⇅</span></span><span class="dim">·</span><span class="th-sort" data-scr-sort="tm" title="點擊依日成交金額(億元)排序；建議優先挑選 ≥ 5 億主流股">量能<span class="sort-ind">⇅</span></span></th>
+                <th class="col-scr-px"><span class="th-sort" data-scr-sort="close" title="點擊依現價排序">現價<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="pct" title="點擊依今日漲跌幅排序">漲跌<span class="sort-ind">⇅</span></span></th>
+                <th class="th-sort col-spark" data-scr-sort="kline" title="點擊依近 20 日 K 線區間漲跌幅排序">20日K線<span class="sort-ind">⇅</span></th>
+                <th class="th-sort col-spark" data-scr-sort="macd" title="點擊依最新 MACD 柱狀動能排序">20日MACD<span class="sort-ind">⇅</span></th>
+                <th class="th-sort col-scr-yoy" data-scr-sort="yoy" title="點擊依月營收 YoY 排序（下方顯示累計營收 YoY）">營收YoY<span class="sort-ind">⇅</span></th>
+                <th class="col-scr-val"><span class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序（格式 PE / PB）">估值<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></span></th>
                 <th class="l th-sort col-scr-reasons" data-scr-sort="reasons" title="點擊依篩選依據項數排序">篩選依據<span class="sort-ind">⇅</span></th>
-                <th class="no-print col-scr-ops">操作</th>
+                <th class="th-sort sort-active col-scr-score" data-scr-sort="score" title="02 初篩評分 = 財報估值成長基礎分 ＋ 所選交易日數之法人籌碼動態加減分（點選上方 1~60 日時即時連動；移至任一分數可看拆解）">評分<span class="sort-ind">▼</span></th>
+                <th class="l th-sort col-blade col-scr-blade" data-scr-sort="blade" title="點擊依 60 分 K 三刀流強度排序（多方排列+收復小橘 ＞ 多方排列 ＞ 糾結 ＞ 空方排列 ＞ 資料不足沉底）">三刀流（60分K）<span class="sort-ind">⇅</span></th>
+                <th id="scr-chips-th" class="th-sort col-chips col-scr-chips" data-scr-sort="chips" title="點擊依所選交易日數之三大法人（外資+投信+自營）合計排序"><span id="scr-chips-th-lbl">5日外/投/自(張)</span><span class="sort-ind">⇅</span></th>
+                <th class="col-act th-sort" data-scr-sort="rec" title="點擊依初篩分級、風險等級與體質訊號（黃金買/5加/周上/長投/低量/循環/籌弱）綜合排序">初篩 / 風險<span class="sort-ind">⇅</span></th>
+                <th class="no-print col-ops col-scr-ops">操作</th>
               </tr>
             </thead>
             <tbody id="scr-tbody">{"".join(rows_html)}</tbody>
@@ -1352,6 +1587,24 @@ def render_html_report(
             }
         if market_dashboard.futures_chips is not None:
             market_futures_chips_payload = market_dashboard.futures_chips.model_dump()
+    if global_markets:
+        for gq in global_markets:
+            if gq.symbol not in market_index_series_payload:
+                market_index_series_payload[gq.symbol] = {
+                    "symbol": gq.symbol,
+                    "name": gq.name,
+                    "category": "global_us" if gq.region == "US" else "global_in",
+                    "trade_date": gq.trade_date,
+                    "close": gq.close,
+                    "change": gq.change,
+                    "pct_change": gq.pct_change,
+                    "turnover_b": None,
+                    "note": "美股前日收盤" if gq.region == "US" else "印度股市前日收盤",
+                    "sparkline": gq.sparkline,
+                    "ohlc": gq.ohlc_1y,
+                    "dates": gq.dates_1y,
+                    "vols": gq.volumes_1y,
+                }
     all_candidates_payload: list[dict[str, object]] = []
     if screener and screener.all_candidates:
         for c_row in screener.all_candidates:
@@ -1494,7 +1747,7 @@ def render_html_report(
         if not r.tech or not r.factors or not r.risk:
             overview_rows.append(
                 f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}"><td class="tf-rank"><div class="wl-rank-wrap"><button type="button" class="wl-pin-dot" data-pin-code="{_esc(r.item.code)}" title="鎖定此標的固定在上方，不隨表頭排序變動（再點解鎖）" aria-label="鎖定 {_esc(r.item.code)}"></button><span class="rank-num">{idx}</span></div></td><td class="l col-target"><b>{_esc(r.item.name)}</b> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span></td>'
-                f'<td colspan="12" class="l dim">DataGate 阻斷：{_esc("; ".join(r.data_gate.blocking_errors))}</td>'
+                f'<td colspan="11" class="l dim">DataGate 阻斷：{_esc("; ".join(r.data_gate.blocking_errors))}</td>'
                 f'<td class="col-ops no-print"><button type="button" class="btn wl-row-btn wl-edit-grp-btn" data-code="{_esc(r.item.code)}" title="編輯或移動所屬自選分組">✏️編輯</button> <button type="button" class="btn danger wl-row-btn wl-row-remove-btn" data-code="{_esc(r.item.code)}" title="從自選股移除">移除</button></td></tr>'
             )
             continue
@@ -1506,11 +1759,11 @@ def render_html_report(
             eff_vol_py = max(r.tech.volume_lots, r.tech.vol_ma5_lots)
             est_tm_py = r.tech.close * eff_vol_py * 1000.0 / 1e6
             if r.risk.adjusted_score >= 60.0 and rr_val >= 1.5 and r.risk.risk_level != "high" and not r.risk.red_flag_capped and (est_tm_py >= 500.0 or eff_vol_py >= 5000):
-                rr_hint = '<div class="small" style="color:var(--down);font-size:10.5px;font-weight:700;">🎯黃金</div>'
+                rr_hint = '<div class="uni-sub" style="color:var(--down);font-weight:700;">🎯黃金</div>'
             elif r.risk.adjusted_score >= 60.0 and rr_val < 1.5:
-                rr_hint = '<div class="small" style="color:var(--warn);font-size:10.5px;">⏳等拉回</div>'
+                rr_hint = '<div class="uni-sub" style="color:var(--warn);">⏳等拉回</div>'
             elif rr_val >= 1.5 and (r.risk.adjusted_score < 50.0 or r.risk.risk_level == "high" or r.risk.red_flag_capped):
-                rr_hint = '<div class="small up" style="font-size:10.5px;font-weight:700;">🔪接刀</div>'
+                rr_hint = '<div class="uni-sub up" style="font-weight:700;">🔪接刀</div>'
         m1 = r.tf_metrics.get("1m") if r.tf_metrics else None
         pct_init = float(m1["pct_change"]) if (m1 and m1.get("pct_change") is not None) else r.tech.pct_change
         bias_init = float(m1["bias_pct"]) if (m1 and m1.get("bias_pct") is not None) else r.tech.bias_ma5_pct
@@ -1520,9 +1773,15 @@ def render_html_report(
         ch_exact_init = bool(m1.get("chips_exact", True)) if m1 else False
         f5_html = _fmt_lots(f_init)
         t5_html = _fmt_lots(t_init)
-        ch_note = "" if (ch_exact_init or ch_days_init == 0) else f'<div class="small dim">(實計{ch_days_init}日)</div>'
+        if f_init is not None or t_init is not None:
+            ch_sum_init = (f_init or 0) + (t_init or 0)
+            ch_sub_note = f"合 {_fmt_lots(ch_sum_init)}張" if (ch_exact_init or ch_days_init == 0) else f"合 {_fmt_lots(ch_sum_init)}張·{ch_days_init}日"
+            ch_note = f'<div class="uni-sub dim">{ch_sub_note}</div>'
+        else:
+            ch_note = ""
         ov_txt = f"{r.factors.overhead_supply_pct:.0f}%" if r.factors.overhead_supply_pct is not None else "–"
         pe_txt = f"{r.valuation.pe_ratio:.1f}" if (r.valuation and r.valuation.pe_ratio is not None) else "–"
+        dy_txt = f"{r.valuation.dividend_yield_pct:.1f}%" if (r.valuation and r.valuation.dividend_yield_pct is not None) else "–"
         macd_20 = r.macd_1y[-22:] if r.macd_1y else []
         bias_html = _fmt_pct(bias_init, 1)
         reg_badges = ""
@@ -1549,21 +1808,20 @@ def render_html_report(
         overview_rows.append(
             f'<tr data-wl-code="{_esc(r.item.code)}" data-wl-groups="{_esc(grps_attr)}">'
             f'<td class="tf-rank"><div class="wl-rank-wrap"><button type="button" class="wl-pin-dot" data-pin-code="{_esc(r.item.code)}" title="鎖定此標的固定在上方，不隨表頭排序變動（再點解鎖）" aria-label="鎖定 {_esc(r.item.code)}"></button><span class="rank-num {"top" if idx <= 2 else ""}">{idx}</span></div></td>'
-            f'<td class="l col-target"><a href="javascript:void(0)" class="wl-stock-link" data-stock-code="{_esc(r.item.code)}" title="點擊在右欄即時顯示詳細資料"><b>{_esc(r.item.name)}</b></a> <span class="mono dim small">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
+            f'<td class="l col-target"><a href="javascript:void(0)" class="wl-stock-link" data-stock-code="{_esc(r.item.code)}" title="點擊在右欄即時顯示詳細資料"><b>{_esc(r.item.name)}</b></a> <span class="mono dim code-sub">{_esc(r.item.code)}.{_esc(r.item.market)}</span>{reg_badges}'
             f'{meta_row_html}</td>'
-            f'<td class="mono tf-close"><div>{r.tech.close:.2f}</div><div class="today-chg">今 {_fmt_pct(r.tech.pct_change)}</div></td>'
+            f'<td class="mono tf-close"><div class="px-main">{r.tech.close:.2f}</div><div class="today-chg">今 {_fmt_pct(r.tech.pct_change)}</div></td>'
             f'<td class="mono tf-pct">{_fmt_pct(pct_init)}</td>'
-            f'<td class="kline-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</td>'
-            f'<td class="macd-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗">{_render_mini_macd_svg(macd_20)}</td>'
+            f'<td class="kline-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗"><div class="spark-frame">{_render_mini_kline_svg(r.ohlc_1y[-22:] if r.ohlc_1y else r.kline_20d)}</div></td>'
+            f'<td class="macd-cell" data-code="{_esc(r.item.code)}" title="點擊開啟詳細 K 線與 MACD 互動視窗"><div class="spark-frame">{_render_mini_macd_svg(macd_20)}</div></td>'
+            f'<td class="mono col-bias-ov"><div class="tf-bias">{bias_html}</div><div class="uni-sub dim">套 <span class="tf-ov">{ov_txt}</span></div></td>'
+            f'<td class="mono tf-pe"><div>{pe_txt}</div><div class="uni-sub dim">殖 {dy_txt}</div></td>'
+            f'<td class="mono tf-rr"><div>{rr_txt}</div>{rr_hint}</td>'
             f'<td class="mono tf-score score-hover-cell" data-ov-score-code="{_esc(r.item.code)}" aria-label="{_esc(ov_score_tip)}"><b>{r.risk.adjusted_score:.1f}</b></td>'
             f'<td class="l tf-blade">{_render_blade_cell_from_snapshot(r.tech_60m)}{_render_bobo_badge_html(r.bobo_cao)}</td>'
-            f'<td class="mono tf-bias">{bias_html}</td>'
-            f'<td class="mono dim">{pe_txt}</td>'
-            f'<td class="mono tf-chips col-chips">{f5_html} / {t5_html}{ch_note}</td>'
-            f'<td class="mono dim tf-ov">{ov_txt}</td>'
-            f'<td class="tf-act col-act">{_action_badge(act)} {_risk_badge(r.risk.risk_level)}{_constitution_badges_html(sig_tags_map.get(r.item.code, []))}</td>'
-            f'<td class="mono tf-rr">{rr_txt}{rr_hint}</td>'
-            f'<td class="col-ops no-print"><button type="button" class="btn wl-row-btn wl-edit-grp-btn" data-code="{_esc(r.item.code)}" title="編輯或移動所屬自選分組">✏️編輯</button> <button type="button" class="btn danger wl-row-btn wl-row-remove-btn" data-code="{_esc(r.item.code)}" title="從自選股移除">移除</button></td>'
+            f'<td class="mono tf-chips col-chips"><div>{f5_html} / {t5_html}</div>{ch_note}</td>'
+            f'<td class="tf-act col-act"><div>{_action_badge(act)} {_risk_badge(r.risk.risk_level)}</div>{_constitution_badges_html(sig_tags_map.get(r.item.code, []))}</td>'
+            f'<td class="col-ops no-print"><button type="button" class="btn wl-row-btn wl-edit-grp-btn" data-code="{_esc(r.item.code)}" title="編輯或移動所屬自選分組">編輯</button> <button type="button" class="btn danger wl-row-btn wl-row-remove-btn" data-code="{_esc(r.item.code)}" title="從自選股移除">移除</button></td>'
             f'</tr>'
         )
 
@@ -1630,20 +1888,7 @@ def render_html_report(
                 f'融資 <b>{r.margin.margin_balance:,}</b> 張 (日 {_fmt_lots(r.margin.margin_change_1d)} / 5日 {_fmt_lots(r.margin.margin_change_5d)}) · '
                 f'融券 <b>{r.margin.short_balance:,}</b> 張 · 券資比 <b>{smr_s}</b></div>'
             )
-        _f_st = r.chips.foreign_streak_days if r.chips else 0
-        _t_st = r.chips.trust_streak_days if r.chips else 0
-        _f_st_lbl = f"外資連買{_f_st}日" if _f_st > 0 else (f"外資連賣{abs(_f_st)}日" if _f_st < 0 else "外資連0日")
-        _t_st_lbl = f"投信連買{_t_st}日" if _t_st > 0 else (f"投信連賣{abs(_t_st)}日" if _t_st < 0 else "投信連0日")
-        chips_html = (
-            f'<div class="kv-grid">'
-            f'<div><span class="lbl">1日三大法人</span><b class="mono">{_fmt_lots(r.chips.total_1d_lots)} 張</b></div>'
-            f'<div><span class="lbl">5日外資</span><b class="mono">{_fmt_lots(r.chips.foreign_5d_lots)} 張</b> <span class="small dim">({_f_st_lbl})</span></div>'
-            f'<div><span class="lbl">5日投信</span><b class="mono">{_fmt_lots(r.chips.trust_5d_lots)} 張</b> <span class="small dim">({_t_st_lbl})</span></div>'
-            f'<div><span class="lbl">5日自營商</span><b class="mono">{_fmt_lots(r.chips.dealer_5d_lots)} 張</b></div>'
-            f'</div>'
-            if r.chips
-            else '<div class="small dim">查無近期三大法人資料</div>'
-        ) + m4_extra
+        chips_html = _render_stock_chips_panel_html(r.item.code, r.chips) + m4_extra
 
         if r.ai_draft:
             cat_li = "".join(f"<li>{_esc(x)}</li>" for x in r.ai_draft.catalysts) or "<li class='dim'>無顯著新增催化</li>"
@@ -1891,24 +2136,59 @@ body {{
 a {{ color: var(--accent-hi); text-decoration: none; }}
 a:hover {{ text-decoration: underline; }}
 .topbar {{ position: sticky; top: 0; z-index: 40; background: var(--glass); border-bottom: 1px solid var(--border); backdrop-filter: blur(12px); }}
-.topbar-inner {{ max-width: 1740px; margin: 0 auto; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }}
-.brand {{ font-weight: 700; font-size: 19px; display: inline-flex; align-items: center; gap: 8px; }}
-.actions {{ display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }}
+.topbar-inner {{ max-width: 1740px; margin: 0 auto; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: nowrap; }}
+.brand {{ font-weight: 700; font-size: 18px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex-shrink: 0; }}
+.actions {{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }}
+.topbar .actions .btn {{ padding: 5px 10px; font-size: 14px; white-space: nowrap; }}
 .btn {{ border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 16px; cursor: pointer; font-weight: 500; }}
 .btn:hover {{ border-color: var(--accent-hi); color: var(--ink); }}
 .btn.primary {{ background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }}
 .btn.primary:hover {{ opacity: 0.92; }}
+.dsa-nav-btn {{ display: inline-flex; align-items: center; gap: 4px; text-decoration: none !important; color: var(--accent-hi); background: var(--accent-soft); border: 1px solid rgba(59,130,246,0.38); font-weight: 700; transition: all 0.14s ease; }}
+.dsa-nav-btn:hover {{ background: var(--accent); border-color: var(--accent); color: #fff; }}
+.global-mkt-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }}
+@media (max-width: 1080px) {{ .global-mkt-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+@media (max-width: 560px) {{ .global-mkt-grid {{ grid-template-columns: 1fr; }} }}
+.mkt-sym-sub {{ font-size: 10.5px; font-weight: 500; opacity: 0.78; }}
+#global-markets .mkt-lbl {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 .btn.danger {{ color: var(--up); border-color: rgba(248,113,113,0.35); background: var(--up-soft); padding: 3px 10px; font-size: 15px; }}
 .quick-add-btn {{ padding: 3px 10px; font-size: 15px; }}
 .quick-add-btn.in-wl {{ background: var(--accent-soft); border-color: var(--accent-hi); color: var(--accent-hi); font-weight: 600; }}
 .wl-row-flash {{ outline: 2px solid var(--accent-hi); background: var(--accent-soft) !important; }}
 .filter-group {{ display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }}
 .tab-bar {{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--sub); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }}
-#master-tf-tabs {{ flex-wrap: nowrap; gap: 3px; padding: 4px 8px; border-radius: 9px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: thin; }}
-#master-tf-tabs .tf-bar-lbl {{ font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; flex-shrink: 0; margin-right: 2px; }}
-#master-tf-tabs .btn {{ padding: 2px 6px; font-size: 12px; line-height: 1.35; border-radius: 6px; white-space: nowrap; flex-shrink: 0; }}
-#master-tf-tabs .tf-bar-sep {{ width: 1px; height: 15px; background: var(--border-strong); margin: 0 3px; flex-shrink: 0; }}
+.uni-slim-bar, #master-tf-tabs {{ flex-wrap: nowrap; gap: 3px; padding: 4px 8px; border-radius: 9px; margin-bottom: 7px; overflow-x: auto; scrollbar-width: thin; align-items: center; }}
+.uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; flex-shrink: 0; margin-right: 3px; }}
+.uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 6.5px; font-size: 12px; line-height: 1.35; border-radius: 6px; white-space: nowrap; flex-shrink: 0; }}
+.uni-slim-bar .tf-bar-sep, #master-tf-tabs .tf-bar-sep {{ width: 1px; height: 15px; background: var(--border-strong); margin: 0 4px; flex-shrink: 0; }}
 #master-tf-tabs .tf-bar-actions {{ display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }}
+.scr-ind-ribbon {{ display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }}
+.scr-ind-ribbon #scr-industry-tabs {{ flex: 1 1 auto; min-width: 0; margin-bottom: 0; }}
+.scr-ind-ribbon.expanded #scr-industry-tabs {{ flex-wrap: wrap; overflow-x: visible; }}
+.scr-ind-expand-btn {{ flex-shrink: 0; padding: 4px 9px; font-size: 12px; line-height: 1.35; border-radius: 8px; white-space: nowrap; background: var(--sub); color: var(--muted); }}
+.scr-ind-expand-btn:hover {{ color: var(--ink); border-color: var(--accent-hi); }}
+.scr-chips-status-inline {{ font-size: 11.5px; white-space: nowrap; margin-left: auto; flex-shrink: 0; }}
+.sc-chips-panel {{ display: flex; flex-direction: column; gap: 6px; }}
+.sc-chips-streak-bar {{ display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }}
+.sc-st-pill {{ display: inline-flex; align-items: center; padding: 1.5px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; background: var(--chip); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }}
+.sc-st-pill.up-soft {{ background: var(--up-soft); color: var(--up); border-color: rgba(248,113,113,0.28); }}
+.sc-st-pill.down-soft {{ background: var(--down-soft); color: var(--down); border-color: rgba(52,211,153,0.28); }}
+.sc-chips-unit {{ font-size: 11px; margin-left: auto; white-space: nowrap; }}
+.sc-chips-tier {{ border: 1px solid var(--border); border-radius: 7px; background: var(--surface); overflow: hidden; }}
+.sc-chips-matrix {{ width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }}
+.sc-chips-matrix th, .sc-chips-matrix td {{ padding: 3.5px 3px; border-bottom: 1px solid var(--border); font-size: 11.5px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.sc-chips-matrix thead th {{ font-size: 11px; font-weight: 700; color: var(--muted); background: var(--sub); }}
+.sc-chips-matrix .sc-ch-row-lbl {{ width: 46px; padding-left: 7px; padding-right: 4px; text-align: left; font-size: 11.5px; color: var(--ink-2); }}
+.sc-chips-matrix th.sc-ch-hi {{ color: var(--accent-hi); background: var(--accent-soft); }}
+.sc-chips-matrix td.sc-ch-hi {{ background: rgba(59,130,246,0.038); }}
+.sc-chips-matrix tr.sc-ch-tot-row td {{ border-bottom: none; background: var(--sub); font-weight: 700; }}
+.sc-chips-matrix tr.sc-ch-tot-row td.sc-ch-hi {{ background: rgba(59,130,246,0.075); }}
+.sc-chips-daily-det {{ margin-top: 1px; border: 1px solid var(--border); border-radius: 7px; padding: 4px 8px; background: var(--surface); }}
+.sc-chips-daily-det summary {{ cursor: pointer; font-size: 11.5px; font-weight: 600; color: var(--accent-hi); user-select: none; }}
+.sc-chips-daily-scroll {{ max-height: 210px; overflow-y: auto; margin-top: 5px; }}
+.sc-chips-daily-tbl {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }}
+.sc-chips-daily-tbl th, .sc-chips-daily-tbl td {{ padding: 3.5px 6px; font-size: 11.5px; border-bottom: 1px solid var(--border); }}
+.sc-chips-daily-tbl thead th {{ position: sticky; top: 0; background: var(--sub); z-index: 2; font-size: 11px; }}
 .tf-row {{ display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 12px; }}
 .tf-bar {{ display: flex; gap: 6px; flex-wrap: wrap; align-items: center; background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }}
 .tf-bar .tf-lbl {{ font-size: 15px; font-weight: 600; color: var(--muted); margin-right: 4px; }}
@@ -2038,28 +2318,47 @@ th.th-sort:hover, span.th-sort:hover {{ color: var(--accent-hi); background: var
 th.th-sort.sort-active, span.th-sort.sort-active {{ color: var(--accent-hi); }}
 .sort-ind {{ display: inline-block; margin-left: 2px; font-size: 10.5px; opacity: 0.45; }}
 th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
-#overview table th {{ white-space: nowrap; padding: 5px 2.5px; font-size: 12.5px; }}
-#overview table td {{ padding: 4px 2.5px; font-size: 13px; line-height: 1.22; }}
-#overview table .badge {{ padding: 1px 5px; font-size: 11.5px; }}
-#overview table .rank-num {{ min-width: 20px; height: 20px; font-size: 12px; }}
-#overview table .kline {{ width: 72px; height: 24px; }}
-#overview table td.tf-close {{ line-height: 1.15; }}
-#overview table .today-chg {{ font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; }}
-#overview table th.col-target, #overview table td.col-target {{ min-width: 124px; max-width: 162px; white-space: normal; }}
-#overview table th.col-chips, #overview table td.col-chips {{ min-width: 96px; font-size: 12.5px; }}
-#overview table th.col-act, #overview table td.col-act {{ min-width: 96px; }}
-#overview table th.col-ops, #overview table td.col-ops {{ min-width: 76px; text-align: center; white-space: nowrap; }}
-#screener table th {{ white-space: nowrap; padding: 6px 4px; font-size: 12.5px; }}
-#screener table td {{ padding: 6px 4px; font-size: 13px; line-height: 1.28; vertical-align: middle; }}
-#screener table .badge {{ padding: 1px 5px; font-size: 11.5px; white-space: nowrap; }}
-#screener table td.col-act {{ min-width: 102px; white-space: nowrap; }}
-#screener table th.col-scr-name, #screener table td.col-scr-name {{ min-width: 84px; max-width: 112px; white-space: nowrap; }}
-#screener table th.col-scr-cat, #screener table td.col-scr-cat {{ min-width: 72px; max-width: 98px; white-space: nowrap; }}
-#screener table th.col-scr-px, #screener table td.col-scr-px {{ min-width: 68px; }}
-#screener table th.col-scr-chips, #screener table td.col-scr-chips {{ min-width: 108px; font-size: 12.5px; }}
-#screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 195px; max-width: 280px; white-space: normal; }}
-#screener table th.col-scr-ops, #screener table td.col-scr-ops {{ min-width: 76px; text-align: center; white-space: nowrap; }}
-#screener table .quick-add-btn {{ padding: 2px 6px; font-size: 12px; white-space: nowrap; }}
+.radar-unified-table {{ border-collapse: separate; border-spacing: 0; width: 100%; }}
+.radar-unified-table thead th {{ white-space: nowrap; padding: 6.5px 3.5px; font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--sub); border-top: 1px solid var(--border); border-bottom: 1.5px solid var(--border-strong); letter-spacing: 0.015em; }}
+.radar-unified-table thead th:first-child {{ border-top-left-radius: 8px; }}
+.radar-unified-table thead th:last-child {{ border-top-right-radius: 8px; }}
+.radar-unified-table tbody td {{ padding: 5.5px 3.5px; font-size: 12.5px; line-height: 1.24; vertical-align: middle; border-bottom: 1px solid var(--border); transition: background 0.12s ease; }}
+.radar-unified-table tbody tr:hover td {{ background: rgba(59,130,246,0.045); }}
+[data-theme="dark"] .radar-unified-table tbody tr:hover td {{ background: rgba(96,165,250,0.075); }}
+.radar-unified-table .badge {{ padding: 1px 5px; font-size: 10.5px; line-height: 1.38; font-weight: 600; white-space: nowrap; border-radius: 4px; letter-spacing: 0.01em; }}
+.radar-unified-table .blade-cell-wrap {{ display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; }}
+.radar-unified-table .blade-pill {{ white-space: nowrap; }}
+.radar-unified-table .blade-sub {{ font-size: 10px; padding: 0.5px 4px; }}
+.radar-unified-table .px-main {{ font-weight: 700; font-size: 13px; color: var(--ink); letter-spacing: -0.01em; }}
+.radar-unified-table .code-sub {{ font-size: 10.5px; letter-spacing: 0.01em; }}
+.radar-unified-table .rank-num {{ min-width: 19px; height: 19px; font-size: 11px; font-weight: 600; border-radius: 4px; }}
+.radar-unified-table .spark-frame {{ display: inline-flex; align-items: center; justify-content: center; padding: 1.5px 3px; border-radius: 5px; background: var(--sub); border: 1px solid var(--border); transition: border-color 0.12s ease; cursor: pointer; }}
+.radar-unified-table .spark-frame:hover {{ border-color: var(--accent-hi); }}
+.radar-unified-table .kline {{ width: 58px; height: 22px; display: block; }}
+.radar-unified-table td.tf-close {{ line-height: 1.18; }}
+.radar-unified-table .today-chg {{ font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }}
+.radar-unified-table .uni-sub {{ font-size: 10.5px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }}
+.radar-unified-table .wl-vol-track {{ width: 26px; height: 5px; }}
+.radar-unified-table .wl-cat-tag {{ max-width: 58px; padding: 0.5px 4.5px; font-size: 10.5px; border-radius: 4px; }}
+.radar-unified-table .wl-vol-txt {{ font-size: 10.5px; }}
+.radar-unified-table .wl-meta-row {{ gap: 4px; margin-top: 2.5px; }}
+.radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 35px; min-width: 34px; text-align: center; padding-left: 2px; padding-right: 2px; }}
+.radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 120px; max-width: 152px; white-space: normal; }}
+.radar-unified-table th.col-px, .radar-unified-table td.tf-close, .radar-unified-table th.col-scr-px, .radar-unified-table td.col-scr-px {{ min-width: 58px; }}
+.radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 66px; min-width: 64px; text-align: center; }}
+.radar-unified-table th.col-bias-ov, .radar-unified-table td.col-bias-ov {{ min-width: 64px; }}
+.radar-unified-table th.col-val, .radar-unified-table td.tf-pe {{ min-width: 50px; }}
+.radar-unified-table th.col-scr-val, .radar-unified-table td.col-scr-val {{ min-width: 70px; }}
+.radar-unified-table th.col-scr-yoy, .radar-unified-table td.col-scr-yoy {{ min-width: 58px; }}
+.radar-unified-table th.col-rr, .radar-unified-table td.tf-rr {{ min-width: 50px; }}
+.radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 44px; font-size: 13px; }}
+.radar-unified-table th.col-blade, .radar-unified-table td.tf-blade, .radar-unified-table th.col-scr-blade, .radar-unified-table td.col-scr-blade {{ min-width: 96px; white-space: nowrap; }}
+.radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 92px; font-size: 11.5px; }}
+.radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 100px; text-align: right; }}
+.radar-unified-table td.col-act .sig-tag-row {{ justify-content: flex-end; }}
+.radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ min-width: 72px; text-align: center; white-space: nowrap; }}
+.radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 136px; max-width: 196px; white-space: normal; }}
+.radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 2px 5.5px; font-size: 11px; border-radius: 5px; white-space: nowrap; }}
 #scr-tbody tr.scr-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.06); }}
 [data-theme="light"] #scr-tbody tr.scr-row-pinned {{ background: rgba(245,158,11,0.075); }}
 .scr-act-pin-wrap {{ display: inline-flex; align-items: flex-start; gap: 4px; text-align: left; }}
@@ -2092,14 +2391,35 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 @media (max-width: 1440px) {{
   .topbar-inner {{ padding: 10px 14px; }}
   main {{ padding: 16px 12px 56px; }}
-  .panel {{ padding: 14px 14px; }}
-  #screener table th {{ padding: 5px 3.5px; font-size: 12px; }}
-  #screener table td {{ padding: 5px 3.5px; font-size: 12.5px; }}
-  #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 175px; max-width: 245px; }}
-  .scr-r-chip {{ font-size: 11px; padding: 1px 5px; }}
-  #master-tf-tabs {{ padding: 3px 7px; gap: 2.5px; }}
-  #master-tf-tabs .btn {{ padding: 2px 5px; font-size: 11.5px; }}
-  #master-tf-tabs .tf-bar-lbl {{ font-size: 11px; }}
+  .panel {{ padding: 14px 12px; }}
+  .radar-unified-table thead th {{ padding: 5px 2px; font-size: 10.5px; }}
+  .radar-unified-table tbody td {{ padding: 4.5px 2px; font-size: 11.5px; }}
+  .radar-unified-table .px-main {{ font-size: 12px; }}
+  .radar-unified-table .kline {{ width: 46px; height: 20px; }}
+  .radar-unified-table .spark-frame {{ padding: 1px 2px; }}
+  .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 52px; min-width: 50px; }}
+  .radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 32px; min-width: 30px; }}
+  .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 104px; max-width: 130px; }}
+  .radar-unified-table .wl-vol-track {{ width: 18px; }}
+  .radar-unified-table .wl-cat-tag {{ max-width: 48px; font-size: 10px; }}
+  .radar-unified-table .wl-vol-txt, .radar-unified-table .code-sub, .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 10px; }}
+  .radar-unified-table th.col-px, .radar-unified-table td.tf-close, .radar-unified-table th.col-scr-px, .radar-unified-table td.col-scr-px {{ min-width: 50px; }}
+  .radar-unified-table th.col-scr-yoy, .radar-unified-table td.col-scr-yoy {{ min-width: 50px; }}
+  .radar-unified-table th.col-scr-val, .radar-unified-table td.col-scr-val {{ min-width: 60px; }}
+  .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 104px; max-width: 142px; }}
+  .radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 38px; font-size: 12px; }}
+  .radar-unified-table th.col-blade, .radar-unified-table td.tf-blade, .radar-unified-table th.col-scr-blade, .radar-unified-table td.col-scr-blade {{ min-width: 78px; }}
+  .radar-unified-table .blade-pill {{ font-size: 10px; padding: 0.5px 4px; }}
+  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 82px; font-size: 10.5px; }}
+  .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 88px; }}
+  .radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ min-width: 62px; }}
+  .radar-unified-table .badge {{ font-size: 10px; padding: 0.5px 4px; }}
+  .radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 1.5px 4px; font-size: 10.5px; }}
+  .radar-unified-table .wl-sort-btn {{ padding: 1.5px 4px; font-size: 10.5px; min-width: 22px; }}
+  .scr-r-chip {{ font-size: 10px; padding: 0.5px 4px; }}
+  .uni-slim-bar, #master-tf-tabs {{ padding: 3px 7px; gap: 2.5px; }}
+  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 5px; font-size: 11.5px; }}
+  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 11px; }}
 }}
 .wl-row-btn {{ padding: 2px 5px; font-size: 11.5px; border-radius: 5px; }}
 .pf-risk-cell {{ min-width: 108px; white-space: nowrap; }}
@@ -2159,25 +2479,21 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .topbar-inner {{ padding: 12px 24px; }}
   main {{ padding: 20px 24px 64px; }}
   .panel {{ padding: 18px 22px; }}
-  #master-tf-tabs {{ padding: 4px 10px; gap: 4px; }}
-  #master-tf-tabs .btn {{ padding: 2.5px 7px; font-size: 12.5px; }}
-  #master-tf-tabs .tf-bar-lbl {{ font-size: 12px; }}
-  #overview table th {{ font-size: 13.5px; padding: 7px 5px; }}
-  #overview table td {{ font-size: 14px; padding: 6px 5px; }}
-  #overview table .kline {{ width: 98px; height: 28px; }}
-  #overview table .badge {{ font-size: 12px; padding: 1.5px 6px; }}
-  #overview table th.col-target, #overview table td.col-target {{ min-width: 158px; max-width: 210px; }}
-  #overview table th.col-chips, #overview table td.col-chips {{ min-width: 116px; font-size: 13.5px; }}
-  #overview table th.col-act, #overview table td.col-act {{ min-width: 114px; }}
-  .wl-vol-track {{ width: 52px; }}
-  #screener table th {{ font-size: 13.5px; padding: 7px 6px; }}
-  #screener table td {{ font-size: 14px; padding: 7px 6px; }}
-  #screener table .badge {{ font-size: 12.5px; padding: 2px 7px; }}
-  #screener table th.col-scr-name, #screener table td.col-scr-name {{ min-width: 110px; max-width: 148px; }}
-  #screener table th.col-scr-cat, #screener table td.col-scr-cat {{ min-width: 92px; max-width: 126px; }}
-  #screener table th.col-scr-chips, #screener table td.col-scr-chips {{ min-width: 128px; font-size: 13.5px; }}
-  #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 290px; max-width: 480px; }}
-  .scr-r-chip {{ font-size: 12.5px; padding: 2px 7px; }}
+  .uni-slim-bar, #master-tf-tabs {{ padding: 4px 10px; gap: 4px; }}
+  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2.5px 7px; font-size: 12.5px; }}
+  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 12px; }}
+  .radar-unified-table thead th {{ font-size: 12.5px; padding: 7.5px 5px; }}
+  .radar-unified-table tbody td {{ font-size: 13px; padding: 6.5px 5px; }}
+  .radar-unified-table .px-main {{ font-size: 14px; }}
+  .radar-unified-table .kline {{ width: 76px; height: 25px; }}
+  .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 86px; min-width: 82px; }}
+  .radar-unified-table .badge {{ font-size: 11px; padding: 1.5px 5.5px; }}
+  .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 158px; max-width: 205px; }}
+  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 116px; font-size: 12.5px; }}
+  .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 118px; }}
+  .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 215px; max-width: 340px; }}
+  .radar-unified-table .wl-vol-track {{ width: 42px; }}
+  .scr-r-chip {{ font-size: 11.5px; padding: 1.5px 6px; }}
   .split-desk {{ grid-template-columns: 330px minmax(0, 1fr); gap: 16px; }}
   .scr-builder-layout {{ grid-template-columns: 330px minmax(0, 1fr); gap: 16px; }}
   .wall-grid {{ grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }}
@@ -2192,26 +2508,23 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .topbar-inner {{ padding: 14px 32px; }}
   main {{ padding: 24px 32px 72px; }}
   .panel {{ padding: 22px 26px; border-radius: 14px; }}
-  #master-tf-tabs {{ padding: 5px 12px; gap: 5px; }}
-  #master-tf-tabs .btn {{ padding: 3px 9px; font-size: 13.5px; }}
-  #master-tf-tabs .tf-bar-lbl {{ font-size: 13px; }}
+  .uni-slim-bar, #master-tf-tabs {{ padding: 5px 12px; gap: 5px; }}
+  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 3px 9px; font-size: 13.5px; }}
+  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 13px; }}
   .sec-head h2 {{ font-size: 22px; }}
-  #overview table th, #screener table th {{ font-size: 14.5px; padding: 9px 8px; }}
-  #overview table td, #screener table td {{ font-size: 15px; padding: 8px 8px; line-height: 1.35; }}
-  #overview table .kline {{ width: 122px; height: 32px; }}
-  #overview table .rank-num {{ min-width: 24px; height: 24px; font-size: 13.5px; }}
-  #overview table .today-chg {{ font-size: 12.5px; }}
-  #overview table th.col-target, #overview table td.col-target {{ min-width: 196px; max-width: 265px; }}
-  #overview table th.col-chips, #overview table td.col-chips {{ min-width: 138px; font-size: 14.5px; }}
-  #overview table th.col-act, #overview table td.col-act {{ min-width: 136px; }}
+  .radar-unified-table thead th {{ font-size: 14px; padding: 9px 8px; }}
+  .radar-unified-table tbody td {{ font-size: 14.5px; padding: 8px 8px; line-height: 1.32; }}
+  .radar-unified-table .kline {{ width: 118px; height: 32px; }}
+  .radar-unified-table .rank-num {{ min-width: 24px; height: 24px; font-size: 13px; }}
+  .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 12px; }}
+  .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 204px; max-width: 270px; }}
+  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 144px; font-size: 14px; }}
+  .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 144px; }}
   .wl-cat-tag, .wl-vol-txt {{ font-size: 12.5px; }}
   .wl-vol-track {{ width: 66px; height: 7px; }}
-  #screener table .badge, #overview table .badge {{ font-size: 13px; padding: 2px 8px; }}
-  #screener table th.col-scr-name, #screener table td.col-scr-name {{ min-width: 135px; max-width: 185px; }}
-  #screener table th.col-scr-cat, #screener table td.col-scr-cat {{ min-width: 112px; max-width: 155px; }}
-  #screener table th.col-scr-chips, #screener table td.col-scr-chips {{ min-width: 152px; font-size: 14.5px; }}
-  #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 400px; max-width: 680px; }}
-  .scr-r-chip {{ font-size: 13.5px; padding: 2.5px 9px; }}
+  .radar-unified-table .badge {{ font-size: 12.5px; padding: 2px 7.5px; }}
+  .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 390px; max-width: 660px; }}
+  .scr-r-chip {{ font-size: 13px; padding: 2.5px 8.5px; }}
   .scr-ind-sub {{ font-size: 12.5px; }}
   .split-desk {{ grid-template-columns: 380px minmax(0, 1fr); gap: 18px; }}
   .scr-builder-layout {{ grid-template-columns: 360px minmax(0, 1fr); gap: 18px; }}
@@ -2236,27 +2549,24 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .sec-head h2 {{ font-size: 25px; }}
   .panel {{ padding: 26px 32px; border-radius: 16px; margin-top: 24px; }}
   .btn {{ font-size: 17.5px; padding: 7px 14px; }}
-  #master-tf-tabs {{ padding: 6px 14px; gap: 6px; }}
-  #master-tf-tabs .btn {{ padding: 4px 11px; font-size: 15px; }}
-  #master-tf-tabs .tf-bar-lbl {{ font-size: 14.5px; }}
+  .uni-slim-bar, #master-tf-tabs {{ padding: 6px 14px; gap: 6px; }}
+  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 4px 11px; font-size: 15px; }}
+  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 14.5px; }}
   .kpi-cell .lbl, .p-cell .lbl {{ font-size: 16.5px; }}
   .kpi-cell .val {{ font-size: 26px; }}
   .p-cell .val {{ font-size: 22px; }}
   .mkt-val {{ font-size: 28px; }}
-  #overview table th, #screener table th {{ font-size: 16px; padding: 11px 11px; }}
-  #overview table td, #screener table td {{ font-size: 16.5px; padding: 10px 11px; line-height: 1.4; }}
-  #overview table .kline {{ width: 150px; height: 38px; }}
-  #overview table .rank-num {{ min-width: 28px; height: 28px; font-size: 15px; }}
-  #overview table th.col-target, #overview table td.col-target {{ min-width: 240px; max-width: 320px; }}
-  #overview table th.col-chips, #overview table td.col-chips {{ min-width: 168px; font-size: 16px; }}
-  #overview table th.col-act, #overview table td.col-act {{ min-width: 168px; }}
-  #screener table .badge, #overview table .badge {{ font-size: 14.5px; padding: 3px 9px; }}
-  #screener table th.col-scr-name, #screener table td.col-scr-name {{ min-width: 165px; max-width: 225px; }}
-  #screener table th.col-scr-cat, #screener table td.col-scr-cat {{ min-width: 138px; max-width: 185px; }}
-  #screener table th.col-scr-chips, #screener table td.col-scr-chips {{ min-width: 185px; font-size: 16px; }}
-  #screener table th.col-scr-reasons, #screener table td.col-scr-reasons {{ min-width: 520px; max-width: 920px; }}
-  #screener table .quick-add-btn, .wl-row-btn, .wl-sort-btn {{ font-size: 14.5px; padding: 4px 10px; }}
-  .scr-r-chip {{ font-size: 15px; padding: 3px 10px; }}
+  .radar-unified-table thead th {{ font-size: 15.5px; padding: 11px 10px; }}
+  .radar-unified-table tbody td {{ font-size: 16px; padding: 10px 10px; line-height: 1.38; }}
+  .radar-unified-table .kline {{ width: 146px; height: 38px; }}
+  .radar-unified-table .rank-num {{ min-width: 28px; height: 28px; font-size: 15px; }}
+  .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 248px; max-width: 330px; }}
+  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 176px; font-size: 15.5px; }}
+  .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 176px; }}
+  .radar-unified-table .badge {{ font-size: 14px; padding: 2.5px 9px; }}
+  .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 500px; max-width: 880px; }}
+  .radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn, .wl-sort-btn {{ font-size: 14px; padding: 4px 10px; }}
+  .scr-r-chip {{ font-size: 14.5px; padding: 3px 10px; }}
   .wl-pin-dot {{ width: 18px; height: 18px; }}
   .wl-pin-dot::before {{ width: 10px; height: 10px; }}
   .split-desk {{ grid-template-columns: 460px minmax(0, 1fr); gap: 24px; }}
@@ -2277,6 +2587,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   <div class="topbar-inner">
     <div class="brand">📡 台股本地 AI 雷達 · 量化投研控制台</div>
     <div class="actions">
+      <a class="btn dsa-nav-btn" id="dsa-nav-link" href="https://changhus.github.io/daily-stock-analysis-tw/" target="_blank" rel="noopener noreferrer" title="前往每日個股深度分析 DSA 雲端戰情室（新分頁開啟）">DSA 戰情室 ↗</a>
       <button type="button" class="btn primary" id="open-wl-btn">⚙️ 管理自選股</button>
       <button type="button" class="btn primary" id="open-pf-btn">💼 管理持股紀錄</button>
       <button type="button" class="btn" id="rescan-fast-btn" style="display:none;">⚡ 快速重掃(無AI)</button>
@@ -2340,14 +2651,14 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="sec-head">
       <div>
         <h2 style="margin:0;">01 · 自選股看盤室與多週期迷你 K 線 / MACD</h2>
-        <div class="small dim">切換下方「自選股 / 購買者標籤」與「看盤模式」，支援 16 週期量化表、左右分欄互動大 K 線／分價量圖／籌碼副圖與一鍵多圖走勢牆</div>
+        <div class="small dim">切換下方「自選股 / 購買者標籤」與「看盤模式」，支援 49 週期量化表、左右分欄互動大 K 線／分價量圖／籌碼副圖與一鍵多圖走勢牆</div>
       </div>
     </div>
     <div class="tab-bar no-print" id="wl-owner-tabs"></div>
     {wl_view_switcher}
     <div id="wl-view-table">
-    <div class="tab-bar no-print" id="master-tf-tabs">
-      <span class="tf-bar-lbl" title="點擊切換 01 總覽全表 16 週期同步數據">⏱️週期</span>
+    <div class="tab-bar uni-slim-bar no-print" id="master-tf-tabs">
+      <span class="tf-bar-lbl" title="點擊切換 01 總覽全表 49 週期同步數據">⏱️週期</span>
       {master_tf_buttons}
       <span class="tf-bar-sep" aria-hidden="true"></span>
       <span class="tf-bar-actions">
@@ -2358,34 +2669,33 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <button type="button" class="btn" id="wl-refresh-live-btn" style="display:none;" title="從官方 FinMind 即時重新抓取本機新增自選股之 1 年 K 線、MACD 與法人籌碼">↻重抓</button>
       </span>
     </div>
-    <div class="small dim no-print" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:-4px 0 8px;">
+    <div class="small dim no-print" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:-2px 0 7px;font-size:12px;">
       <span>💡 點擊表頭即遞減排序 · 現價下方固定顯示<b>今日即時漲跌</b> · 信號：</span>
-      <span class="badge sig-gold" style="padding:1px 5px;font-size:11.5px;">黃金買</span><span>三道安全閥全過</span>
-      <span class="badge sig-5add" style="padding:1px 5px;font-size:11.5px;">5加</span><span>5日短線加抱</span>
-      <span class="badge sig-wkup" style="padding:1px 5px;font-size:11.5px;">周上</span><span>1周往上</span>
-      <span class="badge sig-3esc" style="padding:1px 5px;font-size:11.5px;">三逃</span><span>三日快逃</span>
-      <span class="badge sig-long" style="padding:1px 5px;font-size:11.5px;">長投</span><span>長期投資</span>
-      <span class="badge sig-wait" style="padding:1px 5px;font-size:11.5px;">等拉回</span><span>高分但風報&lt;1.5x</span>
-      <span class="badge sig-knife" style="padding:1px 5px;font-size:11.5px;">接刀警</span><span>跌深破底勿接刀</span>
+      <span class="badge sig-gold" style="padding:1px 5px;font-size:11px;">黃金買</span><span>三道安全閥全過</span>
+      <span class="badge sig-5add" style="padding:1px 5px;font-size:11px;">5加</span><span>5日短線加抱</span>
+      <span class="badge sig-wkup" style="padding:1px 5px;font-size:11px;">周上</span><span>1周往上</span>
+      <span class="badge sig-3esc" style="padding:1px 5px;font-size:11px;">三逃</span><span>三日快逃</span>
+      <span class="badge sig-long" style="padding:1px 5px;font-size:11px;">長投</span><span>長期投資</span>
+      <span class="badge sig-wait" style="padding:1px 5px;font-size:11px;">等拉回</span><span>高分但風報&lt;1.5x</span>
+      <span class="badge sig-knife" style="padding:1px 5px;font-size:11px;">接刀警</span><span>跌深破底勿接刀</span>
     </div>
     <div class="scroll">
-      <table>
+      <table class="radar-unified-table">
         <thead id="overview-thead">
           <tr>
-            <th class="th-sort" data-ov-sort="rank" title="點擊排序（先遞減，再點切換遞增）">#<span class="sort-ind">⇅</span></th>
+            <th class="col-rank th-sort" data-ov-sort="rank" title="點擊排序（先遞減，再點切換遞增）">#<span class="sort-ind">⇅</span></th>
             <th class="l col-target th-sort" data-ov-sort="code" title="點擊依代號排序；下方顯示股票類別與依今日漲跌著色之成交張數短桿">標的 / 類股量能<span class="sort-ind">⇅</span></th>
-            <th class="th-sort" data-ov-sort="close" title="點擊依現價排序（下方固定顯示今日即時漲跌）">現價<span class="sort-ind">⇅</span></th>
+            <th class="th-sort col-px" data-ov-sort="close" title="點擊依現價排序（下方固定顯示今日即時漲跌）">現價<span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="pct" title="點擊依所選週期漲跌幅排序"><span id="th-pct-lbl">1個月漲跌</span><span class="sort-ind">⇅</span></th>
-            <th class="th-sort" data-ov-sort="kline" title="點擊依所選週期 K 線強弱排序"><span id="th-kline-lbl">1個月K線</span><span class="sort-ind">⇅</span></th>
-            <th class="th-sort" data-ov-sort="macd" title="點擊依最新 MACD 柱狀動能排序"><span id="th-macd-lbl">1個月MACD</span><span class="sort-ind">⇅</span></th>
-            <th class="th-sort" data-ov-sort="score" title="綜合分 = 動能(30%)＋穩定度(20%)＋法人籌碼(25%)＋估值基本面(25%) − 風險扣分（≥70 強勢、60~69 偏多、45~59 觀望、<45 偏弱；嚴選安全閥門檻 ≥60；移至下方任一分數可看個股拆解）">綜合分<span class="sort-ind">⇅</span></th>
-            <th title="60 分 K 三刀流判讀（張飛 20MA／關羽 60MA／劉備 240MA）；無 60 分 K 資料時顯示「資料不足」">三刀流（60分K）</th>
-            <th class="th-sort" data-ov-sort="bias" title="點擊依所選週期乖離排序"><span id="th-bias-lbl">1個月乖離</span><span class="sort-ind">⇅</span></th>
-            <th class="th-sort" data-ov-sort="pe" title="點擊依本益比 PE 排序">PE<span class="sort-ind">⇅</span></th>
+            <th class="th-sort col-spark" data-ov-sort="kline" title="點擊依所選週期 K 線強弱排序"><span id="th-kline-lbl">1個月K線</span><span class="sort-ind">⇅</span></th>
+            <th class="th-sort col-spark" data-ov-sort="macd" title="點擊依最新 MACD 柱狀動能排序"><span id="th-macd-lbl">1個月MACD</span><span class="sort-ind">⇅</span></th>
+            <th class="col-bias-ov"><span class="th-sort" data-ov-sort="bias" title="點擊依所選週期乖離排序"><span id="th-bias-lbl">1個月乖離</span><span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-ov-sort="ov" title="點擊依套牢比例排序"><span id="th-ov-lbl">套牢</span><span class="sort-ind">⇅</span></span></th>
+            <th class="th-sort col-val" data-ov-sort="pe" title="點擊依本益比 PE 排序（下方顯示殖利率）">估值<span class="sort-ind">⇅</span></th>
+            <th class="th-sort col-rr" data-ov-sort="rr" title="點擊依風報比排序">風報比<span class="sort-ind">⇅</span></th>
+            <th class="th-sort col-score" data-ov-sort="score" title="綜合分 = 動能(30%)＋穩定度(20%)＋法人籌碼(25%)＋估值基本面(25%) − 風險扣分（≥70 強勢、60~69 偏多、45~59 觀望、<45 偏弱；嚴選安全閥門檻 ≥60；移至下方任一分數可看個股拆解）">綜合分<span class="sort-ind">⇅</span></th>
+            <th class="l th-sort col-blade" data-ov-sort="blade" title="點擊依 60 分 K 三刀流強度排序（多方排列+收復小橘 ＞ 多方排列 ＞ 糾結 ＞ 空方排列 ＞ 資料不足沉底）">三刀流（60分K）<span class="sort-ind">⇅</span></th>
             <th class="col-chips th-sort" data-ov-sort="chips" title="點擊依所選週期外資+投信合計排序"><span id="th-chips-lbl">1個月外/投(張)</span><span class="sort-ind">⇅</span></th>
-            <th class="th-sort" data-ov-sort="ov" title="點擊依套牢比例排序"><span id="th-ov-lbl">套牢</span><span class="sort-ind">⇅</span></th>
-            <th class="col-act th-sort" data-ov-sort="action" title="點擊依建議強度與風險排序｜體質標籤：5加=5日短線加抱、周上=1周往上、三逃=三日快逃、長投=長期投資">建議/風險<span class="sort-ind">⇅</span></th>
-            <th class="th-sort" data-ov-sort="rr" title="點擊依風報比排序">風報比<span class="sort-ind">⇅</span></th>
+            <th class="col-act th-sort" data-ov-sort="action" title="點擊依建議強度與風險排序｜體質標籤：5加=5日短線加抱、周上=1周往上、三逃=三日快逃、長投=長期投資">建議 / 風險<span class="sort-ind">⇅</span></th>
             <th class="col-ops no-print">操作</th>
           </tr>
         </thead>
@@ -3517,6 +3827,27 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }};
   }}
 
+  function calcBladeSortRankJs(formation, reclaimed, broke, boboTagged) {{
+    if (!formation || formation === "資料不足") return null;
+    var base = (formation === "多方排列") ? 300 : ((formation === "糾結") ? 200 : ((formation === "空方排列") ? 100 : 150));
+    if (reclaimed) base += 25;
+    if (broke) base -= 25;
+    if (boboTagged) base += 8;
+    return base;
+  }}
+
+  function getScrSeriesFallbackJs(p) {{
+    var c = normCodeJs(p && p.code);
+    var pack = (typeof STOCK_SERIES === "object" && STOCK_SERIES && c) ? STOCK_SERIES[c] : null;
+    var kl = (Array.isArray(p && p.kline_20d) && p.kline_20d.length)
+      ? p.kline_20d
+      : ((pack && Array.isArray(pack.ohlc) && pack.ohlc.length) ? pack.ohlc.slice(-20) : []);
+    var mc = (Array.isArray(p && p.macd_20d) && p.macd_20d.length)
+      ? p.macd_20d
+      : ((pack && Array.isArray(pack.macd) && pack.macd.length) ? pack.macd.slice(-20) : []);
+    return {{ kl: kl, mc: mc }};
+  }}
+
   function getScrSortVal(p, key) {{
     if (!p) return null;
     var chCur = getScrChipsForDaysJs(p, activeScrChipsDays);
@@ -3534,6 +3865,22 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (key === "close") return (p.close !== null && p.close !== undefined) ? Number(p.close) : null;
     if (key === "pct") return (p.pct_change !== null && p.pct_change !== undefined) ? Number(p.pct_change) : null;
     if (key === "tm") return (p.turnover_m !== null && p.turnover_m !== undefined) ? Number(p.turnover_m) : null;
+    if (key === "kline") {{
+      var sKl = getScrSeriesFallbackJs(p).kl;
+      if (sKl.length >= 2 && Number(sKl[0][0]) > 0) return ((Number(sKl[sKl.length - 1][3]) - Number(sKl[0][0])) / Number(sKl[0][0])) * 100;
+      return null;
+    }}
+    if (key === "macd") {{
+      var sMc = getScrSeriesFallbackJs(p).mc;
+      if (sMc.length) {{
+        var lm = sMc[sMc.length - 1];
+        return Number(lm[2] || 0) * 1000 + Number(lm[0] || 0) * 0.01;
+      }}
+      return null;
+    }}
+    if (key === "blade") {{
+      return calcBladeSortRankJs(p.blade_formation, !!p.blade_reclaimed_ma240, !!p.blade_broke_ma60, !!(p.bobo_cao && p.bobo_cao.tagged));
+    }}
     if (key === "pe") return (p.pe_ratio !== null && p.pe_ratio !== undefined) ? Number(p.pe_ratio) : null;
     if (key === "dy") return (p.dividend_yield_pct !== null && p.dividend_yield_pct !== undefined) ? Number(p.dividend_yield_pct) : null;
     if (key === "yoy") return (p.rev_yoy_pct !== null && p.rev_yoy_pct !== undefined) ? Number(p.rev_yoy_pct) : null;
@@ -3668,6 +4015,38 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       '</span>';
   }}
 
+  function renderScrTargetMetaHtmlJs(p) {{
+    var shortInd = (typeof shortIndustryLabelJs === "function") ? shortIndustryLabelJs(p.industry, p.code) : String(p.industry || "").trim();
+    var hasRealInd = !!(shortInd && shortInd !== "其他" && shortInd !== "個股");
+    var primaryLbl = shortInd;
+    var tags = Array.isArray(p.theme_tags) ? p.theme_tags : [];
+    for (var i = 0; i < tags.length; i++) {{
+      var t = String(tags[i] || "").trim();
+      if (t && !(t === "其他" && hasRealInd)) {{
+        primaryLbl = t;
+        break;
+      }}
+    }}
+    if (!primaryLbl) primaryLbl = "其他";
+    var tmVal = Math.max(0, Number(p.turnover_m || 0));
+    var tmB = tmVal / 100.0;
+    var vlVal = Math.max(0, Number(p.volume_lots || 0));
+    var pct = Number(p.pct_change || 0);
+    var tone = pct > 0 ? "up" : (pct < 0 ? "down" : "flat");
+    var barPct = tmVal > 0 ? Math.min(100, Math.max(12, Math.round(Math.log10(tmVal + 1) * 25))) : 0;
+    var tmTxt = tmVal > 0 ? (tmB.toFixed(2) + "億") : "–";
+    var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:10.5px;">低量</span>' : '';
+    var liqNote = (p.is_inst_liquid || tmVal >= 500 || vlVal >= 5000) ? "機構主流流動性" : "一般流動性";
+    var volTip = "日成交額 " + tmB.toFixed(2) + " 億（約 " + Math.round(vlVal).toLocaleString() + " 張）｜" + liqNote + "｜配色依今日漲跌（紅漲／綠跌／灰平）";
+    var tipInd = String(p.industry || primaryLbl || "").trim();
+    return '<div class="wl-meta-row">' +
+      '<span class="wl-cat-tag" title="官方產業：' + escHtml(tipInd) + '">' + escHtml(primaryLbl) + '</span>' +
+      '<span class="wl-vol-chip ' + tone + '" title="' + escHtml(volTip) + '">' +
+      '<span class="wl-vol-track"><span class="wl-vol-fill ' + tone + '" style="width:' + barPct + '%"></span></span>' +
+      '<span class="wl-vol-txt mono ' + tone + '">' + escHtml(tmTxt) + '</span>' + tmFlag +
+      '</span></div>';
+  }}
+
   function renderScreenerRows() {{
     if (!scrTbody) return;
     var list = (SCREENER_INDUSTRIES && SCREENER_INDUSTRIES[activeScrIndustry]) ? SCREENER_INDUSTRIES[activeScrIndustry] : [];
@@ -3707,7 +4086,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     }}
     var exactCnt = 0;
     var missingToHydrate = [];
-    scrTbody.innerHTML = filtered.map(function(p) {{
+    scrTbody.innerHTML = filtered.map(function(p, rowIdx) {{
       var catKey = (p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch");
       var dispRec = (catKey === "add") ? "初篩強勢" : ((catKey === "hold") ? "穩健續抱" : (p.recommendation || "觀察"));
       var actCls = (catKey === "add") ? "ok" : ((catKey === "hold") ? "accent" : "neutral");
@@ -3715,17 +4094,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var pbTxt = (p.pb_ratio !== null && p.pb_ratio !== undefined) ? Number(p.pb_ratio).toFixed(2) : "–";
       var dyTxt = (p.dividend_yield_pct !== null && p.dividend_yield_pct !== undefined) ? (Number(p.dividend_yield_pct).toFixed(1) + "%") : "–";
       var yoyHtml = (p.rev_yoy_pct !== null && p.rev_yoy_pct !== undefined) ? fmtSignedHtml(p.rev_yoy_pct, true) : '<span class="dim">–</span>';
-      var tmVal = Number(p.turnover_m || 0);
-      var vlVal = Number(p.volume_lots || 0);
-      var tmCls = (p.is_inst_liquid || tmVal >= 500 || vlVal >= 5000) ? "up" : (tmVal < 100 ? "dim" : "");
-      var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:11px;">低量</span>' : '';
+      var cumYoySub = (p.rev_cum_yoy_pct !== null && p.rev_cum_yoy_pct !== undefined) ? ('<div class="uni-sub dim">累 ' + fmtSignedHtml(p.rev_cum_yoy_pct, true) + '</div>') : '';
       var ch = getScrChipsForDaysJs(p, activeScrChipsDays);
       var chipsCellHtml = "";
       if (ch && ch.exact && ch.f !== null && ch.t !== null) {{
         exactCnt++;
-        var netSum = Number(ch.f || 0) + Number(ch.t || 0);
+        var hasDealer = (activeScrChipsDays === 5 && p.dealer_5d_lots !== undefined && p.dealer_5d_lots !== null);
+        var dLots = hasDealer ? Number(p.dealer_5d_lots || 0) : 0;
+        var netSum = Number(ch.f || 0) + Number(ch.t || 0) + (hasDealer ? dLots : 0);
+        var subLine = hasDealer
+          ? ('自 ' + fmtSignedHtml(dLots, false) + ' · 合 ' + fmtSignedHtml(netSum, false) + '張')
+          : ('合 ' + fmtSignedHtml(netSum, false) + '張');
         chipsCellHtml = '<div>' + fmtSignedHtml(ch.f, false) + ' / ' + fmtSignedHtml(ch.t, false) + '</div>' +
-          '<div class="small dim" style="font-size:11px;">合計 ' + fmtSignedHtml(netSum, false) + '張</div>';
+          '<div class="uni-sub dim">' + subLine + '</div>';
       }} else if (ch && ch.pending) {{
         missingToHydrate.push(p.code);
         chipsCellHtml = '<span class="dim small">⏳ 計算' + activeScrChipsDays + '日…</span>';
@@ -3733,7 +4114,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         var availD = (ch && ch.days) ? ch.days : 0;
         chipsCellHtml = '<span class="dim small" title="目前可用籌碼僅 ' + availD + ' 個交易日，未滿 ' + activeScrChipsDays + ' 日不予估算">不足' + activeScrChipsDays + '日(' + availD + '日)</span>';
       }}
-      var catCellHtml = renderScrThemeIndustryHtmlJs(p.theme_tags, p.industry, p.code);
+      var metaHtml = renderScrTargetMetaHtmlJs(p);
       var dynScore = computeDynamicScrScoreJs(p, activeScrChipsDays, ch);
       var reasonsTxt = getDynamicScrReasonsJs(p, activeScrChipsDays, ch);
       var reasonsHtml = renderScrReasonsHtmlJs(reasonsTxt);
@@ -3745,19 +4126,22 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         ? "已固定置頂，不隨排序或日數切換變動（再點解鎖）"
         : "固定此標的在 02 最上方，方便對照其他標的或一鍵同體質掃描";
       var scoreTip = "02 初篩評分 " + Number(dynScore).toFixed(1) + "（基準 5 日 " + Number(p.score || 0).toFixed(1) + "）｜" + reasonsTxt;
-      // 三刀流（60 分 K）儲存格：只吃 SCREENER_INDUSTRIES payload 的 blade_* 欄位
-      //（伺服器端自 TechSnapshot60m 複製）；無資料顯示「資料不足」，絕不以日線 MA 冒充。
-      // 波波操徽章吃 payload 的 bobo_cao（伺服器端三層閘門確定性計算），與三刀流並列；
-      // 三刀流缺資料時徽章仍顯示（兩者獨立）。
+      var serFb = getScrSeriesFallbackJs(p);
+      var klHtml = (serFb.kl.length && typeof buildMiniKlineSvgJs === "function")
+        ? ('<div class="spark-frame">' + buildMiniKlineSvgJs(serFb.kl) + '</div>')
+        : '<span class="dim">–</span>';
+      var mcHtml = (serFb.mc.length && typeof buildMiniMacdSvgJs === "function")
+        ? ('<div class="spark-frame">' + buildMiniMacdSvgJs(serFb.mc) + '</div>')
+        : '<span class="dim">–</span>';
       var bladeCellHtml = (function() {{
         var h = '';
         if (!p.blade_formation || p.blade_formation === "資料不足") {{
           h = '<span class="dim">資料不足</span>';
         }} else {{
           var bc = (p.blade_formation === "多方排列") ? "ok" : ((p.blade_formation === "空方排列") ? "bad" : ((p.blade_formation === "糾結") ? "accent" : ""));
-          h = '<span class="badge ' + bc + '">三刀流 · ' + escHtml(p.blade_formation) + '</span>';
-          if (p.blade_reclaimed_ma240) h += ' <span class="badge ok">收復小橘</span>';
-          if (p.blade_broke_ma60) h += ' <span class="badge bad">跌破小綠</span>';
+          h = '<span class="badge blade-pill ' + bc + '">三刀流 · ' + escHtml(p.blade_formation) + '</span>';
+          if (p.blade_reclaimed_ma240) h += ' <span class="badge blade-sub ok">收復小橘</span>';
+          if (p.blade_broke_ma60) h += ' <span class="badge blade-sub bad">跌破小綠</span>';
         }}
         if (p.bobo_cao && p.bobo_cao.tagged) {{
           var boboTip = Array.isArray(p.bobo_cao.reasons) ? p.bobo_cao.reasons.join("；") : "波波操：市場／季節／個股三層閘門皆通過";
@@ -3765,32 +4149,42 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         }}
         return h;
       }})();
+      var rankNo = rowIdx + 1;
       return '<tr data-scr-code="' + escHtml(p.code) + '" data-scr-cat="' + catKey + '"' + (isPinned ? ' class="scr-row-pinned"' : '') + '>' +
-        '<td class="col-act"><div class="scr-act-pin-wrap"><button type="button" class="wl-pin-dot scr-pin-dot' + (isPinned ? ' pinned' : '') + '" data-scr-pin-code="' + escHtml(p.code) + '" title="' + pinTip + '" aria-label="固定 ' + escHtml(p.code) + '" aria-pressed="' + (isPinned ? 'true' : 'false') + '"></button><div><div><span class="badge ' + actCls + '" title="量化初篩（' + escHtml(p.recommendation) + '）：買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">' + escHtml(dispRec) + '</span> ' + rBadgeHtml + '</div>' + sTagsHtml + '</div></div></td>' +
-        '<td class="l col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="點擊在右欄即時顯示詳細資料"><b>' + escHtml(p.name) + '</b></a><div class="mono dim small">' + escHtml(p.code) + '.' + escHtml(p.market) + '</div></td>' +
-        '<td class="l col-scr-cat">' + catCellHtml + '</td>' +
-        '<td class="mono col-scr-px"><div><b>' + Number(p.close || 0).toFixed(2) + '</b></div><div class="small">' + fmtSignedHtml(p.pct_change, true) + '</div></td>' +
-        '<td class="mono ' + tmCls + '">' + (tmVal / 100).toFixed(2) + '億' + tmFlag + '</td>' +
-        '<td class="mono">' + peTxt + ' / ' + pbTxt + '</td>' +
-        '<td class="mono">' + dyTxt + '</td>' +
-        '<td class="mono">' + yoyHtml + '</td>' +
-        '<td class="mono col-scr-chips">' + chipsCellHtml + '</td>' +
-        '<td class="mono col-scr-score score-hover-cell" data-scr-score-code="' + escHtml(p.code) + '" aria-label="' + escHtml(scoreTip) + '"><b>' + Number(dynScore).toFixed(1) + '</b></td>' +
-        '<td class="l col-scr-blade">' + bladeCellHtml + '</td>' +
+        '<td class="tf-rank"><div class="wl-rank-wrap"><button type="button" class="wl-pin-dot scr-pin-dot' + (isPinned ? ' pinned' : '') + '" data-scr-pin-code="' + escHtml(p.code) + '" title="' + pinTip + '" aria-label="固定 ' + escHtml(p.code) + '" aria-pressed="' + (isPinned ? 'true' : 'false') + '"></button><span class="rank-num' + (rankNo <= 2 ? ' top' : '') + '">' + rankNo + '</span></div></td>' +
+        '<td class="l col-target col-scr-name"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="點擊在右欄即時顯示詳細資料"><b>' + escHtml(p.name) + '</b></a> <span class="mono dim code-sub">' + escHtml(p.code) + '.' + escHtml(p.market) + '</span>' + metaHtml + '</td>' +
+        '<td class="mono tf-close col-scr-px"><div class="px-main">' + Number(p.close || 0).toFixed(2) + '</div><div class="today-chg">' + fmtSignedHtml(p.pct_change, true) + '</div></td>' +
+        '<td class="kline-cell scr-spark-cell" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="近 20 日真實 K 線走勢（點擊開右欄大圖）">' + klHtml + '</td>' +
+        '<td class="macd-cell scr-spark-cell" data-stock-code="' + escHtml(p.code) + '" data-stock-name="' + escHtml(p.name) + '" data-stock-market="' + escHtml(p.market) + '" title="近 20 日 MACD (12,26,9) 動能（點擊開右欄大圖）">' + mcHtml + '</td>' +
+        '<td class="mono col-scr-yoy"><div>' + yoyHtml + '</div>' + cumYoySub + '</td>' +
+        '<td class="mono col-scr-val"><div>' + peTxt + ' <span class="dim">/</span> ' + pbTxt + '</div><div class="uni-sub dim">殖 ' + dyTxt + '</div></td>' +
         '<td class="l col-scr-reasons">' + reasonsHtml + '</td>' +
-        '<td class="no-print col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(p.code) + '" data-name="' + escHtml(p.name) + '" data-market="' + escHtml(p.market) + '">＋自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="' + escHtml(p.code) + '" title="以 ' + escHtml(p.name) + ' 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>' +
+        '<td class="mono tf-score col-scr-score score-hover-cell" data-scr-score-code="' + escHtml(p.code) + '" aria-label="' + escHtml(scoreTip) + '"><b>' + Number(dynScore).toFixed(1) + '</b></td>' +
+        '<td class="l tf-blade col-scr-blade">' + bladeCellHtml + '</td>' +
+        '<td class="mono tf-chips col-chips col-scr-chips">' + chipsCellHtml + '</td>' +
+        '<td class="tf-act col-act"><div><span class="badge ' + actCls + '" title="量化初篩（' + escHtml(p.recommendation) + '）：買進前請至 01 確認風報比 ≥ 1.5x 與支撐位">' + escHtml(dispRec) + '</span> ' + rBadgeHtml + '</div>' + sTagsHtml + '</td>' +
+        '<td class="no-print col-ops col-scr-ops"><button type="button" class="btn quick-add-btn" data-code="' + escHtml(p.code) + '" data-name="' + escHtml(p.name) + '" data-market="' + escHtml(p.market) + '">+ 自選</button> <button type="button" class="btn wl-sort-btn" data-twin-jump="' + escHtml(p.code) + '" title="以 ' + escHtml(p.name) + ' 為標竿，全市場掃描同體質相似股並比較">🧬</button></td>' +
         '</tr>';
     }}).join("");
     if (scrChipsStatus) {{
       if (missingToHydrate.length) {{
-        scrChipsStatus.textContent = "⏳ 正在即時向官方 FinMind 補算 " + missingToHydrate.length + " 檔近 " + activeScrChipsDays + " 日籌碼（已完成 " + exactCnt + "/" + filtered.length + " 檔）";
+        scrChipsStatus.textContent = "⏳ 補算 " + missingToHydrate.length + " 檔近 " + activeScrChipsDays + " 日籌碼（" + exactCnt + "/" + filtered.length + "）";
       }} else {{
-        var sortHint = (scrSortKey === "chips") ? ("，並已整表依近 " + activeScrChipsDays + " 日外＋投合計" + (scrSortDir < 0 ? "遞減" : "遞增") + "排序") : "（點擊表頭可即時排序）";
-        scrChipsStatus.textContent = "✓ 已精算 " + exactCnt + " / " + filtered.length + " 檔近 " + activeScrChipsDays + " 日籌碼並連動評分與依據" + sortHint;
+        var sortHint = (scrSortKey === "chips") ? (" · 依 " + activeScrChipsDays + " 日籌碼" + (scrSortDir < 0 ? "▼" : "▲")) : "";
+        scrChipsStatus.textContent = "✓ " + exactCnt + "/" + filtered.length + " 檔近 " + activeScrChipsDays + " 日籌碼已連動" + sortHint;
       }}
     }}
     if (missingToHydrate.length) queueHydrateScreenerChips(missingToHydrate);
     if (typeof syncAllQuickAddButtons === "function") syncAllQuickAddButtons();
+  }}
+
+  var scrIndExpandBtn = document.getElementById("scr-ind-expand-btn");
+  var scrIndRibbon = document.getElementById("scr-ind-ribbon");
+  if (scrIndExpandBtn && scrIndRibbon) {{
+    scrIndExpandBtn.addEventListener("click", function() {{
+      var expanded = scrIndRibbon.classList.toggle("expanded");
+      scrIndExpandBtn.textContent = expanded ? "收合 ▴" : "展開全部 ▾";
+    }});
   }}
 
   if (scrChipsBar) {{
@@ -3832,6 +4226,19 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   if (scrTbody) {{
     scrTbody.addEventListener("click", function(e) {{
+      var sparkTd = e.target.closest("td.scr-spark-cell[data-stock-code]");
+      if (sparkTd) {{
+        var scCode = sparkTd.getAttribute("data-stock-code");
+        var scName = sparkTd.getAttribute("data-stock-name") || scCode;
+        var scMkt = sparkTd.getAttribute("data-stock-market") || "TW";
+        if (typeof window.openStockInRightPane === "function") {{
+          window.openStockInRightPane(scCode, scName, scMkt);
+        }} else {{
+          var link = sparkTd.parentNode && sparkTd.parentNode.querySelector("a.scr-stock-link");
+          if (link) link.click();
+        }}
+        return;
+      }}
       var pinBtn = e.target.closest("button.scr-pin-dot[data-scr-pin-code]");
       if (!pinBtn) return;
       e.preventDefault();
@@ -5179,8 +5586,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var closeTxt = (closeVal !== null && isFinite(closeVal)) ? closeVal.toFixed(2) : "–";
     var pctHtml = (cand && cand.pct !== null && cand.pct !== undefined) ? fmtSignedHtml(cand.pct, true) : '<span class="dim">–</span>';
     var peTxt = (cand && cand.pe !== null && cand.pe !== undefined) ? Number(cand.pe).toFixed(1) : "–";
+    var dyTxt = (cand && cand.dy !== null && cand.dy !== undefined) ? (Number(cand.dy).toFixed(1) + "%") : "–";
     var chipsHtml = (cand && (cand.f5 !== undefined || cand.t5 !== undefined))
-      ? (fmtSignedHtml(cand.f5, false) + " / " + fmtSignedHtml(cand.t5, false) + '<div class="small dim">(近5日)</div>')
+      ? ('<div>' + fmtSignedHtml(cand.f5, false) + ' / ' + fmtSignedHtml(cand.t5, false) + '</div><div class="uni-sub dim">合 ' + fmtSignedHtml(Number(cand.f5 || 0) + Number(cand.t5 || 0), false) + '張·5日</div>')
       : '<span class="dim">抓取中…</span>';
     var regBadges = "";
     if (cand && cand.disp) regBadges += ' <span class="badge bad">🚫處置</span>';
@@ -5194,17 +5602,17 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       '<td class="tf-rank">' + renderWlRankCellHtml(code, "–") + '</td>' +
       '<td class="l col-target"><a href="javascript:void(0)" class="wl-stock-link" data-stock-code="' + escHtml(code) + '" title="點擊在右欄即時顯示詳細資料"><b>' + escHtml(name) + '</b></a> <span class="mono dim small">' + escHtml(code) + '.' + escHtml(market) + '</span>' + regBadges + ' <span class="badge warn" title="本機新增並由官方 FinMind 即時補抓 K 線與法人籌碼">⚡即時</span>' +
       metaRowHtml + '</td>' +
-      '<td class="mono tf-close"><div>' + closeTxt + '</div><div class="today-chg">' + ((cand && cand.pct !== null && cand.pct !== undefined) ? ('今 ' + fmtSignedHtml(cand.pct, true)) : '') + '</div></td>' +
+      '<td class="mono tf-close"><div><b>' + closeTxt + '</b></div><div class="today-chg">' + ((cand && cand.pct !== null && cand.pct !== undefined) ? ('今 ' + fmtSignedHtml(cand.pct, true)) : '') + '</div></td>' +
       '<td class="mono tf-pct">' + pctHtml + '</td>' +
       '<td class="kline-cell" data-code="' + escHtml(code) + '" title="點擊開啟詳細 K 線與 MACD 互動視窗"><span class="small dim">⏳載入K線</span></td>' +
       '<td class="macd-cell" data-code="' + escHtml(code) + '" title="點擊開啟詳細 K 線與 MACD 互動視窗"><span class="small dim">⏳MACD</span></td>' +
-      '<td class="mono tf-score dim score-hover-cell" data-ov-score-code="' + escHtml(code) + '">–</td>' +
-      '<td class="mono tf-bias dim">–</td>' +
-      '<td class="mono dim">' + peTxt + '</td>' +
-      '<td class="mono tf-chips col-chips">' + chipsHtml + '</td>' +
-      '<td class="mono dim tf-ov">–</td>' +
-      '<td class="tf-act col-act"><span class="badge accent">即時分析</span></td>' +
+      '<td class="mono col-bias-ov"><div class="tf-bias dim">–</div><div class="uni-sub dim">套 <span class="tf-ov">–</span></div></td>' +
+      '<td class="mono tf-pe"><div>' + peTxt + '</div><div class="uni-sub dim">殖 ' + dyTxt + '</div></td>' +
       '<td class="mono tf-rr dim">–</td>' +
+      '<td class="mono tf-score dim score-hover-cell" data-ov-score-code="' + escHtml(code) + '">–</td>' +
+      '<td class="l tf-blade"><span class="dim">資料不足</span></td>' +
+      '<td class="mono tf-chips col-chips">' + chipsHtml + '</td>' +
+      '<td class="tf-act col-act"><div><span class="badge accent">即時分析</span></div></td>' +
       '<td class="col-ops no-print"><button type="button" class="btn wl-row-btn wl-edit-grp-btn" data-code="' + escHtml(code) + '" title="編輯或移動所屬自選分組">✏️編輯</button> <button type="button" class="btn danger wl-row-btn wl-row-remove-btn" data-code="' + escHtml(code) + '" title="從自選股移除">移除</button></td>';
     tbody.appendChild(tr);
     renumberOverviewRows();
@@ -5484,9 +5892,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     tr.setAttribute("data-sort-score", String(m.score));
     var pctTd = tr.querySelector("td.tf-pct");
     var scTd = tr.querySelector("td.tf-score");
-    var bsTd = tr.querySelector("td.tf-bias");
+    var bsTd = tr.querySelector(".tf-bias");
     var chTd = tr.querySelector("td.tf-chips");
-    var ovTd = tr.querySelector("td.tf-ov");
+    var ovTd = tr.querySelector(".tf-ov");
     var actTd = tr.querySelector("td.tf-act");
     var rrTd = tr.querySelector("td.tf-rr");
     if (pctTd) pctTd.innerHTML = fmtSignedHtml(m.pct_change, true);
@@ -5496,12 +5904,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (m.foreign_lots === null || m.foreign_lots === undefined) {{
         chTd.innerHTML = '<span class="dim">無' + escHtml(lbl) + '籌碼</span>';
       }} else {{
-        var note = (!m.chips_exact && m.chips_days) ? '<div class="small dim">(實計' + m.chips_days + '日)</div>' : '';
-        chTd.innerHTML = fmtSignedHtml(m.foreign_lots, false) + " / " + fmtSignedHtml(m.trust_lots, false) + note;
+        var chSum2 = Number(m.foreign_lots || 0) + Number(m.trust_lots || 0);
+        var subLbl2 = (!m.chips_exact && m.chips_days)
+          ? ('合 ' + fmtSignedHtml(chSum2, false) + '張·' + m.chips_days + '日')
+          : ('合 ' + fmtSignedHtml(chSum2, false) + '張');
+        chTd.innerHTML = '<div>' + fmtSignedHtml(m.foreign_lots, false) + ' / ' + fmtSignedHtml(m.trust_lots, false) + '</div><div class="uni-sub dim">' + subLbl2 + '</div>';
       }}
     }}
     if (ovTd) ovTd.textContent = Math.round(Number(m.overhead_pct || 0)) + "%";
-    if (actTd) actTd.innerHTML = badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + sigBadgesHtmlJs(pack.sig_tags);
+    if (actTd) actTd.innerHTML = "<div>" + badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + "</div>" + sigBadgesHtmlJs(pack.sig_tags);
     if (rrTd) {{ rrTd.classList.remove("dim"); rrTd.innerHTML = formatRrCellHtmlJs(m.rr, m.score, m.risk_level, pack.sig_tags); }}
   }}
 
@@ -8387,13 +8798,23 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (pack && pack.score !== null && pack.score !== undefined) return Number(pack.score);
       return null;
     }}
+    if (key === "blade") {{
+      var t60 = (pack && pack.tech_60m) ? pack.tech_60m : null;
+      return calcBladeSortRankJs(
+        t60 && t60.formation,
+        !!(t60 && t60.reclaimed_ma240),
+        !!(t60 && t60.broke_ma60),
+        !!(pack && pack.bobo_cao && pack.bobo_cao.tagged)
+      );
+    }}
     if (key === "bias") {{
       return (m && m.bias_pct !== null && m.bias_pct !== undefined) ? Number(m.bias_pct) : null;
     }}
     if (key === "pe") {{
       if (pack && pack.pe !== null && pack.pe !== undefined) return Number(pack.pe);
       if (cand && cand.pe !== null && cand.pe !== undefined) return Number(cand.pe);
-      var pTxt = (tr.cells && tr.cells[8]) ? tr.cells[8].textContent.replace(/,/g, "").trim() : "";
+      var peCell = tr.querySelector("td.tf-pe");
+      var pTxt = peCell ? peCell.textContent.replace(/,/g, "").trim() : "";
       var pv = parseFloat(pTxt);
       return isNaN(pv) ? null : pv;
     }}
@@ -8430,7 +8851,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   function updateOvSortHeaders() {{
     if (!ovThead) return;
-    ovThead.querySelectorAll("th[data-ov-sort]").forEach(function(th) {{
+    ovThead.querySelectorAll("[data-ov-sort]").forEach(function(th) {{
       var k = th.getAttribute("data-ov-sort");
       var ind = th.querySelector(".sort-ind");
       var isAct = (k === ovSortKey);
@@ -8459,6 +8880,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       unpinnedRows.sort(function(a, b) {{
         var d = compareSortVals(getOvRowSortVal(a, ovSortKey), getOvRowSortVal(b, ovSortKey), ovSortDir);
         if (d !== 0) return d;
+        if (ovSortKey === "blade") {{
+          var ds = compareSortVals(getOvRowSortVal(a, "score"), getOvRowSortVal(b, "score"), -1);
+          if (ds !== 0) return ds;
+        }}
         return (Number(a.getAttribute("data-orig-idx")) || 0) - (Number(b.getAttribute("data-orig-idx")) || 0);
       }});
     }} else if (tfAutoSort) {{
@@ -8526,7 +8951,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
 
   if (ovThead) {{
     ovThead.addEventListener("click", function(e) {{
-      var th = e.target.closest("th[data-ov-sort]");
+      var th = e.target.closest("[data-ov-sort]");
       if (!th) return;
       var k = th.getAttribute("data-ov-sort");
       if (ovSortKey === k) ovSortDir = -ovSortDir;
@@ -8595,16 +9020,16 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         var macd = Array.isArray(pack.macd) ? pack.macd.slice(-effBars) : [];
         var klTd = tr.querySelector("td.kline-cell");
         var mcTd = tr.querySelector("td.macd-cell");
-        if (klTd) klTd.innerHTML = buildMiniKlineSvgJs(ohlc);
-        if (mcTd) mcTd.innerHTML = buildMiniMacdSvgJs(macd);
+        if (klTd) klTd.innerHTML = '<div class="spark-frame">' + buildMiniKlineSvgJs(ohlc) + '</div>';
+        if (mcTd) mcTd.innerHTML = '<div class="spark-frame">' + buildMiniMacdSvgJs(macd) + '</div>';
 
         if (!m) return;
         tr.setAttribute("data-sort-score", String(m.score));
         var pctTd = tr.querySelector("td.tf-pct");
         var scTd = tr.querySelector("td.tf-score");
-        var bsTd = tr.querySelector("td.tf-bias");
+        var bsTd = tr.querySelector(".tf-bias");
         var chTd = tr.querySelector("td.tf-chips");
-        var ovTd = tr.querySelector("td.tf-ov");
+        var ovTd = tr.querySelector(".tf-ov");
         var actTd = tr.querySelector("td.tf-act");
         var rrTd = tr.querySelector("td.tf-rr");
         if (pctTd) pctTd.innerHTML = fmtSignedHtml(m.pct_change, true);
@@ -8614,12 +9039,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           if (m.foreign_lots === null || m.foreign_lots === undefined) {{
             chTd.innerHTML = '<span class="dim">無' + escHtml(lbl) + '歷史籌碼</span>';
           }} else {{
-            var note = (!m.chips_exact && m.chips_days) ? '<div class="small dim">(實計' + m.chips_days + '日)</div>' : '';
-            chTd.innerHTML = fmtSignedHtml(m.foreign_lots, false) + " / " + fmtSignedHtml(m.trust_lots, false) + note;
+            var chSum = Number(m.foreign_lots || 0) + Number(m.trust_lots || 0);
+            var subLbl = (!m.chips_exact && m.chips_days)
+              ? ('合 ' + fmtSignedHtml(chSum, false) + '張·' + m.chips_days + '日')
+              : ('合 ' + fmtSignedHtml(chSum, false) + '張');
+            chTd.innerHTML = '<div>' + fmtSignedHtml(m.foreign_lots, false) + ' / ' + fmtSignedHtml(m.trust_lots, false) + '</div><div class="uni-sub dim">' + subLbl + '</div>';
           }}
         }}
         if (ovTd) ovTd.textContent = Math.round(Number(m.overhead_pct || 0)) + "%";
-        if (actTd) actTd.innerHTML = badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + sigBadgesHtmlJs(pack.sig_tags);
+        if (actTd) actTd.innerHTML = "<div>" + badgeHtmlJs(m.action) + " " + riskBadgeJs(m.risk_level) + "</div>" + sigBadgesHtmlJs(pack.sig_tags);
         if (rrTd) rrTd.innerHTML = formatRrCellHtmlJs(m.rr, m.score, m.risk_level, pack.sig_tags);
       }});
 

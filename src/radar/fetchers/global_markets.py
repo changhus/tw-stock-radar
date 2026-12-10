@@ -33,7 +33,7 @@ def fetch_global_market_quotes(
     try:
         df = yf.download(
             tickers=symbols,
-            period="7d",
+            period="1y",
             interval="1d",
             group_by="ticker",
             auto_adjust=False,
@@ -52,15 +52,48 @@ def fetch_global_market_quotes(
             sub = df[sym] if (is_multi and sym in df.columns.get_level_values(0)) else (df if not is_multi else None)
             if sub is None or "Close" not in sub.columns:
                 continue
-            closes = sub["Close"].dropna().astype(float)
-            if len(closes) < 1:
+            close_s = pd.to_numeric(sub["Close"], errors="coerce")
+            open_s = pd.to_numeric(sub["Open"], errors="coerce") if "Open" in sub.columns else close_s
+            high_s = pd.to_numeric(sub["High"], errors="coerce") if "High" in sub.columns else close_s
+            low_s = pd.to_numeric(sub["Low"], errors="coerce") if "Low" in sub.columns else close_s
+            vol_s = pd.to_numeric(sub["Volume"], errors="coerce") if "Volume" in sub.columns else pd.Series(0.0, index=sub.index)
+            valid = close_s.notna() & (close_s > 0.0)
+            sub_v = pd.DataFrame(
+                {"o": open_s, "h": high_s, "l": low_s, "c": close_s, "v": vol_s},
+                index=sub.index,
+            )[valid]
+            if len(sub_v) < 1:
                 continue
-            c_now = float(closes.iloc[-1])
-            c_prev = float(closes.iloc[-2]) if len(closes) >= 2 else c_now
+            closes_v = sub_v["c"].astype(float)
+            c_now = float(closes_v.iloc[-1])
+            c_prev = float(closes_v.iloc[-2]) if len(closes_v) >= 2 else c_now
             chg = c_now - c_prev
             pct = (chg / c_prev * 100.0) if c_prev > 0 else 0.0
-            dt_idx = closes.index[-1]
+            dt_idx = closes_v.index[-1]
             dt_str = str(dt_idx.date()) if hasattr(dt_idx, "date") else str(dt_idx)[:10]
+
+            dates_1y = [str(idx.date()) if hasattr(idx, "date") else str(idx)[:10] for idx in sub_v.index]
+            ohlc_1y: list[list[float]] = []
+            vols_1y: list[float] = []
+            for _, row in sub_v.iterrows():
+                cv = round(float(row["c"]), 2)
+                ov = round(float(row["o"]), 2) if pd.notna(row["o"]) and float(row["o"]) > 0 else cv
+                hv = round(float(row["h"]), 2) if pd.notna(row["h"]) and float(row["h"]) > 0 else max(ov, cv)
+                lv = round(float(row["l"]), 2) if pd.notna(row["l"]) and float(row["l"]) > 0 else min(ov, cv)
+                ohlc_1y.append([ov, max(hv, ov, cv), min(lv, ov, cv), cv])
+                vols_1y.append(round(float(row["v"]), 0) if pd.notna(row["v"]) and float(row["v"]) >= 0 else 0.0)
+
+            ema12 = closes_v.ewm(span=12, adjust=False).mean()
+            ema26 = closes_v.ewm(span=26, adjust=False).mean()
+            dif = ema12 - ema26
+            dea = dif.ewm(span=9, adjust=False).mean()
+            osc = dif - dea
+            macd_1y = [
+                [round(float(dif.iloc[i]), 3), round(float(dea.iloc[i]), 3), round(float(osc.iloc[i]), 3)]
+                for i in range(len(closes_v))
+            ]
+            spark = [round(float(x), 2) for x in closes_v.tail(22).tolist()]
+
             quotes.append(
                 GlobalMarketQuote(
                     symbol=sym,
@@ -70,6 +103,11 @@ def fetch_global_market_quotes(
                     close=round(c_now, 2),
                     change=round(chg, 2),
                     pct_change=round(pct, 2),
+                    sparkline=spark,
+                    ohlc_1y=ohlc_1y,
+                    dates_1y=dates_1y,
+                    volumes_1y=vols_1y,
+                    macd_1y=macd_1y,
                 )
             )
         except Exception:

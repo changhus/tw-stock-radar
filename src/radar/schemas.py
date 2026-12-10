@@ -36,6 +36,11 @@ class GlobalMarketQuote(BaseModel):
     close: float
     change: float = 0.0
     pct_change: float = 0.0
+    sparkline: list[float] = Field(default_factory=list)
+    ohlc_1y: list[list[float]] = Field(default_factory=list)
+    dates_1y: list[str] = Field(default_factory=list)
+    volumes_1y: list[float] = Field(default_factory=list)
+    macd_1y: list[list[float]] = Field(default_factory=list)
 
 
 class MarketIndexQuote(BaseModel):
@@ -763,6 +768,9 @@ class ScreenerPick(BaseModel):
     # 馬克羊心法「波波操」個股標籤：三層閘門（市場／季節／個股）全過才 tagged；
     # 由 main.py 以 engines/ma_xinfa.py 確定性計算後填入，None 表示未計算。
     bobo_cao: Optional[BoboCaoTag] = None
+    # 02 初篩迷你走勢圖（近 20 日真實 OHLC 與 MACD 12/26/9，由既有 4 個月日線批次抓取零額外成本產出）
+    kline_20d: list[list[float]] = Field(default_factory=list)
+    macd_20d: list[list[float]] = Field(default_factory=list)
 
 
 class MarketScreenerResult(BaseModel):

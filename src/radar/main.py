@@ -688,11 +688,14 @@ def run_daily_radar(
                     }
                 )
 
-                # 多日技術面複合校正（MA5/MA20/MA60、連跌天數與 5/20 日漲跌）：避免基本面高分掩蓋破線轉空標的
-                from radar.fetchers.price import fetch_batch_close_history
+                # 多日技術面複合校正（MA5/MA20/MA60、連跌天數與 5/20 日漲跌）＋ 02 迷你 K 線／MACD：零額外 API 請求
+                from radar.fetchers.price import fetch_batch_ohlc_history
 
                 price_hist_map: dict[str, list[float]] = {}
+                scr_kline_map: dict[str, list[list[float]]] = {}
+                scr_macd_map: dict[str, list[list[float]]] = {}
                 for rec_w in records:
+                    cu_w = rec_w.item.code.upper()
                     if rec_w.ohlc_1y and len(rec_w.ohlc_1y) >= 6:
                         closes_w = [
                             float(bar[3])
@@ -700,7 +703,10 @@ def run_daily_radar(
                             if isinstance(bar, (list, tuple)) and len(bar) >= 4 and float(bar[3]) > 0
                         ]
                         if len(closes_w) >= 6:
-                            price_hist_map[rec_w.item.code.upper()] = closes_w
+                            price_hist_map[cu_w] = closes_w
+                        scr_kline_map[cu_w] = [list(bar[:4]) for bar in rec_w.ohlc_1y[-20:]]
+                    if rec_w.macd_1y and len(rec_w.macd_1y) >= 6:
+                        scr_macd_map[cu_w] = [list(m[:3]) for m in rec_w.macd_1y[-20:]]
 
                 tech_targets: list[tuple[str, str]] = []
                 seen_tech: set[str] = set()
@@ -716,14 +722,23 @@ def run_daily_radar(
                     tech_targets.append((pk.code, pk.market))
 
                 if tech_targets:
-                    batch_hist = fetch_batch_close_history(
+                    batch_ohlc = fetch_batch_ohlc_history(
                         tech_targets,
                         cache=cache,
                         period="4mo",
                         official_close_map=known_price_map,
                         chunk_size=50,
                     )
-                    price_hist_map.update(batch_hist)
+                    for cu_b, pack_b in batch_ohlc.items():
+                        cls_b = pack_b.get("closes")
+                        if isinstance(cls_b, list) and len(cls_b) >= 6:
+                            price_hist_map[cu_b] = cls_b
+                        kl_b = pack_b.get("ohlc_20d")
+                        if isinstance(kl_b, list) and kl_b:
+                            scr_kline_map[cu_b] = kl_b
+                        mc_b = pack_b.get("macd_20d")
+                        if isinstance(mc_b, list) and mc_b:
+                            scr_macd_map[cu_b] = mc_b
 
                 if price_hist_map:
                     screener_res = apply_technical_audit_to_screener(
@@ -773,15 +788,20 @@ def run_daily_radar(
                 def _apply_blade(picks_list: list) -> list:
                     out_b = []
                     for pk in picks_list:
-                        t60 = blade_map.get(pk.code.upper())
-                        if t60 is None:
-                            out_b.append(pk)
-                        else:
-                            out_b.append(pk.model_copy(update={
+                        cu_p = pk.code.upper()
+                        t60 = blade_map.get(cu_p)
+                        upd: dict[str, object] = {}
+                        if t60 is not None:
+                            upd.update({
                                 "blade_formation": t60.formation,
                                 "blade_reclaimed_ma240": bool(t60.reclaimed_ma240),
                                 "blade_broke_ma60": bool(t60.broke_ma60),
-                            }))
+                            })
+                        if cu_p in scr_kline_map:
+                            upd["kline_20d"] = scr_kline_map[cu_p]
+                        if cu_p in scr_macd_map:
+                            upd["macd_20d"] = scr_macd_map[cu_p]
+                        out_b.append(pk.model_copy(update=upd) if upd else pk)
                     return out_b
 
                 screener_res = screener_res.model_copy(

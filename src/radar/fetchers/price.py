@@ -708,3 +708,161 @@ def fetch_batch_close_history(
                 continue
 
     return out
+
+
+def _compute_macd_series(closes: list[float], tail_n: int = 20) -> list[list[float]]:
+    """純離線確定性 MACD (12, 26, 9)，回傳近 tail_n 根 [DIF, DEA, OSC]。"""
+    if len(closes) < 6:
+        return []
+    s = pd.Series(closes, dtype=float)
+    ema12 = s.ewm(span=12, adjust=False).mean()
+    ema26 = s.ewm(span=26, adjust=False).mean()
+    dif = ema12 - ema26
+    dea = dif.ewm(span=9, adjust=False).mean()
+    osc = dif - dea
+    n = min(tail_n, len(closes))
+    return [
+        [round(float(dif.iloc[i]), 3), round(float(dea.iloc[i]), 3), round(float(osc.iloc[i]), 3)]
+        for i in range(len(closes) - n, len(closes))
+    ]
+
+
+def fetch_batch_ohlc_history(
+    targets: list[tuple[str, MarketType]],
+    *,
+    cache: Optional[object] = None,
+    period: str = "4mo",
+    official_close_map: Optional[dict[str, tuple[float, str]]] = None,
+    chunk_size: int = 50,
+    ttl_minutes: int = 360,
+) -> dict[str, dict[str, object]]:
+    """一次批次抓取近 4 個月真實日線 OHLC，同時輸出收盤價序列（供技術面校正）與近 20 日迷你 K 線／MACD。
+    與原 fetch_batch_close_history 相同請求數（零額外 API 成本）；缺資料絕不編造。
+    """
+    if not targets:
+        return {}
+
+    out: dict[str, dict[str, object]] = {}
+    missing: list[tuple[str, MarketType]] = []
+    seen: set[str] = set()
+
+    for raw_code, raw_mkt in targets:
+        code = str(raw_code or "").strip().upper()
+        mkt: MarketType = "TWO" if str(raw_mkt or "").strip().upper() == "TWO" else "TW"
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        cache_key = f"scr_ohlc_v2_{code}_{mkt}"
+        if cache is not None and hasattr(cache, "get"):
+            cached = cache.get(cache_key, ttl_minutes=ttl_minutes)
+            if isinstance(cached, dict) and isinstance(cached.get("closes"), list) and len(cached["closes"]) >= 6:
+                closes_c = [float(x) for x in cached["closes"] if isinstance(x, (int, float)) and float(x) > 0]
+                ohlc_c = [
+                    [round(float(b[0]), 2), round(float(b[1]), 2), round(float(b[2]), 2), round(float(b[3]), 2)]
+                    for b in (cached.get("ohlc_20d") or [])
+                    if isinstance(b, (list, tuple)) and len(b) >= 4 and float(b[3]) > 0
+                ]
+                last_d_c = str(cached.get("last_date") or "")
+                if official_close_map and code in official_close_map:
+                    off_c, off_d = official_close_map[code]
+                    if off_c > 0 and off_d:
+                        oc = round(float(off_c), 2)
+                        if off_d > last_d_c:
+                            closes_c.append(oc)
+                            prev_c = ohlc_c[-1][3] if ohlc_c else oc
+                            ohlc_c.append([prev_c, max(prev_c, oc), min(prev_c, oc), oc])
+                            ohlc_c = ohlc_c[-20:]
+                        elif off_d == last_d_c and closes_c:
+                            closes_c[-1] = oc
+                            if ohlc_c:
+                                ohlc_c[-1][1] = max(ohlc_c[-1][1], oc)
+                                ohlc_c[-1][2] = min(ohlc_c[-1][2], oc)
+                                ohlc_c[-1][3] = oc
+                if len(closes_c) >= 6:
+                    out[code] = {
+                        "closes": closes_c,
+                        "ohlc_20d": ohlc_c[-20:],
+                        "macd_20d": _compute_macd_series(closes_c, 20),
+                    }
+                    continue
+        missing.append((code, mkt))
+
+    for i in range(0, len(missing), max(1, chunk_size)):
+        chunk = missing[i : i + max(1, chunk_size)]
+        sym_to_pair: dict[str, tuple[str, MarketType]] = {f"{c}.{m}": (c, m) for c, m in chunk}
+        symbols = list(sym_to_pair.keys())
+        try:
+            df = yf.download(
+                tickers=symbols,
+                period=period,
+                interval="1d",
+                group_by="ticker",
+                auto_adjust=False,
+                progress=False,
+                threads=True,
+            )
+        except Exception:
+            continue
+        if df is None or df.empty:
+            continue
+        is_multi = isinstance(df.columns, pd.MultiIndex)
+        for sym, (code, mkt) in sym_to_pair.items():
+            try:
+                sub = (
+                    df[sym]
+                    if (is_multi and sym in df.columns.get_level_values(0))
+                    else (df if (not is_multi and len(symbols) == 1) else None)
+                )
+                if sub is None or "Close" not in sub.columns:
+                    continue
+                close_s = pd.to_numeric(sub["Close"], errors="coerce")
+                open_s = pd.to_numeric(sub["Open"], errors="coerce") if "Open" in sub.columns else close_s
+                high_s = pd.to_numeric(sub["High"], errors="coerce") if "High" in sub.columns else close_s
+                low_s = pd.to_numeric(sub["Low"], errors="coerce") if "Low" in sub.columns else close_s
+                valid_mask = np.isfinite(close_s.to_numpy(dtype=float)) & (close_s.to_numpy(dtype=float) > 0.0)
+                sub_valid = pd.DataFrame(
+                    {"o": open_s, "h": high_s, "l": low_s, "c": close_s},
+                    index=sub.index,
+                )[valid_mask]
+                if len(sub_valid) < 6:
+                    continue
+                dates_list = [str(ts)[:10] for ts in sub_valid.index]
+                closes_list = [round(float(v), 2) for v in sub_valid["c"].to_numpy(dtype=float)]
+                tail_df = sub_valid.tail(20)
+                ohlc_20d: list[list[float]] = []
+                for _, row_b in tail_df.iterrows():
+                    cv = round(float(row_b["c"]), 2)
+                    ov = round(float(row_b["o"]), 2) if np.isfinite(row_b["o"]) and float(row_b["o"]) > 0 else cv
+                    hv = round(float(row_b["h"]), 2) if np.isfinite(row_b["h"]) and float(row_b["h"]) > 0 else max(ov, cv)
+                    lv = round(float(row_b["l"]), 2) if np.isfinite(row_b["l"]) and float(row_b["l"]) > 0 else min(ov, cv)
+                    ohlc_20d.append([ov, max(hv, ov, cv), min(lv, ov, cv), cv])
+                last_d = dates_list[-1]
+                if cache is not None and hasattr(cache, "set"):
+                    cache.set(
+                        f"scr_ohlc_v2_{code}_{mkt}",
+                        {"last_date": last_d, "closes": closes_list, "ohlc_20d": ohlc_20d},
+                    )
+                if official_close_map and code in official_close_map:
+                    off_c, off_d = official_close_map[code]
+                    if off_c > 0 and off_d:
+                        oc = round(float(off_c), 2)
+                        if off_d > last_d:
+                            closes_list.append(oc)
+                            prev_c = ohlc_20d[-1][3] if ohlc_20d else oc
+                            ohlc_20d.append([prev_c, max(prev_c, oc), min(prev_c, oc), oc])
+                            ohlc_20d = ohlc_20d[-20:]
+                        elif off_d == last_d and closes_list:
+                            closes_list[-1] = oc
+                            if ohlc_20d:
+                                ohlc_20d[-1][1] = max(ohlc_20d[-1][1], oc)
+                                ohlc_20d[-1][2] = min(ohlc_20d[-1][2], oc)
+                                ohlc_20d[-1][3] = oc
+                out[code] = {
+                    "closes": closes_list,
+                    "ohlc_20d": ohlc_20d[-20:],
+                    "macd_20d": _compute_macd_series(closes_list, 20),
+                }
+            except Exception:
+                continue
+
+    return out

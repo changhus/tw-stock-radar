@@ -441,6 +441,71 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
             f"</div>"
         )
 
+    # 2.9 收斂 2.6~2.8 為單行三合一精簡燈號條（~40px），點擊即彈出完整浮動視窗（釋放 ~600px 主畫面空間）
+    gate_pills: list[str] = []
+    gate_tabs: list[str] = []
+    gate_panes: list[str] = []
+    if lz is not None and low_zone_html:
+        lz_cls = {"正常": "ok", "恐慌區": "accent", "投降日": "bad", "資料不足": "neutral"}.get(lz.state, "neutral")
+        pcr_s = f"{lz.volume_pcr:.2f}" if lz.volume_pcr is not None else "–"
+        pcr5_s = f"{lz.volume_pcr_ma5:.2f}" if lz.volume_pcr_ma5 is not None else "–"
+        vix_s = f"{lz.vix:.1f}" if lz.vix is not None else "–"
+        gate_pills.append(
+            f'<button type="button" class="mkt-gate-pill" data-gate-open="lowzone" title="點擊開啟低位區綜合判斷（PCR + VIX）完整說明與門檻浮動視窗">'
+            f'<span class="mgp-title">🧭 低位區</span>'
+            f'<span class="badge {lz_cls}">{_e(lz.state)}</span>'
+            f'<span class="mgp-meta mono">PCR {pcr_s} / 5日 {pcr5_s} · VIX {vix_s}</span>'
+            f'<span class="mgp-more">詳情 ↗</span>'
+            f"</button>"
+        )
+        gate_tabs.append('<button type="button" class="btn" data-gate-tab="lowzone">🧭 低位區綜合判斷</button>')
+        gate_panes.append(f'<div class="mkt-gate-pane" data-gate-pane="lowzone">{low_zone_html}</div>')
+    if mt is not None and ma_tui_tui_html:
+        mt_cls = "accent" if mt.realtime_feed_status == "待即時報價" else "ok"
+        gate_pills.append(
+            f'<button type="button" class="mkt-gate-pill" data-gate-open="matuitui" title="點擊開啟馬推推事件套利雙招式與風險說明浮動視窗">'
+            f'<span class="mgp-title">🐎 馬推推</span>'
+            f'<span class="badge {mt_cls}">{_e(mt.realtime_feed_status)}</span>'
+            f'<span class="mgp-meta">事件套利雙招式監控</span>'
+            f'<span class="mgp-more">詳情 ↗</span>'
+            f"</button>"
+        )
+        gate_tabs.append('<button type="button" class="btn" data-gate-tab="matuitui">🐎 馬推推 · 事件套利</button>')
+        gate_panes.append(f'<div class="mkt-gate-pane" data-gate-pane="matuitui">{ma_tui_tui_html}</div>')
+    if mm is not None and market_margin_html:
+        mm_cls = "ok" if mm.market_gate_passed else ("warn" if mm.data_status != "完整" else "neutral")
+        mm_short = "通過" if mm.market_gate_passed else ("未通過" if mm.data_status == "完整" else mm.data_status)
+        r_s = f"{mm.maintenance_ratio_estimate:.1f}%" if mm.maintenance_ratio_estimate is not None else "–"
+        c5_s = f"{mm.margin_money_5d_change_pct:+.2f}%" if mm.margin_money_5d_change_pct is not None else "–"
+        gate_pills.append(
+            f'<button type="button" class="mkt-gate-pill" data-gate-open="bobo" title="點擊開啟波波操市場層融資維持率與減幅閘門詳情浮動視窗">'
+            f'<span class="mgp-title">🌊 波波操</span>'
+            f'<span class="badge {mm_cls}">{_e(mm_short)}</span>'
+            f'<span class="mgp-meta mono">維持率 {r_s} · 5日 {c5_s}</span>'
+            f'<span class="mgp-more">詳情 ↗</span>'
+            f"</button>"
+        )
+        gate_tabs.append('<button type="button" class="btn" data-gate-tab="bobo">🌊 波波操 · 市場融資閘門</button>')
+        gate_panes.append(f'<div class="mkt-gate-pane" data-gate-pane="bobo">{market_margin_html}</div>')
+
+    gate_strip_and_modal_html = ""
+    if gate_pills:
+        gate_strip_and_modal_html = (
+            f'<div class="mkt-gate-strip no-print" id="mkt-gate-strip">'
+            f'{"".join(gate_pills)}'
+            f"</div>"
+            f'<div class="modal-backdrop no-print" id="mkt-gate-modal" role="dialog" aria-modal="true">'
+            f'<div class="modal mkt-gate-modal-box">'
+            f'<div class="sec-head" style="margin-bottom:10px;">'
+            f'<div><h3 style="margin:0;">🛡️ 市場層風控閘門與心法監控詳情</h3>'
+            f'<div class="small dim">低位區綜合判斷（PCR＋VIX）· 馬推推事件套利 · 波波操融資維持率雙閘門</div></div>'
+            f'<button type="button" class="btn" id="close-mkt-gate-btn">關閉</button>'
+            f"</div>"
+            f'<div class="tab-bar uni-slim-bar" id="mkt-gate-modal-tabs" style="margin-bottom:10px;">{"".join(gate_tabs)}</div>'
+            f'{"".join(gate_panes)}'
+            f"</div></div>"
+        )
+
     # 3. 台指期三大法人淨未平倉
     fc_html = ""
     fc = dashboard.futures_chips
@@ -564,9 +629,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
       </div>
       <div class="mkt-card-grid">{"".join(major_cards)}</div>
       {macro_html}
-      {low_zone_html}
-      {ma_tui_tui_html}
-      {market_margin_html}
+      {gate_strip_and_modal_html}
       {sector_strip}
       {fc_html}
       {bottom_grid}
@@ -1053,6 +1116,23 @@ body.has-bottom-ticker .toast { bottom: 58px; }
 .split-chart-stage svg { width: 100%; height: auto; max-height: 195px; display: block; }
 .split-sub-stage svg { width: 100%; height: auto; max-height: 62px; display: block; }
 .split-sub-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; margin-top: 8px; }
+.mkt-gate-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+@media (max-width: 960px) { .mkt-gate-strip { grid-template-columns: 1fr; } }
+.mkt-gate-pill { display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 9px; background: var(--sub); border: 1px solid var(--border); color: var(--ink); cursor: pointer; text-align: left; font: inherit; transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease; min-width: 0; }
+.mkt-gate-pill:hover { border-color: var(--accent-hi); background: var(--accent-soft); transform: translateY(-1px); }
+.mkt-gate-pill .mgp-title { font-size: 13px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+.mkt-gate-pill .badge { font-size: 11px; padding: 1px 6px; flex-shrink: 0; }
+.mkt-gate-pill .mgp-meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.mkt-gate-pill .mgp-more { font-size: 11.5px; color: var(--accent-hi); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+.mkt-gate-modal-box { max-width: 960px; width: 94vw; }
+.mkt-gate-pane { display: none; }
+.mkt-gate-pane.active { display: block; }
+.mkt-gate-pane > .sub-panel { margin-top: 0 !important; }
+.sc-kline-stage svg { width: 100%; height: auto; max-height: 195px; display: block; }
+.sc-macd-stage svg { width: 100%; height: auto; max-height: 82px; display: block; }
+.sc-blade60m-stage svg { width: 100%; height: auto; max-height: 205px; display: block; }
+.sc-chart-panel .split-sub-card { padding: 5px 8px; margin-top: 6px; }
+.sc-chart-panel .sc-hover-bar, .sc-chart-panel .sc-blade60m-hover { font-size: 12.5px; margin-bottom: 4px; }
 .wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)); gap: 12px; }
 .wall-card { background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; cursor: pointer; transition: border-color 0.14s, transform 0.14s; }
 .wall-card:hover { border-color: var(--accent-hi); transform: translateY(-1px); }
@@ -1465,7 +1545,7 @@ PRO_VIEWS_JS = r"""
       for (var g = 0; g <= 4; g++) {
         var gv = lo + (span * g / 4);
         var gy = yOf(gv);
-        parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>');
+        parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>');
         parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
       }
 
@@ -1982,7 +2062,7 @@ PRO_VIEWS_JS = r"""
     var parts = [];
     for (var g = 0; g <= 4; g++) {
       var gv = lo + (span * g / 4), gy = yOf(gv);
-      parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>');
+      parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>');
       parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
     }
     var nBins = 18, bins = new Array(nBins).fill(0), binSize = span / nBins;
@@ -2028,16 +2108,16 @@ PRO_VIEWS_JS = r"""
     var crossKId = uid + "-cross-k", crossMId = uid + "-cross-m", hitKId = uid + "-hit-k", hitMId = uid + "-hit-m", kSvgId = uid + "-k-svg", mSvgId = uid + "-m-svg";
     parts.push('<line id="' + crossKId + '" x1="-10" x2="-10" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
     parts.push('<rect id="' + hitKId + '" x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="transparent" style="cursor:crosshair;"/>');
-    klStage.innerHTML = '<svg id="' + kSvgId + '" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;border-radius:8px;background:rgba(15,23,42,.35);">' + parts.join("") + '</svg>';
+    klStage.innerHTML = '<svg id="' + kSvgId + '" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;border-radius:8px;background:var(--surface);border:1px solid var(--border);">' + parts.join("") + '</svg>';
 
     if (mcStage && macd.length) {
-      var mPadT = 18, mPadB = 20, mPlotH = mH - mPadT - mPadB;
+      var mPadT = 14, mPadB = 14, mPlotH = mH - mPadT - mPadB;
       var mMax = 0;
       macd.forEach(function(b) { mMax = Math.max(mMax, Math.abs(b[0]), Math.abs(b[1]), Math.abs(b[2])); });
       if (mMax <= 1e-6) mMax = 1;
       var midM = mPadT + mPlotH / 2, halfM = mPlotH / 2;
       var ms = [
-        '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + midM.toFixed(1) + '" y2="' + midM.toFixed(1) + '" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>',
+        '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + midM.toFixed(1) + '" y2="' + midM.toFixed(1) + '" stroke="var(--border-strong)" stroke-width="1"/>',
         '<text x="' + (padL + plotW + 5) + '" y="' + (mPadT + 9) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">+' + mMax.toFixed(2) + '</text>',
         '<text x="' + (padL + plotW + 5) + '" y="' + (midM + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">0.00</text>',
         '<text x="' + (padL + plotW + 5) + '" y="' + (mH - mPadB) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">-' + mMax.toFixed(2) + '</text>'
@@ -2074,7 +2154,7 @@ PRO_VIEWS_JS = r"""
       var mc = macd[idx];
       var ch = chipsMap[dt];
       var mcStr = mc ? (' ｜ <span style="color:#60a5fa;">DIF ' + Number(mc[0]).toFixed(2) + '</span> / <span style="color:#fbbf24;">DEA ' + Number(mc[1]).toFixed(2) + '</span> / 柱 <b class="' + (mc[2] >= 0 ? "up" : "down") + '">' + (mc[2] >= 0 ? "+" : "") + Number(mc[2]).toFixed(2) + '</b>') : "";
-      var chStr = ch ? (" ｜ 外資 " + fmtSignedHtml(ch[1], false) + " / 投信 " + fmtSignedHtml(ch[2], false) + " 張") : "";
+      var chStr = ch ? (" ｜ 外 " + fmtSignedHtml(ch[1], false) + " / 投 " + fmtSignedHtml(ch[2], false) + " / 自 " + fmtSignedHtml(ch[3], false) + " / 合 " + fmtSignedHtml(ch[4], false) + " 張") : "";
       if (hoverBar) {
         hoverBar.innerHTML = '<b>' + escHtml(dt) + '</b> ｜ 開 ' + b[0].toFixed(2) + ' 高 ' + b[1].toFixed(2) + ' 低 ' + b[2].toFixed(2) + ' 收 <b>' + b[3].toFixed(2) + '</b> (' + fmtSignedHtml(dPct, true) + ') ｜ 量 ' + Number(vL).toLocaleString() + ' 張' + mcStr + chStr;
       }
@@ -2114,7 +2194,7 @@ PRO_VIEWS_JS = r"""
     }
     var ohlc = ch.ohlc, dates = ch.dates || [], vols = ch.volumes || [];
     var ma20 = ch.ma20 || [], ma60 = ch.ma60 || [], ma240 = ch.ma240 || [];
-    var W = 960, H = 220, padL = 14, padT = 20, padB = 24, axisW = 58;
+    var W = 1120, H = 165, padL = 14, padT = 18, padB = 22, axisW = 58;
     var plotW = W - padL - axisW, plotH = H - padT - padB;
     var lo = ohlc[0][2], hi = ohlc[0][1];
     ohlc.forEach(function(b) { if (b[2] < lo) lo = b[2]; if (b[1] > hi) hi = b[1]; });
@@ -2130,7 +2210,7 @@ PRO_VIEWS_JS = r"""
     var parts = [];
     for (var g = 0; g <= 4; g++) {
       var gv = lo + (span * g / 4), gy = yOf(gv);
-      parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>');
+      parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>');
       parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
     }
     for (var ci = 0; ci < ohlc.length; ci++) {
@@ -2158,7 +2238,7 @@ PRO_VIEWS_JS = r"""
     var uid = "b60-" + code;
     parts.push('<line id="' + uid + '-cross" x1="-10" x2="-10" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
     parts.push('<rect id="' + uid + '-hit" x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="transparent" style="cursor:crosshair;"/>');
-    stage.innerHTML = '<svg id="' + uid + '-svg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;border-radius:8px;background:rgba(15,23,42,.35);">' + parts.join("") + '</svg>';
+    stage.innerHTML = '<svg id="' + uid + '-svg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;border-radius:8px;background:var(--surface);border:1px solid var(--border);">' + parts.join("") + '</svg>';
     function fmtBlade(v) { return (v === null || v === undefined || !isFinite(v)) ? "–" : Number(v).toFixed(2); }
     function updateBladeHover(idx) {
       if (idx < 0 || idx >= ohlc.length) return;
@@ -2220,9 +2300,9 @@ PRO_VIEWS_JS = r"""
       klStage: panelEl.querySelector(".sc-kline-stage"),
       mcStage: panelEl.querySelector(".sc-macd-stage"),
       hoverBar: panelEl.querySelector(".sc-hover-bar"),
-      W: 960,
-      H: 220,
-      mH: 115,
+      W: 1120,
+      H: 158,
+      mH: 74,
       uid: "sc-" + code
     });
   }
@@ -3369,7 +3449,7 @@ PRO_VIEWS_JS = r"""
     var parts = [];
     for (var g = 0; g <= 4; g++) {
       var gv = lo + (span * g / 4), gy = yOf(gv);
-      parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>');
+      parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>');
       parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(digits) + suffix + '</text>');
     }
     // Macro threshold lines (VIX 15/20/30, TNX 4.0/4.5, DXY 100/105)
@@ -3552,11 +3632,53 @@ PRO_VIEWS_JS = r"""
     });
   }
   document.addEventListener("click", function(e) {
+    var gateBtn = e.target.closest("button[data-gate-open]");
+    if (gateBtn) {
+      var gm = document.getElementById("mkt-gate-modal");
+      var key = gateBtn.getAttribute("data-gate-open");
+      if (gm && key) {
+        gm.querySelectorAll("button[data-gate-tab]").forEach(function(tb) {
+          tb.classList.toggle("primary", tb.getAttribute("data-gate-tab") === key);
+        });
+        gm.querySelectorAll(".mkt-gate-pane[data-gate-pane]").forEach(function(pn) {
+          pn.classList.toggle("active", pn.getAttribute("data-gate-pane") === key);
+        });
+        gm.classList.add("open");
+      }
+      return;
+    }
+    var gateTab = e.target.closest("#mkt-gate-modal-tabs button[data-gate-tab]");
+    if (gateTab) {
+      var gm2 = document.getElementById("mkt-gate-modal");
+      var k2 = gateTab.getAttribute("data-gate-tab");
+      if (gm2 && k2) {
+        gm2.querySelectorAll("button[data-gate-tab]").forEach(function(tb) {
+          tb.classList.toggle("primary", tb.getAttribute("data-gate-tab") === k2);
+        });
+        gm2.querySelectorAll(".mkt-gate-pane[data-gate-pane]").forEach(function(pn) {
+          pn.classList.toggle("active", pn.getAttribute("data-gate-pane") === k2);
+        });
+      }
+      return;
+    }
+    if (e.target.closest("#close-mkt-gate-btn")) {
+      var gm3 = document.getElementById("mkt-gate-modal");
+      if (gm3) gm3.classList.remove("open");
+      return;
+    }
+    if (e.target && e.target.id === "mkt-gate-modal") {
+      e.target.classList.remove("open");
+      return;
+    }
     var card = e.target.closest(".mkt-card[data-mkt-sym]");
     if (!card) return;
     openMarketDetailModal(card.getAttribute("data-mkt-sym"));
   });
   document.addEventListener("keydown", function(e) {
-    if (e.key === "Escape" && mmModalEl && mmModalEl.classList.contains("open")) mmModalEl.classList.remove("open");
+    if (e.key === "Escape") {
+      if (mmModalEl && mmModalEl.classList.contains("open")) mmModalEl.classList.remove("open");
+      var gmEsc = document.getElementById("mkt-gate-modal");
+      if (gmEsc && gmEsc.classList.contains("open")) gmEsc.classList.remove("open");
+    }
   });
 """
