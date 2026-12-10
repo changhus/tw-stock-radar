@@ -83,27 +83,29 @@ portfolio:
   min_fee_odd_lot: 1
 
 anti_trap:
-  # 反養套殺籌碼風控模組（v1.0 完整規格：第 3～8 節，與 DSA 共享第 4 節 Schema）
+  # 反養套殺籌碼風控模組（v2.0 定稿＋Step 2 校準定案：全比率統一 0.0–1.0 小數）
   enabled: true
   notice_5d_block_count: 2
-  margin_util_warn_pct: 20.0
-  margin_5d_surge_pct: 15.0
-  margin_5d_min_balance_lots: 100
+  notice_10d_block_count: 2
+  margin_utilization_threshold: 0.20
+  margin_5d_change_threshold: 0.15
+  margin_5d_min_balance_lots: 500
+  margin_5d_min_utilization: 0.05
   pledge_director_warn_ratio: 0.20
   pledge_related_warn_ratio: 0.40
-  fake_foreign_vol_share_pct: 30.0
+  fake_foreign_5d_vol_share_threshold: 0.10
+  fake_foreign_max_paid_in_ntd: 2000000000
+  daytrade_ratio_threshold: 0.50
+  daytrade_upper_shadow_threshold: 0.50
+  daytrade_amplitude_threshold: 0.05
   manual_brokers_dir: "data/manual_brokers"
-  # D2 觀察分點名單（第一期無付費分點來源時不觸發，僅精確名稱比對 ==）
+  # D2 純本土 5 家隔日沖觀察分點（嚴格全字比對 ==；外資券商已自本模組完全移除）
   watchlist_branches:
     - "凱基-台北"
     - "富邦-建國"
     - "群益金鼎-大安"
-  # 外資券商分點（觀察外資流向專用，永遠不得作為隔日沖證據）
-  foreign_branches_watch:
-    - "美林"
-    - "摩根大通"
-    - "摩根士丹利"
-    - "高盛"
+    - "國票-安和"
+    - "凱基-站前"
 
 backtest:
   horizons: [5, 10]

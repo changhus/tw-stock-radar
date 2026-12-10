@@ -78,13 +78,13 @@
 
 1. **【校準建議 1 — 解決 6782 誤觸 `HIGH_MARGIN_RISK`】收緊規則 B 的 5 日暴增前提**
    - **實測事實**：6782 於 12/09 融資使用率僅 **1.97%**（311 張），因前 5 日從 268 張增至 311 張（僅 +43 張）導致 `margin_5d_change = +16.04% > 15%`，跨過舊門檻 `balance >= 100` 而誤觸 `HIGH_MARGIN_RISK`（與 §7「6782 不得命中」衝突）。
-   - **建議定稿**：5 日暴增條件改為 `margin_5d_change > 0.15 AND margin_balance_lots >= 500 AND (margin_utilization_rate is None or margin_utilization_rate >= 0.05)`（實測 6782 乾淨排除；真正高槓桿暴衝股 6245 [8,428張/22.99%] 與 6590 [902張/12.57%] 依然 100% 命中）。
+   - **定稿條件（2026-12-10 17:25 ChuShi 裁決 §4 fail-visible 版）**：5 日暴增條件改為 `margin_5d_change > 0.15 AND margin_balance_lots >= 500 AND (margin_utilization_rate is None or margin_utilization_rate >= 0.05)`（`margin_utilization_rate` 為 `null` 時視為通過，避免資料缺角靜默放行；實測 6782 [311張/1.97%] 乾淨排除；真正高槓桿暴衝股 6245 [8,428張/22.99%] 與 6590 [902張/12.57%] 依然 100% 命中）。
 2. **【校準建議 2 — 解決 6782 關係人質押漏抓】規則 C2 納入「董事長本人之關係人設質比」**
    - **實測事實**：6782 全體董監關係人加總為 `25.13%`（被其他無質押董事稀釋），但**董事長本人關係人設質比為 `43.08%`**（與截圖 43.07% 完全吻合）。
    - **建議定稿**：`RELATED_PLEDGE_RISK` 判定改為 `related_pledge_ratio > 0.40 OR chairman_related_pledge_ratio > 0.40`（全市場命中率仍僅約 **6%**，且 6782 精準命中）。
 3. **【校準建議 3 — 6199 注意股日數口徑確認】`notice_count_5d == 1`（12/08 第十款，前次 12/01 距 6 交易日）**
    - **實測事實**：6199 在 12/03～12/09 的 5 日視窗內僅 12/08 被列注意股 **1 次**（前次在 12/01，距 6 個交易日）。
-   - **補測 `notice_count_10d >= 2` 全市場增量實證（131 交易日 / 289 增量股日，應 Bodhi 覆核要求補跑）**：
+   - **補測 `notice_count_10d >= 2` 全市場增量實證（日均基期：131 交易日；報酬樣本基期：前 6 期不重疊月度橫斷面 `N=289` 增量股日／全體 `N=548`，應 Bodhi 覆核要求補跑）**：
      - `n5 >= 2`：日均 **47.1 檔（2.04%）**｜20D 中位 `-11.11%`、跌逾 5% `58.6%`
      - `n10 >= 2`：日均 **91.2 檔（3.96%）**｜20D 中位 **`-9.92%`**、跌逾 5% **`59.9%`**
      - **純增量群組（`n10 >= 2` 且 `n5 < 2`，`N=289`）**：日均 `+44.2 檔（+1.92%）`｜5D 中位 **`-2.00%`**（跌逾 5% `39.1%`）、**20D 中位 `-8.76%`（p25 `-19.74%`，跌逾 5% 達 `59.2%`）**——純增量組與 `n5 >= 2` 殺傷力幾乎完全同級，且全市場總命中仍僅 `3.96%`。
@@ -94,12 +94,12 @@
 
 ---
 
-## 5. 定稿門檻建議總覽（待 ChuShi 與三方覆核後鎖定進入 Step 3）
+## 5. 定稿門檻總覽（2026-12-10 16:44 ChuShi 拍板鎖定：微調 1、2 通過，微調 3 選 B）
 
-| 規則 | 建議定稿門檻（0.0–1.0 小數） | 預計全市場命中率 | DSA 判決 | 評分扣減 |
+| 規則 | 定稿門檻（0.0–1.0 小數） | 預計全市場命中率 | DSA 判決 | 評分扣減 |
 |---|---|---:|---|---:|
-| **A. `REGULATORY_ALERT`** | `is_disposal == True` OR `notice_count_5d >= 2` *(或依決議 B 加 `notice_count_10d >= 2`)* | ~2.6% | **BLOCK**（唯一剔除買進清單） | — |
-| **B. `HIGH_MARGIN_RISK`** | `margin_utilization_rate > 0.20` OR (`margin_5d_change > 0.15` AND `margin_balance_lots >= 500` AND `util >= 0.05`) | ~12–13% | **WARN** | -10 |
+| **A. `REGULATORY_ALERT`** | `is_disposal == True` OR `notice_count_5d >= 2` OR `notice_count_10d >= 2` *(選項 B 定案)* | ~3.96%–4.5% | **BLOCK**（唯一剔除買進清單） | — |
+| **B. `HIGH_MARGIN_RISK`** | `margin_utilization_rate > 0.20` OR (`margin_5d_change > 0.15` AND `margin_balance_lots >= 500` AND `(margin_utilization_rate is None or margin_utilization_rate >= 0.05)`) *(§4 fail-visible 定案)* | ~12–13% | **WARN** | -10 |
 | **C1. `HIGH_PLEDGE_RISK`** | `director_pledge_ratio > 0.20`（全體董監去重，取 `t187ap11_L/O`） | ~15.5% | **WARN** | -10 |
 | **C2. `RELATED_PLEDGE_RISK`** | `related_pledge_ratio > 0.40` OR `chairman_related_pledge_ratio > 0.40` | ~6.0% | **WARN** | -5 |
 | **D1. `SUSPECTED_FAKE_FOREIGN`** | `foreign_5d_buy_share >= 0.10` AND `trust_5d_lots <= 0` AND `paid_in < 20億` AND (`HIGH_MARGIN_RISK` OR `HIGH_PLEDGE_RISK`) | ~2.2% | **WARN** | -5 |

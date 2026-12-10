@@ -308,6 +308,17 @@ class MarginFetcher:
                 return pct_map
         return {}
 
+    def get_margin_5d_change_decimal_map(self, ref_date: str = "") -> dict[str, float]:
+        """回傳全市場個股融資餘額 5 日增幅（v2.0 統一 0.0–1.0 小數，例如 +16.04% → 0.1604）。"""
+        pct_map = self.get_margin_5d_change_pct_map(ref_date=ref_date)
+        return {c: round(v / 100.0, 4) for c, v in pct_map.items()}
+
+    def get_margin_latest_date(self, ref_date: str = "") -> Optional[str]:
+        """回傳最新官方融資資料日期（YYYY-MM-DD 或 None）。"""
+        full_map = self.get_full_market_margin_map(ref_date=ref_date)
+        dates = [str(s.latest_date)[:10] for s in full_map.values() if s.latest_date]
+        return max(dates) if dates else None
+
     def get_for_stock(
         self,
         code: str,

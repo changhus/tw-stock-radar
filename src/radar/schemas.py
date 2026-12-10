@@ -619,8 +619,17 @@ class StockReportRecord(BaseModel):
     anti_trap: Optional[AntiTrapAssessment] = None
 
 
+class DataFreshness(BaseModel):
+    """v2.0 第 4 節固定時效標註物件（缺資料一律 None，不得以空字串偽造）。"""
+
+    margin_date: Optional[str] = None
+    notice_date: Optional[str] = None
+    pledge_month: Optional[str] = None
+    broker_csv_loaded: bool = False
+
+
 class AntiTrapAssessment(BaseModel):
-    """反養套殺籌碼風控評估結果（完整符合規格書第 4 節輸出 Schema，缺資料為 None 而非 0）。"""
+    """反養套殺籌碼風控評估結果（完整符合 v2.0 第 4 節輸出 Schema，比率統一 0.0–1.0 小數，缺資料為 None 而非 0）。"""
 
     code: str
     risk_tags: list[str] = Field(default_factory=list)
@@ -630,28 +639,31 @@ class AntiTrapAssessment(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     badges: list[dict[str, str]] = Field(default_factory=list)
     summary: str = ""
-    risk_data_date: str = ""
+    risk_data_date: Optional[str] = None
+    data_freshness: DataFreshness = Field(default_factory=DataFreshness)
     is_disposal: bool = False
     notice_count_5d: int = 0
+    notice_count_10d: int = 0
     notice_reasons: list[str] = Field(default_factory=list)
-    margin_utilization_rate_pct: Optional[float] = None
-    margin_util_pct: Optional[float] = None  # alias of margin_utilization_rate_pct
-    margin_5d_change_pct: Optional[float] = None
-    margin_5d_chg_pct: Optional[float] = None  # alias of margin_5d_change_pct
+    margin_utilization_rate: Optional[float] = None
+    margin_5d_change: Optional[float] = None
     margin_balance_lots: Optional[int] = None
     short_balance_lots: Optional[int] = None
     margin_short_ratio: Optional[float] = None
     director_pledge_ratio: Optional[float] = None
-    director_pledge_pct: Optional[float] = None  # convenience % (ratio * 100)
     related_pledge_ratio: Optional[float] = None
-    pledge_data_date: Optional[str] = None
-    pledge_data_month: str = ""
+    chairman_related_pledge_ratio: Optional[float] = None
+    pledge_month: Optional[str] = None
+    pledge_data_month: Optional[str] = None  # deprecated alias; strictly Optional[str] = None
+    foreign_5d_buy_share: Optional[float] = None
+    daytrade_ratio: Optional[float] = None
+    upper_shadow_ratio: Optional[float] = None
+    amplitude: Optional[float] = None
     fake_foreign_suspected: bool = False
-    blacklist_branch_signal: bool = False
-    daytrade_ratio_pct: Optional[float] = None
+    blacklist_broker_dump: bool = False
+    daytrade_pump_trace: bool = False
     blacklist_brokers_hit: list[str] = Field(default_factory=list)
     blacklist_broker_traces: list[dict[str, object]] = Field(default_factory=list)
-    data_freshness: dict[str, object] = Field(default_factory=dict)
     anti_pump_dump: dict[str, object] = Field(default_factory=dict)
     data_notes: list[str] = Field(default_factory=list)
 
@@ -887,21 +899,28 @@ class RadarDsaBridgePick(BaseModel):
     chips_consensus: str = "neutral"
     foreign_streak_days: int = 0
     trust_streak_days: int = 0
-    # 規格書第 4 節標準欄位（缺資料固定為 None，絕不以 0 冒充）
+    # v2.0 規格書第 4 節固定欄位（比率統一 0.0–1.0 小數，缺資料固定為 None，絕不以 0 冒充）
     risk_tags: list[str] = Field(default_factory=list)
-    risk_data_date: str = ""
+    risk_data_date: Optional[str] = None
+    data_freshness: DataFreshness = Field(default_factory=DataFreshness)
     notice_count_5d: int = 0
+    notice_count_10d: int = 0
     notice_reasons: list[str] = Field(default_factory=list)
-    margin_utilization_rate_pct: Optional[float] = None
-    margin_5d_change_pct: Optional[float] = None
+    margin_utilization_rate: Optional[float] = None
+    margin_5d_change: Optional[float] = None
     margin_balance_lots: Optional[int] = None
     short_balance_lots: Optional[int] = None
     margin_short_ratio: Optional[float] = None
     director_pledge_ratio: Optional[float] = None
     related_pledge_ratio: Optional[float] = None
-    pledge_data_date: Optional[str] = None
+    chairman_related_pledge_ratio: Optional[float] = None
+    foreign_5d_buy_share: Optional[float] = None
+    daytrade_ratio: Optional[float] = None
+    upper_shadow_ratio: Optional[float] = None
+    amplitude: Optional[float] = None
     fake_foreign_suspected: bool = False
-    blacklist_branch_signal: bool = False
+    blacklist_broker_dump: bool = False
+    daytrade_pump_trace: bool = False
     anti_trap: Optional[AntiTrapAssessment] = None
     anti_pump_dump: dict[str, object] = Field(default_factory=dict)
 

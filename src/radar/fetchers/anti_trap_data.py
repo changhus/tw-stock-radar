@@ -1,31 +1,47 @@
 from __future__ import annotations
 
-"""Official TWSE / TPEx / MOPS / Optional Manual Broker CSV data fetchers (v2.0).
+"""Official TWSE / TPEx / OpenData / Optional Manual Sanzhu CSV data fetchers (v2.0).
 
-Strict data-integrity & calibration rules:
-- Exact broker branch matching (`==` after dash/space normalization) — prevents
-  substring false positives like matching "群益金鼎" against "群益金鼎-大安".
-- Pure local day-trade brokers only; foreign institutional brokers excluded.
-- Behavioral T-1 buy top-2 (>= 100 lots) -> T sell (> 50% of T-1 buy) verification.
-- Explicit `pledge_month` (e.g. "2026-11") tracked for monthly director pledge data.
-- Optional manual 三竹 broker CSV hook at `data/manual_brokers/{YYYYMMDD}_{code}.csv`.
+Verified live in Step 2 (2026-12-10):
+- Director & Related-Party Pledge (full market 1,986 companies in ~3.3s, zero WAF blocking):
+    TWSE: https://openapi.twse.com.tw/v1/opendata/t187ap11_L
+    TPEx: https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap11_O
+  Computes deduplicated `director_pledge_ratio`, `related_pledge_ratio`, and
+  `chairman_related_pledge_ratio` (all 0.0–1.0 decimals) + explicit `pledge_month` (YYYY-MM or None).
+- Paid-In Capital (full market 1,998 companies in ~1.3s for D1 Condition 3: < 2B NTD):
+    TWSE: https://openapi.twse.com.tw/v1/opendata/t187ap03_L
+    TPEx: https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O
+- D3 Day-Trading Volume (full market TWSE + TPEx):
+    TWSE: https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=YYYYMMDD&response=json (tables[1] col[3])
+    TPEx: POST https://www.tpex.org.tw/www/zh-tw/intraday/stat (type=Daily, date=YYYY/MM/DD, tables[1] col[3])
+- D2 Manual Sanzhu Broker CSV (`data/manual_brokers/{YYYYMMDD}_{code}.csv`):
+    Strict exact branch match `==` (pure domestic 5 branches; NO foreign brokers);
+    Path (a) T-1 full-market top-2 buy -> T sell >= 50%;
+    Path (b) T-1 top-5 buy -> T sell >= 50% OR 2+ days in 3d both top-5 buy & top-5 sell.
+    Malformed CSV or missing CSV never crashes batch.
 """
 
 import csv
 import datetime
 import io
+import logging
 import os
 import re
+from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional, Sequence
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.http_client import create_tw_session
 
-TWSE_PLEDGE_OPENAPI_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap09_L"
-TPEX_PLEDGE_OPENAPI_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap09_O"
+logger = logging.getLogger(__name__)
+
+# Verified Step 2 Bulk Official OpenData Endpoints
+TWSE_PLEDGE_BULK_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap11_L"
+TPEX_PLEDGE_BULK_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap11_O"
+TWSE_COMPANY_INFO_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap03_L"
+TPEX_COMPANY_INFO_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"
 TWSE_DAYTRADE_RWD_URL = "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U"
-TWSE_DAYTRADE_OPENAPI_URL = "https://openapi.twse.com.tw/v1/exchangeReport/TWTB4U"
-TPEX_DAYTRADE_OPENAPI_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_day_trading"
+TPEX_DAYTRADE_STAT_URL = "https://www.tpex.org.tw/www/zh-tw/intraday/stat"
 FINMIND_DATA_URL = "https://api.finmindtrade.com/api/v4/data"
 
 
@@ -48,144 +64,230 @@ def _norm_broker_exact(name: str) -> str:
     return txt
 
 
-def _parse_roc_ym(raw: str) -> str:
-    """Convert ROC year-month like '11511' / '115/11' or AD '2026-11' to 'YYYY-MM'."""
+def _parse_roc_ym(raw: str) -> Optional[str]:
+    """Convert ROC year-month like '11510' / '115/11' or AD '2026-11' to 'YYYY-MM' (None if invalid)."""
     s = str(raw or "").strip()
+    if not s:
+        return None
     m_ad = re.match(r"^(20\d{2})[-/.]?(\d{1,2})", s)
     if m_ad:
         return f"{int(m_ad.group(1)):04d}-{int(m_ad.group(2)):02d}"
-    m_roc = re.match(r"^(\d{3})[-/.]?(\d{1,2})", s)
-    if m_roc:
-        return f"{int(m_roc.group(1)) + 1911:04d}-{int(m_roc.group(2)):02d}"
-    return ""
+    m_roc5 = re.match(r"^(\d{3})(\d{2})$", s)
+    if m_roc5:
+        return f"{int(m_roc5.group(1)) + 1911:04d}-{int(m_roc5.group(2)):02d}"
+    m_roc_sep = re.match(r"^(\d{3})[-/.](\d{1,2})", s)
+    if m_roc_sep:
+        return f"{int(m_roc_sep.group(1)) + 1911:04d}-{int(m_roc_sep.group(2)):02d}"
+    return None
 
 
-def parse_pledge_openapi_rows(rows: Any) -> tuple[dict[str, float], str]:
-    """Parse TWSE/TPEx t187ap09 director + related-party pledge OpenAPI rows.
+def parse_pledge_t187ap11_rows(rows: Any) -> tuple[dict[str, dict[str, Any]], Optional[str]]:
+    """Parse TWSE/TPEx t187ap11 bulk director insider pledge rows -> 0.0–1.0 ratios per company.
 
-    Returns `({code: pledge_pct}, pledge_data_month)`.
+    Filters strictly to director/supervisor rows (`職稱` containing 董 or 監, excluding 大股東),
+    deduplicates repeated person rows by `(name, self_hold, self_pledge)`, and outputs:
+      - `director_pledge_ratio` (Optional[float], 0.0–1.0; None when denominator == 0)
+      - `related_pledge_ratio` (Optional[float], 0.0–1.0; None when denominator == 0)
+      - `chairman_related_pledge_ratio` (Optional[float], 0.0–1.0; max chairman related ratio)
+      - `pledge_month` (Optional[str], YYYY-MM)
     """
     if not isinstance(rows, list):
-        return {}, ""
-    out: dict[str, float] = {}
-    months: list[str] = []
+        return {}, None
+
+    by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    months_seen: list[str] = []
+
     for row in rows:
         if not isinstance(row, dict):
             continue
         cleaned = {str(k).strip(): v for k, v in row.items()}
-        code = str(
-            cleaned.get("公司代號")
-            or cleaned.get("證券代號")
-            or cleaned.get("SecuritiesCompanyCode")
-            or ""
-        ).strip().upper()
+        code = str(cleaned.get("公司代號") or cleaned.get("SecuritiesCompanyCode") or "").strip().upper()
         if not code or not re.match(r"^[1-9]\d{3}$", code):
             continue
-        for mk in ("資料年月", "年月", "出表日期", "Date"):
-            if mk in cleaned and cleaned[mk]:
-                ym = _parse_roc_ym(str(cleaned[mk]))
-                if ym:
-                    months.append(ym)
-                    break
+        ym = _parse_roc_ym(str(cleaned.get("資料年月") or ""))
+        if ym:
+            months_seen.append(ym)
+        cleaned["_ym"] = ym
+        by_code[code].append(cleaned)
 
-        ratio_direct = None
-        for rk in ("全體董監設質比例", "設質比率", "董監事設質比率", "質押比率", "設質比例"):
-            if rk in cleaned:
-                ratio_direct = _to_float(cleaned.get(rk))
-                if ratio_direct is not None:
-                    break
-        if ratio_direct is not None and 0.0 <= ratio_direct <= 100.0:
-            out[code] = round(ratio_direct, 2)
+    out: dict[str, dict[str, Any]] = {}
+    for code, items in by_code.items():
+        dir_rows = [
+            r for r in items
+            if ("董" in str(r.get("職稱") or "") or "監" in str(r.get("職稱") or ""))
+            and "大股東" not in str(r.get("職稱") or "")
+        ]
+        if not dir_rows:
             continue
+        seen_keys: set[str] = set()
+        dh = dp = rh = rp = 0.0
+        max_chair_rel: Optional[float] = None
+        c_ym: Optional[str] = None
+        for r in dir_rows:
+            if r.get("_ym"):
+                c_ym = str(r["_ym"])
+            nm = str(r.get("姓名") or "").strip()
+            title = str(r.get("職稱") or "").strip()
+            sh = _to_float(r.get("目前持股")) or 0.0
+            sp = _to_float(r.get("設質股數")) or 0.0
+            r_h = _to_float(r.get("內部人關係人目前持股合計")) or 0.0
+            r_p = _to_float(r.get("內部人關係人設質股數")) or 0.0
 
-        # Sum directors + related parties if separate columns exist
-        pledged_total = 0.0
-        held_total = 0.0
-        found_p = False
-        found_h = False
-        for pk in ("全體董監設質股數", "董監事設質股數", "設質股數", "全體董事設質股數", "關係人設質股數", "利用他人名義設質股數"):
-            if pk in cleaned:
-                v = _to_float(cleaned.get(pk))
-                if v is not None and v >= 0:
-                    pledged_total += v
-                    found_p = True
-        for hk in ("全體董監持股", "全體董監持股數", "董監事持股數", "全體董事持股數", "持股股數", "關係人持股數", "利用他人名義持股數"):
-            if hk in cleaned:
-                v = _to_float(cleaned.get(hk))
-                if v is not None and v >= 0:
-                    held_total += v
-                    found_h = True
-        if found_p and found_h and held_total > 0:
-            out[code] = round(min(100.0, (pledged_total / held_total) * 100.0), 2)
+            if "董事長" in title and r_h > 0:
+                cr = round(min(1.0, max(0.0, r_p / r_h)), 4)
+                if max_chair_rel is None or cr > max_chair_rel:
+                    max_chair_rel = cr
 
-    pledge_month = max(months) if months else ""
-    return out, pledge_month
+            dedup_k = f"{nm}|{int(round(sh))}|{int(round(sp))}"
+            if dedup_k in seen_keys:
+                continue
+            seen_keys.add(dedup_k)
+            dh += max(0.0, sh)
+            dp += max(0.0, sp)
+            rh += max(0.0, r_h)
+            rp += max(0.0, r_p)
+
+        dir_ratio = round(min(1.0, dp / dh), 4) if dh > 0 else None
+        rel_ratio = round(min(1.0, rp / rh), 4) if rh > 0 else None
+        out[code] = {
+            "director_pledge_ratio": dir_ratio,
+            "related_pledge_ratio": rel_ratio,
+            "chairman_related_pledge_ratio": max_chair_rel,
+            "pledge_month": c_ym,
+        }
+
+    eff_ym = max(months_seen) if months_seen else None
+    return out, eff_ym
 
 
 def fetch_director_pledge_map(
     cache: Optional[LocalDiskCache] = None,
     *,
     ref_date: Optional[datetime.date] = None,
-    timeout_sec: int = 18,
-) -> tuple[dict[str, float], str, str]:
-    """Fetch TWSE + TPEx director pledge ratios with monthly cache.
+    timeout_sec: int = 25,
+) -> tuple[dict[str, dict[str, Any]], Optional[str], str]:
+    """Fetch full-market TWSE + TPEx director & related-party pledge ratios (v2.0 bulk OpenData).
 
-    Returns `(pledge_map, pledge_month, source_status)`.
+    Refreshes on the 15th–20th monthly publication window (never hardcodes "16th only"),
+    and falls back cleanly to previous month cache if upstream is unavailable.
+    Returns `(pledge_map, pledge_month_or_None, source_status)`.
     """
     today = ref_date or datetime.date.today()
-    prev_month_dt = today.replace(day=1) - datetime.timedelta(days=1)
-    default_ym = f"{prev_month_dt.year:04d}-{prev_month_dt.month:02d}"
-    cycle_tag = f"{today.year:04d}-{today.month:02d}-{'H2' if today.day >= 16 else 'H1'}"
-    cache_key = f"anti_trap_pledge_v2_{cycle_tag}"
+    # Window-aware cache key: check fresh daily during 15–20th publication window, otherwise bi-monthly
+    if 15 <= today.day <= 20:
+        cycle_tag = today.strftime("%Y-%m-%d")
+        ttl_min = 60 * 18
+    else:
+        cycle_tag = f"{today.year:04d}-{today.month:02d}-{'H2' if today.day > 20 else 'H1'}"
+        ttl_min = 60 * 24 * 14
+    cache_key = f"anti_trap_pledge_v3_{cycle_tag}"
+    last_good_key = "anti_trap_pledge_v3_last_good"
+
     if cache is not None:
-        cached = cache.get(cache_key, ttl_minutes=60 * 24 * 20)
+        cached = cache.get(cache_key, ttl_minutes=ttl_min)
         if isinstance(cached, dict) and isinstance(cached.get("map"), dict) and cached["map"]:
-            return (
-                {str(k): float(v) for k, v in cached["map"].items()},
-                str(cached.get("month") or default_ym),
-                "cached",
-            )
+            return cached["map"], (str(cached.get("month")).strip() or None if cached.get("month") else None), "cached"
 
     session = create_tw_session()
-    merged: dict[str, float] = {}
+    merged: dict[str, dict[str, Any]] = {}
     months_seen: list[str] = []
     sources_ok: list[str] = []
 
-    for label, url in (("TWSE", TWSE_PLEDGE_OPENAPI_URL), ("TPEx", TPEX_PLEDGE_OPENAPI_URL)):
+    for label, url in (("TWSE", TWSE_PLEDGE_BULK_URL), ("TPEx", TPEX_PLEDGE_BULK_URL)):
         try:
             resp = session.get(url, timeout=timeout_sec)
             if resp.status_code == 200:
-                parsed, ym = parse_pledge_openapi_rows(resp.json())
+                parsed, ym = parse_pledge_t187ap11_rows(resp.json())
                 if parsed:
                     merged.update(parsed)
                     if ym:
                         months_seen.append(ym)
                     sources_ok.append(f"{label}:{len(parsed)}")
-        except Exception:
+        except Exception as exc:
+            logger.warning("Failed fetching %s bulk pledge: %s", label, exc)
             continue
 
-    eff_ym = max(months_seen) if months_seen else default_ym
-    if merged and cache is not None:
-        cache.set(cache_key, {"map": merged, "month": eff_ym})
+    eff_ym: Optional[str] = max(months_seen) if months_seen else None
+    if merged:
+        if cache is not None:
+            payload = {"map": merged, "month": eff_ym}
+            cache.set(cache_key, payload)
+            cache.set(last_good_key, payload)
         return merged, eff_ym, f"live({','.join(sources_ok)})"
 
     if cache is not None:
-        prev_day = today - datetime.timedelta(days=16)
-        prev_tag = f"{prev_day.year:04d}-{prev_day.month:02d}-{'H2' if prev_day.day >= 16 else 'H1'}"
-        prev_cached = cache.get(f"anti_trap_pledge_v2_{prev_tag}", ttl_minutes=60 * 24 * 45)
-        if isinstance(prev_cached, dict) and isinstance(prev_cached.get("map"), dict) and prev_cached["map"]:
+        prev_good = cache.get(last_good_key, ttl_minutes=60 * 24 * 60)
+        if isinstance(prev_good, dict) and isinstance(prev_good.get("map"), dict) and prev_good["map"]:
             return (
-                {str(k): float(v) for k, v in prev_cached["map"].items()},
-                str(prev_cached.get("month") or default_ym),
-                f"stale_cache({prev_tag})",
+                prev_good["map"],
+                (str(prev_good.get("month")).strip() or None if prev_good.get("month") else None),
+                "stale_cache",
             )
 
-    return {}, "", "unavailable"
+    return {}, None, "unavailable"
 
 
-def parse_twse_daytrade_rwd(payload: Any) -> dict[str, float]:
-    """Parse TWSE TWTB4U JSON -> {code: daytrade_shares}."""
-    out: dict[str, float] = {}
+def parse_company_capital_rows(rows: Any, *, market: str) -> dict[str, dict[str, Optional[int]]]:
+    """Parse TWSE t187ap03_L / TPEx mopsfin_t187ap03_O -> {code: {paid_in_ntd, issued_lots}}."""
+    if not isinstance(rows, list):
+        return {}
+    out: dict[str, dict[str, Optional[int]]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        cleaned = {str(k).strip(): v for k, v in row.items()}
+        code = str(
+            cleaned.get("公司代號") or cleaned.get("SecuritiesCompanyCode") or ""
+        ).strip().upper()
+        if not code or not re.match(r"^[1-9]\d{3}$", code):
+            continue
+        paid_in = _to_float(
+            cleaned.get("實收資本額") if market == "TW" else cleaned.get("Paidin.Capital.NTDollars")
+        )
+        shares = _to_float(
+            cleaned.get("已發行普通股數或TDR原股發行股數") if market == "TW" else cleaned.get("IssueShares")
+        )
+        paid_int = int(round(paid_in)) if (paid_in is not None and paid_in > 0) else None
+        lots_int = (
+            int(shares // 1000)
+            if (shares is not None and shares > 0)
+            else (int(paid_int // 10_000) if paid_int else None)
+        )
+        out[code] = {"paid_in_ntd": paid_int, "issued_lots": lots_int}
+    return out
+
+
+def fetch_paid_in_capital_map(
+    cache: Optional[LocalDiskCache] = None,
+    *,
+    timeout_sec: int = 20,
+) -> dict[str, dict[str, Optional[int]]]:
+    """Fetch full-market TWSE + TPEx paid-in capital (cached 7 days, for D1 < 2B NTD check)."""
+    cache_key = "anti_trap_capital_v1"
+    if cache is not None:
+        cached = cache.get(cache_key, ttl_minutes=60 * 24 * 7)
+        if isinstance(cached, dict) and cached:
+            return cached
+
+    session = create_tw_session()
+    merged: dict[str, dict[str, Optional[int]]] = {}
+    for market, url in (("TW", TWSE_COMPANY_INFO_URL), ("TWO", TPEX_COMPANY_INFO_URL)):
+        try:
+            resp = session.get(url, timeout=timeout_sec)
+            if resp.status_code == 200:
+                merged.update(parse_company_capital_rows(resp.json(), market=market))
+        except Exception as exc:
+            logger.warning("Failed fetching %s paid-in capital: %s", market, exc)
+            continue
+
+    if merged and cache is not None:
+        cache.set(cache_key, merged)
+    return merged
+
+
+def parse_twse_daytrade_rwd(payload: Any) -> dict[str, int]:
+    """Parse TWSE RWD `dayTrading/TWTB4U?date=...` -> {code: daytrade_shares}."""
+    out: dict[str, int] = {}
     if isinstance(payload, dict):
         tables = payload.get("tables")
         rows = None
@@ -205,49 +307,26 @@ def parse_twse_daytrade_rwd(payload: Any) -> dict[str, float]:
                     continue
                 dt_shares = _to_float(row[3])
                 if dt_shares is not None and dt_shares >= 0:
-                    out[code] = dt_shares
-    elif isinstance(payload, list):
-        for row in payload:
-            if not isinstance(row, dict):
-                continue
-            cleaned = {str(k).strip(): v for k, v in row.items()}
-            code = str(cleaned.get("Code") or cleaned.get("證券代號") or "").strip().upper()
-            if not code or not re.match(r"^(?:[1-9]\d{3}|00\d{2,4}[A-Z]?)$", code):
-                continue
-            dt_shares = _to_float(
-                cleaned.get("Volume")
-                or cleaned.get("當日沖銷交易成交股數")
-                or cleaned.get("DayTradingVolume")
-            )
-            if dt_shares is not None and dt_shares >= 0:
-                out[code] = dt_shares
+                    out[code] = int(round(dt_shares))
     return out
 
 
-def parse_tpex_daytrade_openapi(rows: Any) -> dict[str, float]:
-    """Parse TPEx daily day-trading OpenAPI rows -> {code: daytrade_shares}."""
-    if not isinstance(rows, list):
-        return {}
-    out: dict[str, float] = {}
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        cleaned = {str(k).strip(): v for k, v in row.items()}
-        code = str(
-            cleaned.get("SecuritiesCompanyCode")
-            or cleaned.get("證券代號")
-            or cleaned.get("Code")
-            or ""
-        ).strip().upper()
-        if not code or not re.match(r"^(?:[1-9]\d{3}|00\d{2,4}[A-Z]?)$", code):
-            continue
-        dt_shares = _to_float(
-            cleaned.get("DayTradingVolume")
-            or cleaned.get("當日沖銷交易成交股數")
-            or cleaned.get("Volume")
-        )
-        if dt_shares is not None and dt_shares >= 0:
-            out[code] = dt_shares
+def parse_tpex_daytrade_stat(payload: Any) -> dict[str, int]:
+    """Parse TPEx `POST www/zh-tw/intraday/stat` (`type=Daily`) -> {code: daytrade_shares}."""
+    out: dict[str, int] = {}
+    if isinstance(payload, dict) and isinstance(payload.get("tables"), list):
+        for tbl in payload["tables"]:
+            if isinstance(tbl, dict) and isinstance(tbl.get("data"), list) and len(tbl["data"]) > 5:
+                for row in tbl["data"]:
+                    if not isinstance(row, list) or len(row) < 4:
+                        continue
+                    code = str(row[0] or "").strip().upper()
+                    if not code or not re.match(r"^(?:[1-9]\d{3}|00\d{2,4}[A-Z]?)$", code):
+                        continue
+                    dt_shares = _to_float(row[3])
+                    if dt_shares is not None and dt_shares >= 0:
+                        out[code] = int(round(dt_shares))
+                break
     return out
 
 
@@ -255,158 +334,198 @@ def fetch_daytrade_shares_map(
     cache: Optional[LocalDiskCache] = None,
     *,
     ref_date: Optional[datetime.date] = None,
-    timeout_sec: int = 15,
-) -> dict[str, float]:
-    """Fetch full-market TWSE + TPEx daily day-trade shares (`當日沖銷交易成交股數`)."""
+    timeout_sec: int = 18,
+) -> dict[str, int]:
+    """Fetch full-market TWSE + TPEx daily day-trade shares (`當日沖銷交易成交股數`) with fallback to prior trading days."""
     today = ref_date or datetime.date.today()
-    cache_key = f"anti_trap_daytrade_shares_{today.strftime('%Y%m%d')}"
+    cache_key = f"anti_trap_daytrade_v2_{today.strftime('%Y%m%d')}"
     if cache is not None:
         cached = cache.get(cache_key, ttl_minutes=90)
         if isinstance(cached, dict) and cached:
-            return {str(k): float(v) for k, v in cached.items()}
+            return {str(k): int(v) for k, v in cached.items()}
 
     session = create_tw_session()
-    merged: dict[str, float] = {}
+    merged: dict[str, int] = {}
 
-    try:
-        r_open = session.get(TWSE_DAYTRADE_OPENAPI_URL, timeout=timeout_sec)
-        if r_open.status_code == 200:
-            merged.update(parse_twse_daytrade_rwd(r_open.json()))
-    except Exception:
-        pass
-    if not merged:
+    # Try ref_date and up to 4 prior calendar days (handles weekends / holidays cleanly)
+    candidate_dates = [today - datetime.timedelta(days=offset) for offset in range(5)]
+
+    for dt_cand in candidate_dates:
+        if dt_cand.weekday() >= 5:
+            continue
         try:
-            r_rwd = session.get(
+            r_tw = session.get(
                 TWSE_DAYTRADE_RWD_URL,
-                params={"response": "json"},
+                params={"date": dt_cand.strftime("%Y%m%d"), "response": "json"},
+                headers={"Referer": "https://www.twse.com.tw/"},
                 timeout=timeout_sec,
             )
-            if r_rwd.status_code == 200:
-                merged.update(parse_twse_daytrade_rwd(r_rwd.json()))
+            if r_tw.status_code == 200:
+                parsed_tw = parse_twse_daytrade_rwd(r_tw.json())
+                if parsed_tw:
+                    merged.update(parsed_tw)
+                    break
         except Exception:
-            pass
+            continue
 
-    try:
-        r_tpex = session.get(TPEX_DAYTRADE_OPENAPI_URL, timeout=timeout_sec)
-        if r_tpex.status_code == 200:
-            merged.update(parse_tpex_daytrade_openapi(r_tpex.json()))
-    except Exception:
-        pass
+    for dt_cand in candidate_dates:
+        if dt_cand.weekday() >= 5:
+            continue
+        try:
+            r_tp = session.post(
+                TPEX_DAYTRADE_STAT_URL,
+                data={"type": "Daily", "date": dt_cand.strftime("%Y/%m/%d"), "response": "json"},
+                headers={"Referer": "https://www.tpex.org.tw/"},
+                timeout=timeout_sec,
+            )
+            if r_tp.status_code == 200:
+                parsed_tp = parse_tpex_daytrade_stat(r_tp.json())
+                if parsed_tp:
+                    merged.update(parsed_tp)
+                    break
+        except Exception:
+            continue
 
     if merged and cache is not None:
         cache.set(cache_key, merged)
     return merged
 
 
+def analyze_broker_rows_v2(
+    rows: Sequence[dict[str, Any]],
+    *,
+    watchlist_branches: Sequence[str],
+    total_volume_shares: Optional[float] = None,
+) -> dict[str, Any]:
+    """Evaluate v2.0 D2 `BLACKLIST_BROKER_DUMP` with STRICT exact branch match (`==`).
+
+    Triggered if ANY watchlist branch satisfies either path:
+      - Path (a): T-1 net buy in full-market top 2 AND T net sell (`|net|` when `net < 0`) >= 50% of T-1 net buy.
+      - Path (b): T-1 net buy in full-market top 5 AND T net sell >= 50% of T-1 net buy;
+                  OR within last 3 trading days, appears in BOTH top-5 buy and top-5 sell on >= 2 days.
+    Foreign institutional brokers are NEVER included in `watchlist_branches`.
+    """
+    if not rows:
+        return {"is_broker_dump": False, "brokers_hit": [], "traces": []}
+
+    dates_sorted = sorted({str(r.get("date") or "")[:10] for r in rows if isinstance(r, dict) and r.get("date")})
+    if not dates_sorted:
+        return {"is_broker_dump": False, "brokers_hit": [], "traces": []}
+
+    def _agg_day(dt_str: str) -> dict[str, float]:
+        net_m: dict[str, float] = {}
+        for r in rows:
+            if not isinstance(r, dict) or str(r.get("date") or "")[:10] != dt_str:
+                continue
+            b_name = str(r.get("branch") or r.get("securities_trader") or r.get("broker") or "").strip()
+            if not b_name:
+                continue
+            if r.get("net_lots") is not None:
+                net_sh = (_to_float(r.get("net_lots")) or 0.0) * 1000.0
+            elif r.get("buy_lots") is not None or r.get("sell_lots") is not None:
+                net_sh = ((_to_float(r.get("buy_lots")) or 0.0) - (_to_float(r.get("sell_lots")) or 0.0)) * 1000.0
+            else:
+                net_sh = (_to_float(r.get("buy")) or 0.0) - (_to_float(r.get("sell")) or 0.0)
+            net_m[b_name] = net_m.get(b_name, 0.0) + net_sh
+        return net_m
+
+    exact_wl: dict[str, str] = {
+        _norm_broker_exact(b): str(b).strip()
+        for b in watchlist_branches
+        if str(b).strip()
+    }
+    if not exact_wl:
+        return {"is_broker_dump": False, "brokers_hit": [], "traces": []}
+
+    latest_date = dates_sorted[-1]
+    prev_date = dates_sorted[-2] if len(dates_sorted) >= 2 else ""
+    day_nets: dict[str, dict[str, float]] = {d: _agg_day(d) for d in dates_sorted[-3:]}
+
+    traces: list[dict[str, Any]] = []
+    dumped_brokers: list[str] = []
+
+    # Path (a) [T-1 full-market top 2 -> T dump >= 50%] & Path (b1) [T-1 top 5 -> T dump >= 50%]
+    if prev_date:
+        net_prev = day_nets.get(prev_date, {})
+        net_t = day_nets.get(latest_date, {})
+        prev_ranked = sorted(((b, sh) for b, sh in net_prev.items() if sh > 0), key=lambda x: x[1], reverse=True)
+        for rank_idx, (raw_name, prev_buy_sh) in enumerate(prev_ranked[:5], start=1):
+            norm_n = _norm_broker_exact(raw_name)
+            disp = exact_wl.get(norm_n)
+            if disp is None:
+                continue
+            t_net = sum(sh_t for raw_t, sh_t in net_t.items() if _norm_broker_exact(raw_t) == norm_n)
+            if t_net < 0 and abs(t_net) >= (prev_buy_sh * 0.50):
+                path_lbl = "path_a_top2_dump" if rank_idx <= 2 else "path_b_top5_dump"
+                if disp not in dumped_brokers:
+                    dumped_brokers.append(disp)
+                traces.append({
+                    "date": latest_date,
+                    "prev_date": prev_date,
+                    "rank": rank_idx,
+                    "broker": disp,
+                    "path": path_lbl,
+                    "net_buy_lots": int(round(prev_buy_sh / 1000.0)),
+                    "t_sell_lots": int(round(abs(t_net) / 1000.0)),
+                    "is_t1_dump": True,
+                    "is_broker_dump": True,
+                })
+
+    # Path (b2): Within last 3 trading days, watchlist branch appears in BOTH top-5 buy and top-5 sell on >= 2 days
+    if len(dates_sorted) >= 2:
+        win3 = dates_sorted[-3:]
+        top5_buy_days: dict[str, int] = defaultdict(int)
+        top5_sell_days: dict[str, int] = defaultdict(int)
+        for d_str in win3:
+            nm = day_nets.get(d_str, {})
+            buys = sorted(((b, sh) for b, sh in nm.items() if sh > 0), key=lambda x: x[1], reverse=True)[:5]
+            sells = sorted(((b, sh) for b, sh in nm.items() if sh < 0), key=lambda x: x[1])[:5]
+            seen_b: set[str] = set()
+            seen_s: set[str] = set()
+            for raw_n, _ in buys:
+                disp = exact_wl.get(_norm_broker_exact(raw_n))
+                if disp and disp not in seen_b:
+                    seen_b.add(disp)
+                    top5_buy_days[disp] += 1
+            for raw_n, _ in sells:
+                disp = exact_wl.get(_norm_broker_exact(raw_n))
+                if disp and disp not in seen_s:
+                    seen_s.add(disp)
+                    top5_sell_days[disp] += 1
+        for disp in set(top5_buy_days) & set(top5_sell_days):
+            if top5_buy_days[disp] >= 2 and top5_sell_days[disp] >= 2:
+                if disp not in dumped_brokers:
+                    dumped_brokers.append(disp)
+                traces.append({
+                    "date": latest_date,
+                    "broker": disp,
+                    "path": "path_b_3d_churn",
+                    "buy_days": top5_buy_days[disp],
+                    "sell_days": top5_sell_days[disp],
+                    "is_t1_dump": True,
+                    "is_broker_dump": True,
+                })
+
+    return {
+        "date": latest_date,
+        "is_broker_dump": bool(dumped_brokers),
+        "brokers_hit": dumped_brokers,
+        "traces": traces[:6],
+    }
+
+
+# Compatibility alias for callers using previous helper name
 def analyze_finmind_broker_rows(
     rows: Sequence[dict[str, Any]],
     *,
     blacklist_brokers: Sequence[str],
     total_volume_shares: Optional[float] = None,
 ) -> dict[str, Any]:
-    """Aggregate broker daily rows using STRICT exact branch matching (`==`) + T-1 -> T dump verification."""
-    if not rows:
-        return {"brokers_hit": [], "net_buy_shares": 0.0, "share_of_volume_pct": None, "traces": []}
-
-    dates_sorted = sorted({str(r.get("date") or "")[:10] for r in rows if isinstance(r, dict) and r.get("date")})
-    if not dates_sorted:
-        return {"brokers_hit": [], "net_buy_shares": 0.0, "share_of_volume_pct": None, "traces": []}
-
-    latest_date = dates_sorted[-1]
-    prev_date = dates_sorted[-2] if len(dates_sorted) >= 2 else ""
-
-    def _agg_day(dt: str) -> tuple[dict[str, float], float]:
-        net_m: dict[str, float] = {}
-        gross = 0.0
-        for r in rows:
-            if not isinstance(r, dict) or str(r.get("date") or "")[:10] != dt:
-                continue
-            b_name = str(r.get("securities_trader") or r.get("broker") or "").strip()
-            if not b_name:
-                continue
-            buy_sh = _to_float(r.get("buy")) or 0.0
-            sell_sh = _to_float(r.get("sell")) or 0.0
-            gross += buy_sh
-            net_m[b_name] = net_m.get(b_name, 0.0) + (buy_sh - sell_sh)
-        return net_m, gross
-
-    net_t, gross_t = _agg_day(latest_date)
-    net_prev, _ = _agg_day(prev_date) if prev_date else ({}, 0.0)
-
-    # STRICT EXACT match dictionary: normalized_name -> display_name
-    exact_bl: dict[str, str] = {
-        _norm_broker_exact(b): str(b).strip()
-        for b in blacklist_brokers
-        if str(b).strip()
-    }
-
-    denom = float(total_volume_shares) if (total_volume_shares and total_volume_shares > 0) else gross_t
-    traces: list[dict[str, Any]] = []
-    hit_sum: dict[str, float] = {}
-
-    # 1. Check T-1 Top-2 Buy (>= 100 lots) -> T Dump (> 50% sold) behavioral rule first
-    if prev_date and net_prev:
-        prev_ranked = sorted(((b, sh) for b, sh in net_prev.items() if sh > 0), key=lambda x: x[1], reverse=True)
-        for rank_idx, (raw_name, prev_buy_sh) in enumerate(prev_ranked[:5], start=1):
-            norm_n = _norm_broker_exact(raw_name)
-            disp = exact_bl.get(norm_n)
-            if disp is None or rank_idx > 2 or prev_buy_sh < 100_000:
-                continue
-            # Check T net sell for same exact broker
-            t_net = 0.0
-            for raw_t, sh_t in net_t.items():
-                if _norm_broker_exact(raw_t) == norm_n:
-                    t_net += sh_t
-            if t_net < 0 and abs(t_net) > (prev_buy_sh * 0.5):
-                hit_sum[disp] = hit_sum.get(disp, 0.0) + prev_buy_sh
-                traces.append(
-                    {
-                        "date": latest_date,
-                        "prev_date": prev_date,
-                        "rank": rank_idx,
-                        "broker": disp,
-                        "net_buy_lots": int(round(prev_buy_sh / 1000.0)),
-                        "net_buy_shares": int(round(prev_buy_sh)),
-                        "t_sell_lots": int(round(abs(t_net) / 1000.0)),
-                        "vol_ratio_pct": round((prev_buy_sh / denom) * 100.0, 2) if denom > 0 else None,
-                        "is_t1_dump": True,
-                    }
-                )
-
-    # 2. Check today's exact blacklist top-buyers (warning of potential next-day open dump)
-    t_ranked = sorted(((b, sh) for b, sh in net_t.items() if sh > 0), key=lambda x: x[1], reverse=True)
-    for rank_idx, (raw_name, net_sh) in enumerate(t_ranked, start=1):
-        norm_n = _norm_broker_exact(raw_name)
-        disp = exact_bl.get(norm_n)
-        if disp is None:
-            continue
-        net_lots = int(round(net_sh / 1000.0))
-        vol_ratio = round((net_sh / denom) * 100.0, 2) if denom > 0 else None
-        hit_sum[disp] = hit_sum.get(disp, 0.0) + net_sh
-        if rank_idx <= 5 or net_lots >= 100 or (vol_ratio is not None and vol_ratio >= 2.0):
-            traces.append(
-                {
-                    "date": latest_date,
-                    "rank": rank_idx,
-                    "broker": disp,
-                    "net_buy_lots": net_lots,
-                    "net_buy_shares": int(round(net_sh)),
-                    "vol_ratio_pct": vol_ratio,
-                    "is_t1_dump": False,
-                }
-            )
-
-    ordered_hits = sorted(hit_sum.items(), key=lambda x: x[1], reverse=True)
-    tot_hit_net = sum(v for _, v in ordered_hits)
-    share_pct = round((tot_hit_net / denom) * 100.0, 2) if denom > 0 and tot_hit_net > 0 else None
-
-    return {
-        "date": latest_date,
-        "brokers_hit": [k for k, v in ordered_hits if v >= 50_000 or (denom > 0 and (v / denom) >= 0.02)],
-        "net_buy_shares": tot_hit_net,
-        "share_of_volume_pct": share_pct,
-        "traces": traces[:5],
-    }
+    return analyze_broker_rows_v2(
+        rows,
+        watchlist_branches=blacklist_brokers,
+        total_volume_shares=total_volume_shares,
+    )
 
 
 def load_manual_broker_csv_rows(
@@ -414,10 +533,14 @@ def load_manual_broker_csv_rows(
     code: str,
     *,
     ref_date: Optional[datetime.date] = None,
-) -> list[dict[str, Any]]:
-    """Optional Hook (Rule D3): read user-exported 三竹/券商分點 CSVs `{YYYYMMDD}_{code}.csv` (up to 2 latest days)."""
+) -> tuple[list[dict[str, Any]], bool]:
+    """Read optional user-exported Sanzhu CSVs `data/manual_brokers/{YYYYMMDD}_{code}.csv`.
+
+    Returns `(rows, t_day_loaded)`. Requires T and T-1 files for dump detection; malformed
+    files are logged and skipped without ever crashing the batch (§3.D2, §8).
+    """
     if not manual_dir.exists() or not manual_dir.is_dir():
-        return []
+        return [], False
     cu = str(code or "").strip().upper().split(".")[0]
     pat = re.compile(rf"^(\d{{8}})_{re.escape(cu)}\.csv$", re.IGNORECASE)
     matched: list[tuple[str, Path]] = []
@@ -428,29 +551,70 @@ def load_manual_broker_csv_rows(
         if m:
             matched.append((m.group(1), p))
     if not matched:
-        return []
+        return [], False
     matched.sort(key=lambda x: x[0])
+
+    # Load up to latest 3 trading days (T-2, T-1, T)
     rows_out: list[dict[str, Any]] = []
-    for ymd, path in matched[-2:]:
+    loaded_days = 0
+    for ymd, path in matched[-3:]:
         dt_iso = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
         try:
             text = path.read_text(encoding="utf-8-sig")
-        except Exception:
-            continue
-        reader = csv.DictReader(io.StringIO(text))
-        for raw in reader:
-            cleaned = {str(k or "").strip(): v for k, v in raw.items()}
-            broker = str(cleaned.get("券商分點") or cleaned.get("分點") or cleaned.get("securities_trader") or cleaned.get("broker") or "").strip()
-            if not broker:
+            if not text.strip():
+                logger.warning("Empty manual broker CSV skipped: %s", path.name)
                 continue
-            buy_v = _to_float(cleaned.get("買進股數") or cleaned.get("buy"))
-            sell_v = _to_float(cleaned.get("賣出股數") or cleaned.get("sell"))
-            if buy_v is None and ("買進張數" in cleaned or "買超張數" in cleaned):
-                buy_v = (_to_float(cleaned.get("買進張數") or cleaned.get("買超張數")) or 0.0) * 1000.0
-            if sell_v is None and ("賣出張數" in cleaned or "賣超張數" in cleaned):
-                sell_v = (_to_float(cleaned.get("賣出張數") or cleaned.get("賣超張數")) or 0.0) * 1000.0
-            rows_out.append({"date": dt_iso, "securities_trader": broker, "buy": buy_v or 0.0, "sell": sell_v or 0.0})
-    return rows_out
+            reader = csv.DictReader(io.StringIO(text))
+            day_rows: list[dict[str, Any]] = []
+            for raw in reader:
+                if not isinstance(raw, dict):
+                    continue
+                cleaned = {str(k or "").strip(): v for k, v in raw.items()}
+                broker = str(
+                    cleaned.get("branch")
+                    or cleaned.get("券商分點")
+                    or cleaned.get("分點")
+                    or cleaned.get("securities_trader")
+                    or cleaned.get("broker")
+                    or ""
+                ).strip()
+                if not broker:
+                    continue
+                net_lots = _to_float(cleaned.get("net_lots") or cleaned.get("買賣超") or cleaned.get("淨買超"))
+                buy_lots = _to_float(cleaned.get("buy_lots") or cleaned.get("買進張數") or cleaned.get("買進"))
+                sell_lots = _to_float(cleaned.get("sell_lots") or cleaned.get("賣出張數") or cleaned.get("賣出"))
+                buy_sh = _to_float(cleaned.get("買進股數") or cleaned.get("buy"))
+                sell_sh = _to_float(cleaned.get("賣出股數") or cleaned.get("sell"))
+
+                if net_lots is None and buy_lots is None and sell_lots is None and buy_sh is None and sell_sh is None:
+                    continue
+                row_date = str(cleaned.get("date") or dt_iso).strip()[:10]
+                if net_lots is not None:
+                    day_rows.append({"date": row_date, "branch": broker, "net_lots": net_lots})
+                elif buy_lots is not None or sell_lots is not None:
+                    day_rows.append({
+                        "date": row_date,
+                        "branch": broker,
+                        "buy_lots": buy_lots or 0.0,
+                        "sell_lots": sell_lots or 0.0,
+                    })
+                else:
+                    day_rows.append({
+                        "date": row_date,
+                        "branch": broker,
+                        "buy": buy_sh or 0.0,
+                        "sell": sell_sh or 0.0,
+                    })
+            if day_rows:
+                rows_out.extend(day_rows)
+                loaded_days += 1
+            else:
+                logger.warning("Malformed/no-valid-rows manual broker CSV skipped: %s", path.name)
+        except Exception as exc:
+            logger.warning("Failed parsing manual broker CSV %s: %s", path.name, exc)
+            continue
+
+    return rows_out, loaded_days > 0
 
 
 def fetch_blacklist_broker_hits_map(
@@ -464,12 +628,12 @@ def fetch_blacklist_broker_hits_map(
     max_queries: int = 45,
     timeout_sec: int = 10,
 ) -> tuple[dict[str, dict[str, Any]], str]:
-    """Query optional local manual broker CSV first, then FinMind broker report for prioritized codes."""
-    today = ref_date or datetime.date.today()
-    start_str = (today - datetime.timedelta(days=5)).isoformat()
-    end_str = today.isoformat()
-    token = str(os.getenv("FINMIND_TOKEN") or os.getenv("FINMIND_API_TOKEN") or "").strip()
+    """Read optional manual Sanzhu broker CSVs (`data/manual_brokers/{YYYYMMDD}_{code}.csv`).
 
+    Per v2.0 §3.D2: no free official broker endpoint exists; D2 runs strictly off optional
+    manual CSVs. When no CSV exists for a stock, D2 skips silently with `broker_csv_loaded=False`.
+    """
+    today = ref_date or datetime.date.today()
     dedup_codes: list[str] = []
     seen: set[str] = set()
     for c in codes:
@@ -478,75 +642,23 @@ def fetch_blacklist_broker_hits_map(
             seen.add(cu)
             dedup_codes.append(cu)
     targets = dedup_codes[: max(0, int(max_queries))]
-    if not targets:
-        return {}, "empty"
+    if not targets or manual_brokers_dir is None:
+        return {}, "manual_csv_idle"
 
-    session = create_tw_session()
     results: dict[str, dict[str, Any]] = {}
-    live_calls = 0
     csv_hits = 0
-    quota_stopped = False
-
     for cu in targets:
         vol_lots = (volume_lots_by_code or {}).get(cu)
         vol_shares = float(vol_lots) * 1000.0 if (vol_lots and vol_lots > 0) else None
-
-        # Priority 1: Optional Manual Broker CSV hook (`data/manual_brokers/{YYYYMMDD}_{code}.csv`)
-        if manual_brokers_dir is not None:
-            csv_rows = load_manual_broker_csv_rows(manual_brokers_dir, cu, ref_date=today)
-            if csv_rows:
-                parsed = analyze_finmind_broker_rows(
-                    csv_rows,
-                    blacklist_brokers=blacklist_brokers,
-                    total_volume_shares=vol_shares,
-                )
-                parsed["broker_csv_loaded"] = True
-                results[cu] = parsed
-                csv_hits += 1
-                continue
-
-        # Priority 2: FinMind broker trading daily report (cached 6h, graceful stop on quota)
-        ckey = f"anti_trap_broker_v2_{cu}_{today.strftime('%Y%m%d')}"
-        rows: Any = None
-        if cache is not None:
-            rows = cache.get(ckey, ttl_minutes=360)
-        if rows is None:
-            if quota_stopped:
-                continue
-            params: dict[str, str] = {
-                "dataset": "TaiwanStockTradingDailyReport",
-                "data_id": cu,
-                "start_date": start_str,
-                "end_date": end_str,
-            }
-            if token:
-                params["token"] = token
-            try:
-                resp = session.get(FINMIND_DATA_URL, params=params, timeout=timeout_sec)
-                live_calls += 1
-                if resp.status_code in (402, 429):
-                    quota_stopped = True
-                    continue
-                if resp.status_code == 200:
-                    js = resp.json()
-                    if isinstance(js, dict) and js.get("status") == 200 and isinstance(js.get("data"), list):
-                        rows = js["data"]
-                        if cache is not None:
-                            cache.set(ckey, rows)
-                    elif isinstance(js, dict) and js.get("status") in (402, 429):
-                        quota_stopped = True
-                        continue
-            except Exception:
-                continue
-
-        if isinstance(rows, list) and rows:
-            parsed = analyze_finmind_broker_rows(
-                rows,
-                blacklist_brokers=blacklist_brokers,
+        csv_rows, loaded = load_manual_broker_csv_rows(manual_brokers_dir, cu, ref_date=today)
+        if loaded and csv_rows:
+            parsed = analyze_broker_rows_v2(
+                csv_rows,
+                watchlist_branches=blacklist_brokers,
                 total_volume_shares=vol_shares,
             )
-            parsed["broker_csv_loaded"] = False
+            parsed["broker_csv_loaded"] = True
             results[cu] = parsed
+            csv_hits += 1
 
-    status = f"ok({len(results)}/{len(targets)}, csv={csv_hits}, calls={live_calls}" + (", quota_limited)" if quota_stopped else ")")
-    return results, status
+    return results, f"manual_csv({csv_hits}/{len(targets)})"

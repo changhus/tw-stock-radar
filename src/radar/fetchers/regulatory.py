@@ -11,6 +11,7 @@ TWSE_OPENAPI_PUNISH_URL = "https://openapi.twse.com.tw/v1/announcement/punish"
 TWSE_RWD_NOTICE_URL = "https://www.twse.com.tw/rwd/zh/announcement/notice"
 TPEX_DISPOSAL_URL = "https://www.tpex.org.tw/openapi/v1/tpex_disposal_information"
 TPEX_WARNING_URL = "https://www.tpex.org.tw/openapi/v1/tpex_trading_warning_information"
+TPEX_BULLETIN_ATTENTION_URL = "https://www.tpex.org.tw/www/zh-tw/bulletin/attention"
 
 # 排除 6 碼權證（如 030852、053761），保留 4 碼個股與 ETF（如 0050、00981A）
 _NON_WARRANT_RE = re.compile(r"^(?:[1-9]\d{3}|00\d{2,4}[A-Z]?)$")
@@ -275,20 +276,32 @@ def extract_notice_clauses(reason_text: str) -> list[str]:
     return dedup
 
 
-def compute_notice_counts_5d(
+def _subtract_weekdays(ref: datetime.date, trading_days: int) -> datetime.date:
+    """Count back `trading_days - 1` weekdays from `ref` (so 5 trading days on Wed 12/09 -> Thu 12/03)."""
+    cur = ref
+    steps = max(0, int(trading_days) - 1)
+    while steps > 0:
+        cur -= datetime.timedelta(days=1)
+        if cur.weekday() < 5:
+            steps -= 1
+    return cur
+
+
+def compute_notice_counts_window(
     twse_rows: Any = None,
     tpex_rows: Any = None,
     *,
     ref_date: Optional[datetime.date] = None,
+    trading_days: int = 5,
     history_dates_by_code: Optional[dict[str, Sequence[str]]] = None,
+    tpex_bulletin_rows: Any = None,
 ) -> dict[str, int]:
-    """依近 5 個交易日區間（8 個日曆天）＋本地每日快照表計算 notice_count_5d。
+    """依精確交易日視窗（排除週六日：5 交易日／10 交易日）合併 TWSE/TPEx 與本地快照去重計次。
 
-    實作方式：採用 TWSE `startDate`~`endDate` 區間查詢搭配本地每日快照 `notice_history`
-    合併去重計算天數。嚴禁挪用 TWSE「累計次數」欄（該欄為交易所長期累計值，非 5 日計數）。
+    嚴禁挪用 TWSE「累計次數」欄（該欄為交易所長期累計值，非視窗計數）。
     """
     today = ref_date or datetime.date.today()
-    cutoff = today - datetime.timedelta(days=8)
+    cutoff = _subtract_weekdays(today, trading_days)
     dates_by_code: dict[str, set[str]] = {}
 
     if history_dates_by_code:
@@ -297,7 +310,7 @@ def compute_notice_counts_5d(
             for ds in d_list or []:
                 try:
                     dt = datetime.date.fromisoformat(str(ds)[:10])
-                    if dt >= cutoff:
+                    if cutoff <= dt <= today:
                         dates_by_code.setdefault(c_up, set()).add(dt.isoformat())
                 except ValueError:
                     continue
@@ -308,7 +321,7 @@ def compute_notice_counts_5d(
                 continue
             code = str(row[1] or "").strip().upper()
             ann_d = parse_roc_date(str(row[5] or ""))
-            if not code or ann_d is None or ann_d < cutoff:
+            if not code or ann_d is None or ann_d < cutoff or ann_d > today:
                 continue
             dates_by_code.setdefault(code, set()).add(ann_d.isoformat())
 
@@ -318,11 +331,59 @@ def compute_notice_counts_5d(
                 continue
             code = str(row.get("SecuritiesCompanyCode") or "").strip().upper()
             ann_d = parse_roc_date(str(row.get("Date") or ""))
-            if not code or ann_d is None or ann_d < cutoff:
+            if not code or ann_d is None or ann_d < cutoff or ann_d > today:
+                continue
+            dates_by_code.setdefault(code, set()).add(ann_d.isoformat())
+
+    if isinstance(tpex_bulletin_rows, list):
+        for row in tpex_bulletin_rows:
+            if not isinstance(row, list) or len(row) < 6:
+                continue
+            code = str(row[1] or "").strip().upper()
+            ann_d = parse_roc_date(str(row[5] or ""))
+            if not code or ann_d is None or ann_d < cutoff or ann_d > today:
                 continue
             dates_by_code.setdefault(code, set()).add(ann_d.isoformat())
 
     return {code: len(dset) for code, dset in dates_by_code.items()}
+
+
+def compute_notice_counts_5d(
+    twse_rows: Any = None,
+    tpex_rows: Any = None,
+    *,
+    ref_date: Optional[datetime.date] = None,
+    history_dates_by_code: Optional[dict[str, Sequence[str]]] = None,
+    tpex_bulletin_rows: Any = None,
+) -> dict[str, int]:
+    """依近 5 個交易日視窗＋本地每日快照表計算 notice_count_5d。"""
+    return compute_notice_counts_window(
+        twse_rows,
+        tpex_rows,
+        ref_date=ref_date,
+        trading_days=5,
+        history_dates_by_code=history_dates_by_code,
+        tpex_bulletin_rows=tpex_bulletin_rows,
+    )
+
+
+def compute_notice_counts_10d(
+    twse_rows: Any = None,
+    tpex_rows: Any = None,
+    *,
+    ref_date: Optional[datetime.date] = None,
+    history_dates_by_code: Optional[dict[str, Sequence[str]]] = None,
+    tpex_bulletin_rows: Any = None,
+) -> dict[str, int]:
+    """依近 10 個交易日視窗＋本地每日快照表計算 notice_count_10d（v2.0 §0.3 定稿）。"""
+    return compute_notice_counts_window(
+        twse_rows,
+        tpex_rows,
+        ref_date=ref_date,
+        trading_days=10,
+        history_dates_by_code=history_dates_by_code,
+        tpex_bulletin_rows=tpex_bulletin_rows,
+    )
 
 
 class RegulatoryAlertFetcher:
@@ -342,6 +403,8 @@ class RegulatoryAlertFetcher:
         self._notice_all: list[RegulatoryAlertItem] = []
         self._by_code: dict[str, list[RegulatoryAlertItem]] = {}
         self._notice_counts_5d: dict[str, int] = {}
+        self._notice_counts_10d: dict[str, int] = {}
+        self._notice_latest_date: Optional[str] = None
 
     def _get_cached_json(self, key: str, url: str, params: Optional[dict[str, str]] = None) -> Any:
         if self.cache is not None:
@@ -373,7 +436,9 @@ class RegulatoryAlertFetcher:
 
         end_str = today.strftime("%Y%m%d")
         punish_start = (today - datetime.timedelta(days=20)).strftime("%Y%m%d")
-        notice_start = (today - datetime.timedelta(days=8)).strftime("%Y%m%d")
+        notice_start = (today - datetime.timedelta(days=16)).strftime("%Y%m%d")
+        tpex_start_slash = (today - datetime.timedelta(days=16)).strftime("%Y/%m/%d")
+        tpex_end_slash = today.strftime("%Y/%m/%d")
 
         disposals: list[RegulatoryAlertItem] = []
         notices: list[RegulatoryAlertItem] = []
@@ -406,20 +471,45 @@ class RegulatoryAlertFetcher:
         if twse_n_rows:
             notices.extend(normalize_twse_rwd_notice(twse_n_rows))
 
-        # 4. TPEx 注意股
+        # 4. TPEx 注意股（當日 OpenAPI + 近 16 日曆天官方區間 POST 回填 10 日計數）
         tpex_n = self._get_cached_json(f"reg_tpex_warning_{end_str}", TPEX_WARNING_URL)
         tpex_n_rows = tpex_n if isinstance(tpex_n, list) else []
         if tpex_n_rows:
             notices.extend(normalize_tpex_warning(tpex_n_rows))
 
-        # 合併本地每日快照表 notice_history（累積近 8 日曆天去重日期），並回存更新快照
+        tpex_hist_rows: list[Any] = []
+        tpex_hist_key = f"reg_tpex_attention_10d_{end_str}"
+        cached_th = self.cache.get(tpex_hist_key, ttl_minutes=self.ttl_minutes) if self.cache is not None else None
+        if isinstance(cached_th, list):
+            tpex_hist_rows = cached_th
+        else:
+            try:
+                sess = create_tw_session()
+                resp_th = sess.post(
+                    TPEX_BULLETIN_ATTENTION_URL,
+                    data={"startDate": tpex_start_slash, "endDate": tpex_end_slash, "code": "", "response": "json"},
+                    headers={"Referer": "https://www.tpex.org.tw/"},
+                    timeout=self.timeout_sec,
+                )
+                if resp_th.status_code == 200:
+                    j_th = resp_th.json()
+                    if isinstance(j_th, dict) and isinstance(j_th.get("tables"), list) and j_th["tables"]:
+                        raw_rows = j_th["tables"][0].get("data")
+                        if isinstance(raw_rows, list):
+                            tpex_hist_rows = raw_rows
+                            if self.cache is not None:
+                                self.cache.set(tpex_hist_key, tpex_hist_rows)
+            except Exception:
+                tpex_hist_rows = []
+
+        # 合併本地每日快照表 notice_history（累積近 16 日曆天去重日期，供 5 日與 10 日計數）
         hist_key = "notice_history_dates_v1"
         hist_dates: dict[str, list[str]] = {}
         if self.cache is not None:
             raw_hist = self.cache.get(hist_key, ttl_minutes=60 * 24 * 30)
             if isinstance(raw_hist, dict):
                 hist_dates = {str(k): list(v) for k, v in raw_hist.items() if isinstance(v, list)}
-        cutoff_iso = (today - datetime.timedelta(days=8)).isoformat()
+        cutoff_iso = (today - datetime.timedelta(days=16)).isoformat()
         for it_n in notices:
             if it_n.code and it_n.announce_date:
                 cur_l = [d for d in hist_dates.get(it_n.code, []) if str(d) >= cutoff_iso]
@@ -434,7 +524,16 @@ class RegulatoryAlertFetcher:
             tpex_n_rows,
             ref_date=today,
             history_dates_by_code=hist_dates,
+            tpex_bulletin_rows=tpex_hist_rows,
         )
+        self._notice_counts_10d = compute_notice_counts_10d(
+            twse_n_rows,
+            tpex_n_rows,
+            ref_date=today,
+            history_dates_by_code=hist_dates,
+            tpex_bulletin_rows=tpex_hist_rows,
+        )
+        self._notice_latest_date = max((it_n.announce_date for it_n in notices if it_n.announce_date), default=None)
         self._notice_reasons_map: dict[str, list[str]] = {}
         for it_n in notices:
             clauses = extract_notice_clauses(it_n.reason)
@@ -490,6 +589,21 @@ class RegulatoryAlertFetcher:
         """回傳全市場近 5 日注意股次數對照表（排除權證）。"""
         self.ensure_loaded()
         return {k: v for k, v in self._notice_counts_5d.items() if is_security_non_warrant(k)}
+
+    def get_notice_count_10d(self, code: str) -> int:
+        """回傳該標的近 10 個交易日列入注意股次數（v2.0 §0.3 定稿）。"""
+        self.ensure_loaded()
+        return int(self._notice_counts_10d.get(str(code or "").strip().upper(), 0))
+
+    def get_all_notice_counts_10d(self) -> dict[str, int]:
+        """回傳全市場近 10 日注意股次數對照表（排除權證）。"""
+        self.ensure_loaded()
+        return {k: v for k, v in self._notice_counts_10d.items() if is_security_non_warrant(k)}
+
+    def get_notice_latest_date(self) -> Optional[str]:
+        """回傳最新官方注意股資料日期（YYYY-MM-DD 或 None）。"""
+        self.ensure_loaded()
+        return self._notice_latest_date
 
     def get_notice_reasons(self, code: str) -> list[str]:
         """回傳該標的最近一次注意股之官方款項編號（例如 ['第四款']）。"""

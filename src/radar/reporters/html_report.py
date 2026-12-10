@@ -543,31 +543,43 @@ def _constitution_badges_html(tags: list[dict[str, str]], inline: bool = False) 
 
 
 def _render_anti_trap_detail_html(anti_trap: object) -> str:
-    """渲染個股詳情卡片之「🛡️ 反養套殺籌碼風控與黑名單分點」面板。"""
+    """渲染個股詳情卡片之「🛡️ 反養套殺籌碼風控與黑名單分點」面板（v2.0：0–1 小數轉百分比、直接標示質押月份）。"""
     if anti_trap is None:
         return ""
     sev = str(getattr(anti_trap, "severity", "none") or "none").lower()
-    flags = list(getattr(anti_trap, "flags", None) or [])
+    flags = list(getattr(anti_trap, "risk_tags", None) or getattr(anti_trap, "flags", None) or [])
     reasons = list(getattr(anti_trap, "reasons", None) or [])
     traces = list(getattr(anti_trap, "blacklist_broker_traces", None) or [])
-    m_util = getattr(anti_trap, "margin_utilization_rate_pct", None)
-    if m_util is None:
-        m_util = getattr(anti_trap, "margin_util_pct", None)
-    m_5d = getattr(anti_trap, "margin_5d_change_pct", None)
-    if m_5d is None:
-        m_5d = getattr(anti_trap, "margin_5d_chg_pct", None)
+
+    m_util_dec = getattr(anti_trap, "margin_utilization_rate", None)
+    m_util = round(float(m_util_dec) * 100.0, 2) if m_util_dec is not None else None
+    m_5d_dec = getattr(anti_trap, "margin_5d_change", None)
+    m_5d = round(float(m_5d_dec) * 100.0, 1) if m_5d_dec is not None else None
+
     dir_r = getattr(anti_trap, "director_pledge_ratio", None)
-    pledge = (round(dir_r * 100.0, 1) if dir_r is not None else getattr(anti_trap, "director_pledge_pct", None))
+    pledge = round(float(dir_r) * 100.0, 1) if dir_r is not None else None
     rel_r = getattr(anti_trap, "related_pledge_ratio", None)
-    pledge_dt = str(getattr(anti_trap, "pledge_data_date", None) or getattr(anti_trap, "pledge_data_month", "") or "")
-    risk_dt = str(getattr(anti_trap, "risk_data_date", "") or "")
-    dt_pct = getattr(anti_trap, "daytrade_ratio_pct", None)
+    chair_rel_r = getattr(anti_trap, "chairman_related_pledge_ratio", None)
+    eff_rel = max([v for v in (rel_r, chair_rel_r) if v is not None], default=None)
+
+    df_obj = getattr(anti_trap, "data_freshness", None)
+    df_pledge = (
+        getattr(df_obj, "pledge_month", None)
+        if (df_obj is not None and not isinstance(df_obj, dict))
+        else (df_obj.get("pledge_month") if isinstance(df_obj, dict) else None)
+    )
+    pledge_dt = str(df_pledge or getattr(anti_trap, "pledge_month", None) or "").strip()
+    risk_dt = str(getattr(anti_trap, "risk_data_date", None) or "").strip()
+
+    dt_dec = getattr(anti_trap, "daytrade_ratio", None)
+    dt_pct = round(float(dt_dec) * 100.0, 1) if dt_dec is not None else None
     n5 = int(getattr(anti_trap, "notice_count_5d", 0) or 0)
+    n10 = int(getattr(anti_trap, "notice_count_10d", n5) or n5)
     n_reasons = list(getattr(anti_trap, "notice_reasons", None) or [])
     is_disp = bool(getattr(anti_trap, "is_disposal", False))
     penalty = float(getattr(anti_trap, "score_penalty", 0.0) or 0.0)
 
-    if sev == "none" and not flags and m_util is None and pledge is None and rel_r is None and dt_pct is None:
+    if sev == "none" and not flags and m_util is None and pledge is None and eff_rel is None and dt_pct is None:
         return ""
 
     tone_cls = "anti-trap-box block" if sev == "block" else ("anti-trap-box warn" if sev == "warn" else "anti-trap-box ok")
@@ -581,9 +593,10 @@ def _render_anti_trap_detail_html(anti_trap: object) -> str:
 
     cl_s = f'({"、".join(n_reasons[:2])})' if n_reasons else ""
     metrics_parts = [
-        f'處置/5日注意：<b>{"處置中" if is_disp else f"{n5}次"}{_esc(cl_s)}</b>',
+        f'處置/注意(5日/10日)：<b>{"處置中" if is_disp else f"{n5}/{n10}次"}{_esc(cl_s)}</b>',
         f'融資使用率：<b>{f"{m_util:.2f}%" if m_util is not None else "無資料"}</b>' + (f' (5日 {m_5d:+.1f}%)' if m_5d is not None else ""),
-        f'董監本人質押：<b>{f"{pledge:.1f}%" if pledge is not None else "無資料"}</b>' + (f' / 關係人 <b>{rel_r * 100:.1f}%</b>' if rel_r is not None else ""),
+        f'董監本人質押：<b>{f"{pledge:.1f}%" if pledge is not None else "無資料"}</b>' + (f' / 關係人 <b>{eff_rel * 100:.1f}%</b>' if eff_rel is not None else "") + (f' ({_esc(pledge_dt)})' if pledge_dt else ""),
+        f'當沖比：<b>{f"{dt_pct:.1f}%" if dt_pct is not None else "無資料"}</b>',
         f'<span class="dim">{_esc(date_meta)}</span>',
     ]
     traces_html = ""
@@ -909,9 +922,10 @@ def _render_screener_section(
     theme_counts: dict[str, int] = {t: 0 for t in SCREENER_THEME_ORDER}
     rows_html: list[str] = []
     for scr_idx, p in enumerate(all_picks, start=1):
-        cat_key = "add" if p.recommendation == "建議加碼" else ("hold" if p.recommendation == "建議續抱" else "watch")
-        disp_rec = "初篩強勢" if p.recommendation == "建議加碼" else ("穩健續抱" if p.recommendation == "建議續抱" else (p.recommendation or "趨勢觀察"))
-        rec_cls = "ok" if cat_key == "add" else ("accent" if cat_key == "hold" else "neutral")
+        _is_at_blk = bool(p.recommendation == "風控迴避" or (p.anti_trap is not None and p.anti_trap.severity == "block"))
+        cat_key = "watch" if _is_at_blk else ("add" if p.recommendation == "建議加碼" else ("hold" if p.recommendation == "建議續抱" else "watch"))
+        disp_rec = "⛔ 風控迴避" if _is_at_blk else ("初篩強勢" if p.recommendation == "建議加碼" else ("穩健續抱" if p.recommendation == "建議續抱" else (p.recommendation or "趨勢觀察")))
+        rec_cls = "sig-trap-block" if _is_at_blk else ("ok" if cat_key == "add" else ("accent" if cat_key == "hold" else "neutral"))
         tags = p.theme_tags if p.theme_tags else ["其他"]
         for t in tags:
             theme_counts[t] = theme_counts.get(t, 0) + 1
@@ -3156,11 +3170,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   var INITIAL_HOLDINGS = {_js_json(lots_payload)};
   var INITIAL_REALIZED = {_js_json(realized_payload)};
   var INITIAL_DIVIDENDS = {_js_json(dividends_payload)};
-  // 第 5.1 節狀態分離：唯讀盤後靜態風控徽章字典（即時報價輪詢重繪不得覆寫）
+  // 第 5.1 節狀態分離：唯讀盤後靜態風控徽章字典（即時報價輪詢重繪不得覆寫；涵蓋自選股＋全市場篩選）
   var STATIC_RISK_BADGES_BY_CODE = (function() {{
     var m = {{}};
     try {{
-      var ss = {_js_json({r.item.code.upper(): list(r.anti_trap.badges) for r in records if r.anti_trap and r.anti_trap.badges})};
+      var ss = {_js_json({**({p.code.upper(): list(p.anti_trap.badges) for p in ((list(screener.add_picks) + list(screener.hold_picks) + list(screener.watch_picks)) if screener else []) if p.anti_trap and p.anti_trap.badges}), **({r.item.code.upper(): list(r.anti_trap.badges) for r in records if r.anti_trap and r.anti_trap.badges})})};
       Object.keys(ss).forEach(function(k) {{ m[k] = ss[k]; }});
     }} catch (e) {{}}
     return m;
@@ -4229,9 +4243,10 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var exactCnt = 0;
     var missingToHydrate = [];
     scrTbody.innerHTML = filtered.map(function(p, rowIdx) {{
-      var catKey = (p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch");
-      var dispRec = (catKey === "add") ? "初篩強勢" : ((catKey === "hold") ? "穩健續抱" : (p.recommendation || "觀察"));
-      var actCls = (catKey === "add") ? "ok" : ((catKey === "hold") ? "accent" : "neutral");
+      var isAtBlk = (p.recommendation === "風控迴避") || (p.anti_trap && p.anti_trap.severity === "block");
+      var catKey = isAtBlk ? "watch" : ((p.recommendation === "建議加碼") ? "add" : ((p.recommendation === "建議續抱") ? "hold" : "watch"));
+      var dispRec = isAtBlk ? "⛔ 風控迴避" : ((catKey === "add") ? "初篩強勢" : ((catKey === "hold") ? "穩健續抱" : (p.recommendation || "觀察")));
+      var actCls = isAtBlk ? "sig-trap-block" : ((catKey === "add") ? "ok" : ((catKey === "hold") ? "accent" : "neutral"));
       var peTxt = (p.pe_ratio !== null && p.pe_ratio !== undefined) ? Number(p.pe_ratio).toFixed(1) : "–";
       var pbTxt = (p.pb_ratio !== null && p.pb_ratio !== undefined) ? Number(p.pb_ratio).toFixed(2) : "–";
       var dyTxt = (p.dividend_yield_pct !== null && p.dividend_yield_pct !== undefined) ? (Number(p.dividend_yield_pct).toFixed(1) + "%") : "–";
