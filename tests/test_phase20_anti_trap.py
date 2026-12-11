@@ -691,6 +691,8 @@ def test_dsa_bridge_accepts_blocked_risk_avoid_recommendation() -> None:
         recommendation="風控迴避",
         score=20.0,
         close=100.0,
+        pct_change=0.0,
+        turnover_m=50.0,
         risk_level="high",
         anti_trap=at_blk,
     )
