@@ -196,8 +196,10 @@ def fetch_director_pledge_map(
     merged: dict[str, dict[str, Any]] = {}
     months_seen: list[str] = []
     sources_ok: list[str] = []
+    sources_failed: list[str] = []
 
     for label, url in (("TWSE", TWSE_PLEDGE_BULK_URL), ("TPEx", TPEX_PLEDGE_BULK_URL)):
+        market_ok = False
         try:
             resp = session.get(url, timeout=timeout_sec)
             if resp.status_code == 200:
@@ -207,17 +209,23 @@ def fetch_director_pledge_map(
                     if ym:
                         months_seen.append(ym)
                     sources_ok.append(f"{label}:{len(parsed)}")
+                    market_ok = True
         except Exception as exc:
             logger.warning("Failed fetching %s bulk pledge: %s", label, exc)
-            continue
+        if not market_ok:
+            sources_failed.append(label)
 
     eff_ym: Optional[str] = max(months_seen) if months_seen else None
     if merged:
-        if cache is not None:
-            payload = {"map": merged, "month": eff_ym}
-            cache.set(cache_key, payload)
-            cache.set(last_good_key, payload)
-        return merged, eff_ym, f"live({','.join(sources_ok)})"
+        all_markets_ok = len(sources_failed) == 0
+        if all_markets_ok:
+            if cache is not None:
+                payload = {"map": merged, "month": eff_ym}
+                cache.set(cache_key, payload)
+                cache.set(last_good_key, payload)
+            return merged, eff_ym, f"live({','.join(sources_ok)})"
+        # Partial market success: NEVER overwrite last_good or lock in 14-day cache (STK-02 R-02)
+        return merged, eff_ym, f"partial({','.join(sources_ok)};missing={','.join(sources_failed)})"
 
     if cache is not None:
         prev_good = cache.get(last_good_key, ttl_minutes=60 * 24 * 60)
@@ -261,32 +269,55 @@ def parse_company_capital_rows(rows: Any, *, market: str) -> dict[str, dict[str,
     return out
 
 
+def fetch_paid_in_capital_map_with_status(
+    cache: Optional[LocalDiskCache] = None,
+    *,
+    timeout_sec: int = 20,
+) -> tuple[dict[str, dict[str, Optional[int]]], str]:
+    """Fetch full-market TWSE + TPEx paid-in capital with per-market completeness status (STK-02 R-02)."""
+    cache_key = "anti_trap_capital_v1"
+    if cache is not None:
+        cached = cache.get(cache_key, ttl_minutes=60 * 24 * 7)
+        if isinstance(cached, dict) and cached:
+            return cached, "cached"
+
+    session = create_tw_session()
+    merged: dict[str, dict[str, Optional[int]]] = {}
+    ok_markets: list[str] = []
+    failed_markets: list[str] = []
+    for market, label, url in (("TW", "TWSE", TWSE_COMPANY_INFO_URL), ("TWO", "TPEx", TPEX_COMPANY_INFO_URL)):
+        got_ok = False
+        try:
+            resp = session.get(url, timeout=timeout_sec)
+            if resp.status_code == 200:
+                parsed = parse_company_capital_rows(resp.json(), market=market)
+                if parsed:
+                    merged.update(parsed)
+                    ok_markets.append(f"{label}:{len(parsed)}")
+                    got_ok = True
+        except Exception as exc:
+            logger.warning("Failed fetching %s paid-in capital: %s", market, exc)
+        if not got_ok:
+            failed_markets.append(label)
+
+    if merged and not failed_markets:
+        if cache is not None:
+            cache.set(cache_key, merged)
+        return merged, f"live({','.join(ok_markets)})"
+    if merged:
+        # Partial market: do NOT pollute 7-day cache
+        return merged, f"partial({','.join(ok_markets)};missing={','.join(failed_markets)})"
+    return {}, "unavailable"
+
+
 def fetch_paid_in_capital_map(
     cache: Optional[LocalDiskCache] = None,
     *,
     timeout_sec: int = 20,
 ) -> dict[str, dict[str, Optional[int]]]:
-    """Fetch full-market TWSE + TPEx paid-in capital (cached 7 days, for D1 < 2B NTD check)."""
-    cache_key = "anti_trap_capital_v1"
-    if cache is not None:
-        cached = cache.get(cache_key, ttl_minutes=60 * 24 * 7)
-        if isinstance(cached, dict) and cached:
-            return cached
-
-    session = create_tw_session()
-    merged: dict[str, dict[str, Optional[int]]] = {}
-    for market, url in (("TW", TWSE_COMPANY_INFO_URL), ("TWO", TPEX_COMPANY_INFO_URL)):
-        try:
-            resp = session.get(url, timeout=timeout_sec)
-            if resp.status_code == 200:
-                merged.update(parse_company_capital_rows(resp.json(), market=market))
-        except Exception as exc:
-            logger.warning("Failed fetching %s paid-in capital: %s", market, exc)
-            continue
-
-    if merged and cache is not None:
-        cache.set(cache_key, merged)
-    return merged
+    """Fetch full-market TWSE + TPEx paid-in capital (cached 7 days only when both markets succeed)."""
+    data, _ = fetch_paid_in_capital_map_with_status(cache=cache, timeout_sec=timeout_sec)
+    return data
 
 
 def parse_twse_daytrade_rwd(payload: Any) -> dict[str, int]:
@@ -334,24 +365,25 @@ def parse_tpex_daytrade_stat(payload: Any) -> dict[str, int]:
     return out
 
 
-def fetch_daytrade_shares_map(
+def fetch_daytrade_shares_map_with_status(
     cache: Optional[LocalDiskCache] = None,
     *,
     ref_date: Optional[datetime.date] = None,
     timeout_sec: int = 18,
-) -> dict[str, int]:
-    """Fetch full-market TWSE + TPEx daily day-trade shares (`當日沖銷交易成交股數`) with fallback to prior trading days."""
+) -> tuple[dict[str, int], str]:
+    """Fetch full-market TWSE + TPEx daily day-trade shares with completeness status (STK-02 R-02)."""
     today = ref_date or datetime.date.today()
     cache_key = f"anti_trap_daytrade_v2_{today.strftime('%Y%m%d')}"
     if cache is not None:
         cached = cache.get(cache_key, ttl_minutes=90)
         if isinstance(cached, dict) and cached:
-            return {str(k): int(v) for k, v in cached.items()}
+            return {str(k): int(v) for k, v in cached.items()}, "cached"
 
     session = create_tw_session()
     merged: dict[str, int] = {}
+    tw_ok = False
+    tp_ok = False
 
-    # Try ref_date and up to 4 prior calendar days (handles weekends / holidays cleanly)
     candidate_dates = [today - datetime.timedelta(days=offset) for offset in range(5)]
 
     for dt_cand in candidate_dates:
@@ -368,6 +400,7 @@ def fetch_daytrade_shares_map(
                 parsed_tw = parse_twse_daytrade_rwd(r_tw.json())
                 if parsed_tw:
                     merged.update(parsed_tw)
+                    tw_ok = True
                     break
         except Exception:
             continue
@@ -386,13 +419,30 @@ def fetch_daytrade_shares_map(
                 parsed_tp = parse_tpex_daytrade_stat(r_tp.json())
                 if parsed_tp:
                     merged.update(parsed_tp)
+                    tp_ok = True
                     break
         except Exception:
             continue
 
-    if merged and cache is not None:
-        cache.set(cache_key, merged)
-    return merged
+    if tw_ok and tp_ok:
+        if cache is not None:
+            cache.set(cache_key, merged)
+        return merged, "live(TWSE,TPEx)"
+    if merged:
+        missing = "TPEx" if not tp_ok else "TWSE"
+        return merged, f"partial(missing={missing})"
+    return {}, "unavailable"
+
+
+def fetch_daytrade_shares_map(
+    cache: Optional[LocalDiskCache] = None,
+    *,
+    ref_date: Optional[datetime.date] = None,
+    timeout_sec: int = 18,
+) -> dict[str, int]:
+    """Fetch full-market TWSE + TPEx daily day-trade shares (`當日沖銷交易成交股數`) with fallback to prior trading days."""
+    data, _ = fetch_daytrade_shares_map_with_status(cache=cache, ref_date=ref_date, timeout_sec=timeout_sec)
+    return data
 
 
 def analyze_broker_rows_v2(
@@ -1023,7 +1073,14 @@ def fetch_sbl_short_sales_map(
         pass
 
     latest_dt = max(dates) if dates else None
-    src_str = "+".join(sources) if sources else "unavailable"
-    if cache is not None and merged:
-        cache.set(cache_key, {"data": merged, "date": latest_dt, "source": src_str})
+    all_sbl_ok = ("twse_TWT93U" in sources) and ("tpex_sbl" in sources)
+    if all_sbl_ok:
+        src_str = "+".join(sources)
+        if cache is not None and merged:
+            cache.set(cache_key, {"data": merged, "date": latest_dt, "source": src_str})
+    elif sources:
+        missing = "TPEx" if "tpex_sbl" not in sources else "TWSE"
+        src_str = f"partial({'+'.join(sources)};missing={missing})"
+    else:
+        src_str = "unavailable"
     return merged, latest_dt, src_str

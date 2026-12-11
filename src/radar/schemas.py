@@ -962,6 +962,8 @@ class RadarDsaBridgeExportV1(BaseModel):
     watchlist_chips_60d: dict[str, dict[str, object]] = Field(default_factory=dict)
     watchlist_ai_notes: dict[str, dict[str, object]] = Field(default_factory=dict)
     anti_trap_by_code: dict[str, dict[str, object]] = Field(default_factory=dict)
+    anti_trap_status: Literal["ok", "partial", "unavailable"] = "ok"
+    anti_trap_source_status: dict[str, dict[str, object]] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
 
 

@@ -399,6 +399,8 @@ class RegulatoryAlertFetcher:
         self.timeout_sec = timeout_sec
         self.ttl_minutes = ttl_minutes
         self._loaded = False
+        self._load_attempts = 0
+        self._source_ok: dict[str, bool] = {}
         self._disposal_all: list[RegulatoryAlertItem] = []
         self._notice_all: list[RegulatoryAlertItem] = []
         self._by_code: dict[str, list[RegulatoryAlertItem]] = {}
@@ -422,10 +424,12 @@ class RegulatoryAlertFetcher:
         except Exception:
             return None
 
-    def ensure_loaded(self, ref_date: Optional[datetime.date] = None) -> None:
-        if self._loaded:
+    def ensure_loaded(self, ref_date: Optional[datetime.date] = None, *, force_retry: bool = False) -> None:
+        if self._loaded and not force_retry:
             return
-        self._loaded = True
+        if not force_retry and self._load_attempts >= 2:
+            return
+        self._load_attempts += 1
         today = ref_date or datetime.date.today()
         # 週末時以週五作為處置有效基準日，確保剛生效的處置區間正確判讀
         effective_ref = today
@@ -442,6 +446,10 @@ class RegulatoryAlertFetcher:
 
         disposals: list[RegulatoryAlertItem] = []
         notices: list[RegulatoryAlertItem] = []
+        twse_disp_ok = False
+        tpex_disp_ok = False
+        twse_not_ok = False
+        tpex_not_ok = False
 
         # 1. TWSE 處置股（優先 RWD 區間，失敗回退 OpenAPI）
         twse_p = self._get_cached_json(
@@ -451,15 +459,20 @@ class RegulatoryAlertFetcher:
         )
         if isinstance(twse_p, dict) and isinstance(twse_p.get("data"), list) and twse_p.get("data"):
             disposals.extend(normalize_twse_rwd_punish(twse_p["data"], effective_ref))
+            twse_disp_ok = True
         else:
+            if isinstance(twse_p, dict) and str(twse_p.get("stat") or "").upper() == "OK":
+                twse_disp_ok = True
             twse_p_fb = self._get_cached_json(f"reg_twse_punish_open_{end_str}", TWSE_OPENAPI_PUNISH_URL)
             if isinstance(twse_p_fb, list):
                 disposals.extend(normalize_twse_openapi_punish(twse_p_fb, effective_ref))
+                twse_disp_ok = True
 
         # 2. TPEx 處置股
         tpex_p = self._get_cached_json(f"reg_tpex_disposal_{end_str}", TPEX_DISPOSAL_URL)
         if isinstance(tpex_p, list):
             disposals.extend(normalize_tpex_disposal(tpex_p, effective_ref))
+            tpex_disp_ok = True
 
         # 3. TWSE 注意股
         twse_n = self._get_cached_json(
@@ -467,15 +480,31 @@ class RegulatoryAlertFetcher:
             TWSE_RWD_NOTICE_URL,
             params={"startDate": notice_start, "endDate": end_str, "response": "json"},
         )
-        twse_n_rows = twse_n.get("data") if isinstance(twse_n, dict) and isinstance(twse_n.get("data"), list) else []
+        if isinstance(twse_n, dict) and isinstance(twse_n.get("data"), list):
+            twse_not_ok = True
+            twse_n_rows = twse_n.get("data") or []
+        else:
+            twse_n_rows = []
         if twse_n_rows:
             notices.extend(normalize_twse_rwd_notice(twse_n_rows))
 
         # 4. TPEx 注意股（當日 OpenAPI + 近 16 日曆天官方區間 POST 回填 10 日計數）
         tpex_n = self._get_cached_json(f"reg_tpex_warning_{end_str}", TPEX_WARNING_URL)
-        tpex_n_rows = tpex_n if isinstance(tpex_n, list) else []
+        if isinstance(tpex_n, list):
+            tpex_not_ok = True
+            tpex_n_rows = tpex_n
+        else:
+            tpex_n_rows = []
         if tpex_n_rows:
             notices.extend(normalize_tpex_warning(tpex_n_rows))
+
+        self._source_ok = {
+            "twse_disposal": twse_disp_ok,
+            "tpex_disposal": tpex_disp_ok,
+            "twse_notice": twse_not_ok,
+            "tpex_notice": tpex_not_ok,
+        }
+        self._loaded = all(self._source_ok.values())
 
         tpex_hist_rows: list[Any] = []
         tpex_hist_key = f"reg_tpex_attention_10d_{end_str}"
@@ -614,3 +643,21 @@ class RegulatoryAlertFetcher:
         """回傳全市場注意股原因款項對照表（排除權證）。"""
         self.ensure_loaded()
         return {k: list(v) for k, v in getattr(self, "_notice_reasons_map", {}).items() if is_security_non_warrant(k)}
+
+    def get_health_status(self) -> dict[str, Any]:
+        """Return per-endpoint regulatory completeness status (STK-02 R-02)."""
+        src_ok = dict(getattr(self, "_source_ok", {}) or {})
+        if not src_ok:
+            return {
+                "status": "unavailable",
+                "missing": ["twse_disposal", "tpex_disposal", "twse_notice", "tpex_notice"],
+                "sources": src_ok,
+            }
+        missing = [k for k, ok in src_ok.items() if not ok]
+        if not missing:
+            st = "ok"
+        elif len(missing) == len(src_ok):
+            st = "unavailable"
+        else:
+            st = "partial"
+        return {"status": st, "missing": missing, "sources": src_ok}

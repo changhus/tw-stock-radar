@@ -247,7 +247,16 @@ class MarginFetcher:
     def _ensure_official(self, ref_date: str = "") -> None:
         if self._two_map is None:
             raw_two = self._get_json("margin_tpex_daily", TPEX_MARGIN_URL)
-            self._two_map = parse_tpex_margin_rows(raw_two) if isinstance(raw_two, list) else {}
+            if isinstance(raw_two, list):
+                parsed_two = parse_tpex_margin_rows(raw_two)
+                if parsed_two:
+                    self._two_map = parsed_two
+                    self._two_ok = True
+                else:
+                    self._two_ok = False
+            else:
+                # STK-02 R-02: failure must NOT lock _two_map={} permanently; leave None so subsequent calls can retry
+                self._two_ok = False
         # 用上櫃官方最新交易日作為上市 MI_MARGN（無日期欄）之基準日
         inferred_date = ref_date
         if not inferred_date and self._two_map:
@@ -255,7 +264,27 @@ class MarginFetcher:
             inferred_date = sample.latest_date
         if self._tw_map is None:
             raw_tw = self._get_json("margin_twse_daily", TWSE_MARGIN_URL)
-            self._tw_map = parse_twse_margin_rows(raw_tw, default_date=inferred_date) if isinstance(raw_tw, list) else {}
+            if isinstance(raw_tw, list):
+                parsed_tw = parse_twse_margin_rows(raw_tw, default_date=inferred_date)
+                if parsed_tw:
+                    self._tw_map = parsed_tw
+                    self._tw_ok = True
+                else:
+                    self._tw_ok = False
+            else:
+                self._tw_ok = False
+
+    def get_health_status(self) -> str:
+        """Return per-market completeness for official margin fetch ('ok' | 'partial(...)' | 'unavailable')."""
+        tw_ok = bool(getattr(self, "_tw_ok", self._tw_map is not None and bool(self._tw_map)))
+        two_ok = bool(getattr(self, "_two_ok", self._two_map is not None and bool(self._two_map)))
+        if tw_ok and two_ok:
+            return "ok"
+        if tw_ok:
+            return "partial(missing=TPEx)"
+        if two_ok:
+            return "partial(missing=TWSE)"
+        return "unavailable"
 
     def get_tw_margin_lots(self, ref_date: str = "") -> dict[str, int]:
         """上市每檔融資今日餘額（張）{code: lots}，供全市場融資維持率估算的

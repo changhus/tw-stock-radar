@@ -1440,6 +1440,8 @@ def render_html_report(
     global_markets: Optional[list[GlobalMarketQuote]] = None,
     market_dashboard: Optional[MarketDashboardData] = None,
     us_series_1y: Optional[dict[str, dict[str, object]]] = None,
+    anti_trap_status: str = "ok",
+    anti_trap_source_status: Optional[dict[str, dict[str, object]]] = None,
 ) -> str:
     trade_dates = [r.tech.date for r in records if r.tech is not None]
     trade_date = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
@@ -1750,6 +1752,8 @@ def render_html_report(
         "disposal_codes": [],
         "notice_codes": [],
         "notes": [],
+        "anti_trap_status": anti_trap_status,
+        "anti_trap_source_status": dict(anti_trap_source_status or {}),
     }
     if screener is not None:
         screener_industry_payload["all"] = [
@@ -1775,6 +1779,8 @@ def render_html_report(
                 if getattr(a, "is_active", True) and a.code
             }),
             "notes": list(screener.notes or []),
+            "anti_trap_status": anti_trap_status,
+            "anti_trap_source_status": dict(anti_trap_source_status or {}),
         }
 
     # 內嵌全台股簡稱字典（靜態 HTML 也能離線 0ms 自動查出任何代號之官方名稱與上市/上櫃別）
@@ -1831,7 +1837,22 @@ def render_html_report(
                 f'<span class="badge bad">紅旗封頂</span>'
                 f'<div class="small" style="margin-top:4px;">{_esc("；".join(r.risk.red_flags))}</div></div>'
             )
-    mine_body = (
+    anti_trap_health_banner = ""
+    if anti_trap_status != "ok":
+        degraded = [
+            f"{k}={v.get('status')}"
+            for k, v in (anti_trap_source_status or {}).items()
+            if isinstance(v, dict) and v.get("status") not in (None, "ok")
+        ]
+        deg_txt = "、".join(degraded) if degraded else anti_trap_status
+        b_cls = "bad" if anti_trap_status == "unavailable" else "warn"
+        b_lbl = "反養套殺關鍵風控資料不足（一鍵買進已阻斷）" if anti_trap_status == "unavailable" else "反養套殺部分輔助來源缺漏（已降級標示）"
+        anti_trap_health_banner = (
+            f'<div class="alert-card" data-anti-trap-status="{_esc(anti_trap_status)}" style="margin-bottom:8px;">'
+            f'<b>🛡️ {b_lbl}</b> <span class="badge {b_cls}">{_esc(anti_trap_status.upper())}</span>'
+            f'<div class="small" style="margin-top:4px;">異常／缺漏來源：{_esc(deg_txt)}</div></div>'
+        )
+    mine_body = anti_trap_health_banner + (
         "".join(red_flag_cards)
         if red_flag_cards
         else f'<div class="ok-box">✓ 已完成 {len(valid_records)} 檔自選股之官方重訊與財經新聞排雷，未檢出未解決之減持 / 搜索 / 違約 / 裁罰 / 下市紅旗。</div>'

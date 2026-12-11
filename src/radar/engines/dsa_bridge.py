@@ -145,6 +145,8 @@ def build_dsa_bridge_export(
     watchlist_chips_60d: dict[str, dict[str, object]] | None = None,
     watchlist_ai_notes: dict[str, dict[str, object]] | None = None,
     anti_trap_by_code: dict[str, dict[str, object]] | None = None,
+    anti_trap_status: str = "ok",
+    anti_trap_source_status: dict[str, dict[str, object]] | None = None,
 ) -> RadarDsaBridgeExportV1:
     """Build deterministic v1 bridge payload from a MarketScreenerResult.
 
@@ -191,6 +193,14 @@ def build_dsa_bridge_export(
     for pk in picks:
         if pk.anti_trap is not None and pk.stock_code not in merged_anti_trap:
             merged_anti_trap[pk.stock_code] = pk.anti_trap.model_dump()
+    for ind_list in industry_top.values():
+        for pk in ind_list:
+            if pk.anti_trap is not None and pk.stock_code not in merged_anti_trap:
+                merged_anti_trap[pk.stock_code] = pk.anti_trap.model_dump()
+
+    norm_at_status = str(anti_trap_status or "ok").strip().lower()
+    if norm_at_status not in {"ok", "partial", "unavailable"}:
+        norm_at_status = "unavailable"
 
     return RadarDsaBridgeExportV1(
         generated_at=screener.generated_at,
@@ -207,6 +217,8 @@ def build_dsa_bridge_export(
         watchlist_chips_60d=dict(watchlist_chips_60d or {}),
         watchlist_ai_notes=dict(watchlist_ai_notes or {}),
         anti_trap_by_code=merged_anti_trap,
+        anti_trap_status=norm_at_status,  # type: ignore[arg-type]
+        anti_trap_source_status=dict(anti_trap_source_status or {}),
         notes=notes,
     )
 
