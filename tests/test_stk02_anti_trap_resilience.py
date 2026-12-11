@@ -200,4 +200,4 @@ def test_stk02_r01_bridge_and_html_expose_anti_trap_status_fail_visible() -> Non
     )
     assert 'data-anti-trap-status="unavailable"' in html_unavail
     assert "反養套殺關鍵風控資料不足" in html_unavail
-    assert '"anti_trap_status": "unavailable"' in html_unavail
+    assert '"anti_trap_status":"unavailable"' in html_unavail

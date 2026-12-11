@@ -2,10 +2,10 @@ name: 台股 AI 雷達雲端排程
 
 on:
   schedule:
-    # 每天盤後 16:17 掃描（UTC 08:17），另加 17:47 台北（UTC 09:47）備援排程：
-    # 12/10-12/11 實測 GitHub Actions 單一 cron 曾延遲或漏觸發，備援排程具當日盤後冪等防重複檢查。
+    # 每天只推一次（週一至週五 台北時間 16:17 盤後掃描；UTC 時間 = 台北時間減 8 小時，週末六日不執行）：
+    # 刻意避開 :00 / :30 全球尖峰塞車時段（改用離峰 :17），並搭配 08:00~21:00 勿擾時段鎖，絕不在半夜／凌晨推播！
+    # 註（STK-02 排程調查）：12/10-12/11 單一 cron 曾受 GitHub Actions 佇列延遲影響，已於 Gate 8 與 DSA 端增設 trade_date 新鮮度監測告警。
     - cron: "17 8 * * 1-5"
-    - cron: "47 9 * * 1-5"
   workflow_dispatch:
     inputs:
       use_ai:
@@ -81,19 +81,10 @@ jobs:
             LABEL="${{ inputs.run_label || '手動掃描' }}"
           elif [ "${{ github.event.schedule }}" = "17 8 * * 1-5" ]; then
             LABEL="盤後 16:17"
-          elif [ "${{ github.event.schedule }}" = "47 9 * * 1-5" ]; then
-            LABEL="盤後備援 17:47"
           else
             LABEL="排程掃描"
           fi
-          SKIP_BACKUP="false"
-          if [ "${{ github.event.schedule }}" = "47 9 * * 1-5" ] && [ -f outputs/ledger/signals_ledger.jsonl ]; then
-            TODAY_TPE=$(date +%Y-%m-%d)
-            if python -c "import json,pathlib,sys; today=sys.argv[1]; rows=[json.loads(l) for l in pathlib.Path('outputs/ledger/signals_ledger.jsonl').read_text(encoding='utf-8').splitlines() if l.strip()]; ok=any(str(r.get('run_date') or r.get('trade_date') or '')[:10]==today and int(str(r.get('generated_at') or '0000-00-00 00:00')[11:13] or 0)>=15 for r in rows[-200:]); sys.exit(0 if ok else 1)" "$TODAY_TPE" 2>/dev/null; then
-              SKIP_BACKUP="true"
-            fi
-          fi
-          echo "skip_backup=${SKIP_BACKUP}" >> "$GITHUB_OUTPUT"
+          echo "skip_backup=false" >> "$GITHUB_OUTPUT"
           echo "run_label=${LABEL}" >> "$GITHUB_OUTPUT"
           echo "report_url=https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" >> "$GITHUB_OUTPUT"
 
