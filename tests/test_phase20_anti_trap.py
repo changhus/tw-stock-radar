@@ -638,3 +638,33 @@ def test_official_source_e2_sbl_twt93u_and_tpex_short_surge() -> None:
     assert p0["sbl_net_change_lots"] == 600
     assert p0["sbl_short_surge"] is True
     assert set(p0["data_freshness"].keys()) == {"margin_date", "notice_date", "pledge_month", "broker_csv_loaded"}
+
+
+def test_main_run_daily_radar_has_no_undefined_symbols() -> None:
+    """回歸防線：防止 Section 2.1d 出現 reg_fetcher / series_map 等未定義變數導致整段風控靜默略過。"""
+    import ast
+    import builtins
+    from pathlib import Path
+
+    main_py = Path(__file__).resolve().parents[1] / "src" / "radar" / "main.py"
+    tree = ast.parse(main_py.read_text(encoding="utf-8"))
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_daily_radar")
+    assigned = {a.arg for a in fn.args.args}
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            for al in n.names:
+                assigned.add(al.asname or al.name.split(".")[0])
+        elif isinstance(n, (ast.FunctionDef, ast.ClassDef)):
+            assigned.add(n.name)
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+            assigned.add(n.id)
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            assigned.add(n.name)
+        elif isinstance(n, ast.arg):
+            assigned.add(n.arg)
+    known = assigned | set(dir(builtins))
+    missing = sorted(
+        {(n.lineno, n.id) for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in known}
+    )
+    assert missing == [], f"run_daily_radar 含未定義符號: {missing}"

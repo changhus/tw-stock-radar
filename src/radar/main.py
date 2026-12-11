@@ -941,12 +941,12 @@ def run_daily_radar(
     anti_trap_cfg = anti_trap_config_from_settings(settings)
     if bool(anti_trap_cfg.get("enabled", True)):
         try:
-            notice_5d_map = reg_fetcher.get_all_notice_counts_5d()
-            notice_10d_map = reg_fetcher.get_all_notice_counts_10d()
-            notice_reasons_map = reg_fetcher.get_all_notice_reasons()
-            notice_latest_dt = reg_fetcher.get_notice_latest_date() or latest_tdate
-            disposal_set_at = {a.code.upper() for a in reg_fetcher.get_stock_disposals()}
-            notice_set_at = {a.code.upper() for a in reg_fetcher.get_stock_notices()}
+            notice_5d_map = regulatory_fetcher.get_all_notice_counts_5d()
+            notice_10d_map = regulatory_fetcher.get_all_notice_counts_10d()
+            notice_reasons_map = regulatory_fetcher.get_all_notice_reasons()
+            notice_latest_dt = regulatory_fetcher.get_notice_latest_date() or latest_tdate
+            disposal_set_at = {a.code.upper() for a in regulatory_fetcher.get_stock_disposals()}
+            notice_set_at = {a.code.upper() for a in regulatory_fetcher.get_stock_notices()}
             full_margin_map = margin_fetcher.get_full_market_margin_map(ref_date=latest_tdate)
             margin_5d_dec_map = margin_fetcher.get_margin_5d_change_decimal_map(ref_date=latest_tdate)
             margin_latest_dt = margin_fetcher.get_margin_latest_date(ref_date=latest_tdate) or latest_tdate
@@ -1017,21 +1017,19 @@ def run_daily_radar(
                         denom_pc = 1.0 + (rec.tech.pct_change / 100.0)
                         if denom_pc > 0:
                             prev_c_px = round(rec.tech.close / denom_pc, 4)
-                # Extract exact latest OHLC + 5d volume from series_map if available
-                s_pack = series_map.get(cu) if isinstance(series_map, dict) else None
-                if isinstance(s_pack, dict):
-                    ohlc_arr = s_pack.get("ohlc")
-                    if isinstance(ohlc_arr, list) and ohlc_arr:
-                        last_bar = ohlc_arr[-1]
-                        if isinstance(last_bar, (list, tuple)) and len(last_bar) >= 4:
-                            o_px, h_px, l_px, c_px = float(last_bar[0]), float(last_bar[1]), float(last_bar[2]), float(last_bar[3])
-                        if len(ohlc_arr) >= 2 and isinstance(ohlc_arr[-2], (list, tuple)) and len(ohlc_arr[-2]) >= 4:
-                            prev_c_px = float(ohlc_arr[-2][3])
-                    vols_arr = s_pack.get("vols")
-                    if isinstance(vols_arr, list) and len(vols_arr) >= 5:
-                        v5_sum = sum(int(x or 0) for x in vols_arr[-5:])
-                        if v5_sum > 0:
-                            vol_5d_lots = v5_sum
+                # Extract exact latest OHLC + 5d volume directly from StockAnalysisRecord
+                ohlc_arr = rec.ohlc_1y or rec.kline_20d
+                if isinstance(ohlc_arr, list) and ohlc_arr:
+                    last_bar = ohlc_arr[-1]
+                    if isinstance(last_bar, (list, tuple)) and len(last_bar) >= 4:
+                        o_px, h_px, l_px, c_px = float(last_bar[0]), float(last_bar[1]), float(last_bar[2]), float(last_bar[3])
+                    if len(ohlc_arr) >= 2 and isinstance(ohlc_arr[-2], (list, tuple)) and len(ohlc_arr[-2]) >= 4:
+                        prev_c_px = float(ohlc_arr[-2][3])
+                vols_arr = rec.volumes_1y
+                if isinstance(vols_arr, list) and len(vols_arr) >= 5:
+                    v5_sum = sum(int(x or 0) for x in vols_arr[-5:])
+                    if v5_sum > 0:
+                        vol_5d_lots = v5_sum
 
                 dt_sh = daytrade_shares_map.get(cu)
                 bh = broker_hits_map.get(cu) or {}
