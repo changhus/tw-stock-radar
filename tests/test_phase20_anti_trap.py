@@ -700,4 +700,5 @@ def test_dsa_bridge_accepts_blocked_risk_avoid_recommendation() -> None:
     bridge = build_dsa_bridge_export(sr, trade_date="2026-12-11")
     assert len(bridge.picks) == 1
     assert bridge.picks[0].recommendation == "風控迴避"
-    assert bridge.picks[0].anti_trap_severity == "block"
+    assert bridge.picks[0].anti_trap is not None
+    assert bridge.picks[0].anti_trap.severity == "block"
