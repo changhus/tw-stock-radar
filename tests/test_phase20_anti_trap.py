@@ -697,11 +697,7 @@ def test_dsa_bridge_accepts_blocked_risk_avoid_recommendation() -> None:
         anti_trap=at_blk,
     )
     sr = MarketScreenerResult(generated_at="2026-12-12 01:15", watch_picks=[pick])
-    bridge = build_dsa_bridge_export(
-        report_date="2026-12-12",
-        generated_at="2026-12-12 01:15",
-        screener_res=sr,
-    )
+    bridge = build_dsa_bridge_export(sr, trade_date="2026-12-11")
     assert len(bridge.picks) == 1
     assert bridge.picks[0].recommendation == "風控迴避"
     assert bridge.picks[0].anti_trap_severity == "block"
