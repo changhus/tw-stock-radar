@@ -13,9 +13,12 @@ from radar.engines.dsa_bridge import build_dsa_bridge_export
 from radar.fetchers.anti_trap_data import (
     analyze_broker_rows_v2,
     load_manual_broker_csv_rows,
+    parse_insider_transfer_t187ap12_rows,
     parse_pledge_t187ap11_rows,
     parse_tpex_daytrade_stat,
+    parse_tpex_sbl_rwd,
     parse_twse_daytrade_rwd,
+    parse_twse_sbl_twt93u,
 )
 from radar.fetchers.regulatory import compute_notice_counts_5d, compute_notice_counts_10d, extract_notice_clauses
 from radar.schemas import MarketScreenerResult, ScreenerPick
@@ -458,3 +461,180 @@ def test_six_real_2026_12_09_acceptance_cases_and_v2_bridge_schema_contract() ->
     assert "margin_5d_change_pct" not in p0
     assert "blacklist_branch_signal" not in p0
     assert p0["related_pledge_ratio"] is None
+
+
+def test_official_source_e1_insider_transfer_t187ap12_and_warn_rule() -> None:
+    """Official TWSE/TPEx t187ap12 parser + INSIDER_TRANSFER_SELL (WARN, -5; 贈與/空列不誤報)."""
+    raw_rows = [
+        # TPEx empty-day sentinel row -> ignored cleanly
+        {"Date": "1151211", "SecuritiesCompanyCode": "", "CompanyName": "", "預定轉讓方式及股數-轉讓方式": ""},
+        # Non-market gift (贈與) -> recorded in filings but market_sell_lots == 0 -> NO alert
+        {
+            "出表日期": "1151210",
+            "公司代號": "6272",
+            "公司名稱": "驊陞",
+            "申報人身分": "經理人本人",
+            "姓名": "胡育瑋",
+            "預定轉讓方式及股數-轉讓方式": "贈與",
+            "預定轉讓總股數-自有持股": "500000",
+            "有效轉讓期間": "115/12/13 ~ 116/01/12",
+        },
+        # Market selling (一般交易, 450 張) -> triggers INSIDER_TRANSFER_SELL
+        {
+            "出表日期": "1151211",
+            "公司代號": "6199",
+            "公司名稱": "天品",
+            "申報人身分": "董事本人",
+            "姓名": "測試董",
+            "預定轉讓方式及股數-轉讓方式": "一般交易",
+            "預定轉讓方式及股數-轉讓股數": "450000",
+            "預定轉讓總股數-自有持股": "450000",
+            "有效轉讓期間": "115/12/14 ~ 116/01/13",
+        },
+        # Expired window -> excluded when ref_date > valid_end
+        {
+            "出表日期": "1151001",
+            "公司代號": "2330",
+            "公司名稱": "台積電",
+            "申報人身分": "經理人本人",
+            "姓名": "過期人",
+            "預定轉讓方式及股數-轉讓方式": "一般交易",
+            "預定轉讓總股數-自有持股": "300000",
+            "有效轉讓期間": "115/10/05 ~ 115/11/04",
+        },
+    ]
+    imap, latest_dt = parse_insider_transfer_t187ap12_rows(raw_rows, ref_date="2026-12-12")
+    assert latest_dt == "2026-12-11"
+    assert "2330" not in imap
+    assert imap["6272"]["market_sell_lots"] == 0
+    assert imap["6199"]["market_sell_lots"] == 450
+    assert imap["6199"]["market_sell_methods"] == "一般交易"
+
+    # Non-market gift -> NO INSIDER_TRANSFER_SELL
+    res_gift = evaluate_anti_trap_risk(
+        code="6272",
+        risk_data_date="2026-12-11",
+        insider_transfer_sell_lots=imap["6272"]["market_sell_lots"],
+        insider_transfer_date=latest_dt,
+    )
+    assert "INSIDER_TRANSFER_SELL" not in res_gift.risk_tags
+    assert res_gift.insider_transfer_alert is False
+    assert res_gift.severity == "none"
+
+    # Market sell 450 lots -> WARN (-5), NEVER BLOCK
+    res_sell = evaluate_anti_trap_risk(
+        code="6199",
+        risk_data_date="2026-12-11",
+        insider_transfer_sell_lots=imap["6199"]["market_sell_lots"],
+        insider_transfer_method=imap["6199"]["market_sell_methods"],
+        insider_transfer_period=imap["6199"]["active_period"],
+        insider_transfer_filings=imap["6199"]["filings"],
+        insider_transfer_date=latest_dt,
+    )
+    assert "INSIDER_TRANSFER_SELL" in res_sell.risk_tags
+    assert res_sell.insider_transfer_alert is True
+    assert res_sell.insider_transfer_sell_lots == 450
+    assert res_sell.severity == "warn"
+    assert res_sell.score_penalty == 5.0
+    assert any(b["key"] == "trap_insider" for b in res_sell.badges)
+
+
+def test_official_source_e2_sbl_twt93u_and_tpex_short_surge() -> None:
+    """Official TWSE TWT93U & TPEx margin/sbl parsers (shares->lots ÷1000) + SBL_SHORT_SURGE (WARN, -5)."""
+    twse_payload = {
+        "stat": "OK",
+        "date": "20261211",
+        "data": [
+            ["2330", "台積電", "100,000", "0", "0", "0", "100,000", "50,000,000", "2,000,000", "650,000", "50,000", "0", "2,600,000", "9,000,000", ""],
+            ["2412", "中華電", "10,000", "0", "0", "0", "10,000", "50,000,000", "500,000", "10,000", "20,000", "0", "490,000", "9,000,000", ""],
+        ],
+    }
+    tpex_payload = {
+        "stat": "ok",
+        "date": "20261211",
+        "tables": [
+            {
+                "data": [
+                    ["6199", "天品", "5,000", "0", "0", "0", "5,000", "5,000,000", "1,100,000", "420,000", "20,000", "0", "1,500,000", "2,000,000", ""],
+                ]
+            }
+        ],
+    }
+    tw_map, tw_dt = parse_twse_sbl_twt93u(twse_payload)
+    tp_map, tp_dt = parse_tpex_sbl_rwd(tpex_payload)
+    assert tw_dt == "2026-12-11" and tp_dt == "2026-12-11"
+    assert tw_map["2330"]["sbl_balance_lots"] == 2600
+    assert tw_map["2330"]["sbl_net_change_lots"] == 600
+    assert tw_map["2330"]["sbl_balance_change_pct"] == 0.3
+    assert tp_map["6199"]["sbl_balance_lots"] == 1500
+    assert tp_map["6199"]["sbl_net_change_lots"] == 400
+
+    # Direct surge (2330: +600 lots, +30% balance) -> SBL_SHORT_SURGE WARN (-5)
+    r_surge = evaluate_anti_trap_risk(
+        code="2330",
+        risk_data_date="2026-12-11",
+        sbl_sell_lots=tw_map["2330"]["sbl_sell_lots"],
+        sbl_return_lots=tw_map["2330"]["sbl_return_lots"],
+        sbl_balance_lots=tw_map["2330"]["sbl_balance_lots"],
+        sbl_net_change_lots=tw_map["2330"]["sbl_net_change_lots"],
+        sbl_balance_change_pct=tw_map["2330"]["sbl_balance_change_pct"],
+        sbl_date=tw_dt,
+        total_volume_shares=15_000_000,
+    )
+    assert "SBL_SHORT_SURGE" in r_surge.risk_tags
+    assert r_surge.sbl_short_surge is True
+    assert r_surge.severity == "warn"
+    assert r_surge.score_penalty == 5.0
+    assert any(b["key"] == "trap_sbl" for b in r_surge.badges)
+
+    # Divergence surge (6199: foreign_5d > 0 while SBL net +400 lots & bal 1500) -> SBL_SHORT_SURGE WARN
+    r_div = evaluate_anti_trap_risk(
+        code="6199",
+        risk_data_date="2026-12-11",
+        foreign_5d_lots=800,
+        sbl_sell_lots=tp_map["6199"]["sbl_sell_lots"],
+        sbl_return_lots=tp_map["6199"]["sbl_return_lots"],
+        sbl_balance_lots=tp_map["6199"]["sbl_balance_lots"],
+        sbl_net_change_lots=tp_map["6199"]["sbl_net_change_lots"],
+        sbl_balance_change_pct=tp_map["6199"]["sbl_balance_change_pct"],
+        sbl_date=tp_dt,
+    )
+    assert "SBL_SHORT_SURGE" in r_div.risk_tags
+    assert "明買暗空" in r_div.reasons[0]
+
+    # Mild SBL reduction (2412: -10 lots) -> NO alert
+    r_calm = evaluate_anti_trap_risk(
+        code="2412",
+        risk_data_date="2026-12-11",
+        sbl_sell_lots=tw_map["2412"]["sbl_sell_lots"],
+        sbl_return_lots=tw_map["2412"]["sbl_return_lots"],
+        sbl_balance_lots=tw_map["2412"]["sbl_balance_lots"],
+        sbl_net_change_lots=tw_map["2412"]["sbl_net_change_lots"],
+        sbl_balance_change_pct=tw_map["2412"]["sbl_balance_change_pct"],
+        sbl_date=tw_dt,
+    )
+    assert "SBL_SHORT_SURGE" not in r_calm.risk_tags
+    assert r_calm.severity == "none"
+
+    # Bridge propagation preserves canonical 4-key data_freshness + exposes new fields
+    pick_2330 = ScreenerPick(
+        code="2330",
+        name="台積電",
+        market="TW",
+        industry="半導體業",
+        recommendation="建議加碼",
+        score=82.0,
+        close=1050.0,
+        pct_change=0.5,
+        turnover_m=30000.0,
+        anti_trap=r_surge,
+    )
+    exp = build_dsa_bridge_export(
+        MarketScreenerResult(generated_at="2026-12-11T15:30:00", add_picks=[pick_2330]),
+        trade_date="2026-12-11",
+    )
+    p0 = exp.model_dump()["picks"][0]
+    assert p0["sbl_balance_lots"] == 2600
+    assert p0["sbl_net_change_lots"] == 600
+    assert p0["sbl_short_surge"] is True
+    assert set(p0["data_freshness"].keys()) == {"margin_date", "notice_date", "pledge_month", "broker_csv_loaded"}

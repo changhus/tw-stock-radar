@@ -525,6 +525,9 @@ def _constitution_badges_html(tags: list[dict[str, str]], inline: bool = False) 
         "trap_pledge_w": "sig-trap-warn",
         "trap_broker": "sig-trap-warn",
         "trap_fake": "sig-trap-warn",
+        "trap_daytrade": "sig-trap-warn",
+        "trap_insider": "sig-trap-warn",
+        "trap_sbl": "sig-trap-warn",
     }
     pills: list[str] = []
     for t in tags:
@@ -591,14 +594,23 @@ def _render_anti_trap_detail_html(anti_trap: object) -> str:
     pen_txt = f' <span class="mono small up">扣分 -{penalty:.0f}</span>' if penalty > 0 else ""
     date_meta = f'資料日期：{risk_dt or "–"}' + (f'（質押：{pledge_dt}）' if pledge_dt else '')
 
+    ins_lots = getattr(anti_trap, "insider_transfer_sell_lots", None)
+    ins_method = getattr(anti_trap, "insider_transfer_method", None)
+    sbl_bal = getattr(anti_trap, "sbl_balance_lots", None)
+    sbl_net = getattr(anti_trap, "sbl_net_change_lots", None)
     cl_s = f'({"、".join(n_reasons[:2])})' if n_reasons else ""
     metrics_parts = [
         f'處置/注意(5日/10日)：<b>{"處置中" if is_disp else f"{n5}/{n10}次"}{_esc(cl_s)}</b>',
         f'融資使用率：<b>{f"{m_util:.2f}%" if m_util is not None else "無資料"}</b>' + (f' (5日 {m_5d:+.1f}%)' if m_5d is not None else ""),
         f'董監本人質押：<b>{f"{pledge:.1f}%" if pledge is not None else "無資料"}</b>' + (f' / 關係人 <b>{eff_rel * 100:.1f}%</b>' if eff_rel is not None else "") + (f' ({_esc(pledge_dt)})' if pledge_dt else ""),
         f'當沖比：<b>{f"{dt_pct:.1f}%" if dt_pct is not None else "無資料"}</b>',
-        f'<span class="dim">{_esc(date_meta)}</span>',
     ]
+    if ins_lots is not None and int(ins_lots) > 0:
+        metrics_parts.append(f'內部人申讓：<b>{int(ins_lots):,}張</b>' + (f' ({_esc(str(ins_method))})' if ins_method else ""))
+    if sbl_bal is not None:
+        net_s = f' ({int(sbl_net):+,}張)' if sbl_net is not None else ""
+        metrics_parts.append(f'借券賣出餘額：<b>{int(sbl_bal):,}張</b>{net_s}')
+    metrics_parts.append(f'<span class="dim">{_esc(date_meta)}</span>')
     traces_html = ""
     if traces:
         t_items = []
@@ -9432,7 +9444,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       "chweak": "sig-chweak", "chdiv": "sig-chdiv", "techweak": "sig-techweak", "revweak": "sig-revweak",
       "trap_reg": "sig-trap-block", "trap_pledge": "sig-trap-block",
       "trap_margin": "sig-trap-warn", "trap_pledge_w": "sig-trap-warn",
-      "trap_broker": "sig-trap-warn", "trap_fake": "sig-trap-warn"
+      "trap_broker": "sig-trap-warn", "trap_fake": "sig-trap-warn",
+      "trap_daytrade": "sig-trap-warn", "trap_insider": "sig-trap-warn", "trap_sbl": "sig-trap-warn"
     }};
     var html = "";
     tags.forEach(function(t) {{

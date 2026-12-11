@@ -69,6 +69,13 @@ DEFAULT_ANTI_TRAP_CONFIG: dict[str, Any] = {
     "daytrade_ratio_threshold": 0.50,
     "daytrade_upper_shadow_threshold": 0.50,
     "daytrade_amplitude_threshold": 0.05,
+    "insider_transfer_min_lots": 200,
+    "insider_transfer_min_issued_ratio": 0.005,
+    "sbl_surge_min_net_lots": 500,
+    "sbl_surge_min_vol_ratio": 0.08,
+    "sbl_surge_min_bal_change_pct": 0.15,
+    "sbl_divergence_min_net_lots": 300,
+    "sbl_min_balance_lots": 1000,
     "manual_brokers_dir": "data/manual_brokers",
     "watchlist_branches": list(WATCHLIST_BRANCHES_DEFAULT),
 }
@@ -201,6 +208,19 @@ def evaluate_anti_trap_risk(
     prev_close: Optional[float] = None,
     upper_shadow_ratio: Optional[float] = None,
     amplitude: Optional[float] = None,
+    # E1 inputs (Official TWSE/TPEx t187ap12 insider share transfer pre-filings)
+    insider_transfer_sell_lots: Optional[int] = None,
+    insider_transfer_method: Optional[str] = None,
+    insider_transfer_period: Optional[str] = None,
+    insider_transfer_filings: Optional[Sequence[dict[str, Any]]] = None,
+    insider_transfer_date: Optional[str] = None,
+    # E2 inputs (Official TWSE TWT93U / TPEx margin/sbl short-sales balance)
+    sbl_sell_lots: Optional[int] = None,
+    sbl_return_lots: Optional[int] = None,
+    sbl_balance_lots: Optional[int] = None,
+    sbl_net_change_lots: Optional[int] = None,
+    sbl_balance_change_pct: Optional[float] = None,
+    sbl_date: Optional[str] = None,
     config: Optional[dict[str, Any]] = None,
     data_notes: Optional[Sequence[str]] = None,
 ) -> AntiTrapAssessment:
@@ -222,11 +242,20 @@ def evaluate_anti_trap_risk(
     dt_ratio_th = float(cfg.get("daytrade_ratio_threshold", 0.50))
     dt_shadow_th = float(cfg.get("daytrade_upper_shadow_threshold", 0.50))
     dt_amp_th = float(cfg.get("daytrade_amplitude_threshold", 0.05))
+    ins_min_lots = int(cfg.get("insider_transfer_min_lots", 200))
+    ins_min_ratio = float(cfg.get("insider_transfer_min_issued_ratio", 0.005))
+    sbl_min_net = int(cfg.get("sbl_surge_min_net_lots", 500))
+    sbl_min_vol_r = float(cfg.get("sbl_surge_min_vol_ratio", 0.08))
+    sbl_min_bal_chg = float(cfg.get("sbl_surge_min_bal_change_pct", 0.15))
+    sbl_div_net = int(cfg.get("sbl_divergence_min_net_lots", 300))
+    sbl_min_bal = int(cfg.get("sbl_min_balance_lots", 1000))
 
     eff_risk_date: Optional[str] = str(risk_data_date or "").strip() or None
     eff_margin_date: Optional[str] = str(margin_date or eff_risk_date or "").strip() or None
     eff_notice_date: Optional[str] = str(notice_date or eff_risk_date or "").strip() or None
     eff_pledge_month: Optional[str] = str(pledge_month or "").strip() or None
+    eff_insider_date: Optional[str] = str(insider_transfer_date or "").strip() or None
+    eff_sbl_date: Optional[str] = str(sbl_date or "").strip() or None
 
     # Strictly preserve None for missing numeric telemetry (NEVER coerce None to 0)
     m_util: Optional[float] = round(float(margin_utilization_rate), 4) if margin_utilization_rate is not None else None
@@ -424,6 +453,96 @@ def evaluate_anti_trap_risk(
         reasons.append(d3_txt)
         badges.append({"key": "trap_daytrade", "label": "⚠️當沖拉抬痕跡", "tone": "warn", "tip": d3_txt})
 
+    # --- E1. Insider Share Transfer Pre-Filing (Official TWSE/TPEx t187ap12; WARN, -5) ---
+    eff_ins_lots: Optional[int] = (
+        int(insider_transfer_sell_lots)
+        if insider_transfer_sell_lots is not None and int(insider_transfer_sell_lots) > 0
+        else None
+    )
+    eff_ins_method: Optional[str] = str(insider_transfer_method or "").strip() or None
+    eff_ins_period: Optional[str] = str(insider_transfer_period or "").strip() or None
+    ins_filings_clean = [dict(f) for f in (insider_transfer_filings or []) if isinstance(f, dict)]
+    eff_issued_lots: Optional[int] = (
+        int(issued_lots)
+        if (issued_lots is not None and int(issued_lots) > 0)
+        else (int(paid_in_capital_ntd // 10_000) if (paid_in_capital_ntd is not None and int(paid_in_capital_ntd) > 0) else None)
+    )
+    insider_transfer_alert = False
+    if eff_ins_lots is not None:
+        ins_ratio = (eff_ins_lots / float(eff_issued_lots)) if (eff_issued_lots and eff_issued_lots > 0) else None
+        if eff_ins_lots >= ins_min_lots or (ins_ratio is not None and ins_ratio >= ins_min_ratio and eff_ins_lots >= 50):
+            insider_transfer_alert = True
+            risk_tags.append("INSIDER_TRANSFER_SELL")
+            penalty += 5.0
+            m_desc = f"（{eff_ins_method}）" if eff_ins_method else ""
+            p_desc = f"，期間 {eff_ins_period}" if eff_ins_period else ""
+            ins_txt = f"內部人申報轉讓賣股：預定市場賣出 {eff_ins_lots:,} 張{m_desc}{p_desc}，留意大股東／董監拉高出貨風險"
+            reasons.append(ins_txt)
+            badges.append({
+                "key": "trap_insider",
+                "label": f"⚠️內部人申讓{eff_ins_lots:,}張",
+                "tone": "warn",
+                "tip": ins_txt,
+            })
+
+    # --- E2. SBL Short-Sales Surge / Divergence (Official TWSE TWT93U + TPEx SBL; WARN, -5) ---
+    eff_sbl_sell: Optional[int] = int(sbl_sell_lots) if sbl_sell_lots is not None else None
+    eff_sbl_ret: Optional[int] = int(sbl_return_lots) if sbl_return_lots is not None else None
+    eff_sbl_bal: Optional[int] = int(sbl_balance_lots) if sbl_balance_lots is not None else None
+    eff_sbl_net: Optional[int] = int(sbl_net_change_lots) if sbl_net_change_lots is not None else None
+    vol_lots_today: Optional[float] = (
+        (float(total_volume_shares) / 1000.0)
+        if (total_volume_shares is not None and int(total_volume_shares) > 0)
+        else None
+    )
+    eff_sbl_vol_ratio: Optional[float] = (
+        round(float(eff_sbl_sell) / vol_lots_today, 4)
+        if (eff_sbl_sell is not None and vol_lots_today is not None and vol_lots_today > 0)
+        else None
+    )
+    sbl_bal_chg: Optional[float] = (
+        round(float(sbl_balance_change_pct), 4) if sbl_balance_change_pct is not None else None
+    )
+
+    sbl_surge_direct = (
+        eff_sbl_net is not None
+        and eff_sbl_net >= sbl_min_net
+        and (
+            (eff_sbl_vol_ratio is not None and eff_sbl_vol_ratio >= sbl_min_vol_r)
+            or (
+                sbl_bal_chg is not None
+                and sbl_bal_chg >= sbl_min_bal_chg
+                and eff_sbl_bal is not None
+                and eff_sbl_bal >= sbl_min_bal
+            )
+        )
+    )
+    sbl_divergence_short = (
+        int(foreign_5d_lots) > 0
+        and eff_sbl_net is not None
+        and eff_sbl_net >= sbl_div_net
+        and eff_sbl_sell is not None
+        and eff_sbl_sell >= sbl_div_net
+        and eff_sbl_bal is not None
+        and eff_sbl_bal >= sbl_min_bal
+    )
+    sbl_short_surge = sbl_surge_direct or sbl_divergence_short
+    if sbl_short_surge and eff_sbl_net is not None:
+        risk_tags.append("SBL_SHORT_SURGE")
+        penalty += 5.0
+        div_note = "（外資現股買超但借券大增，留意明買暗空／避險鎖利）" if (sbl_divergence_short and not sbl_surge_direct) else ""
+        bal_s = f"、借券餘額 {eff_sbl_bal:,} 張" if eff_sbl_bal is not None else ""
+        vr_s = f"、借券賣出佔量 {eff_sbl_vol_ratio * 100.0:.1f}%" if eff_sbl_vol_ratio is not None else ""
+        sbl_dt_tag = f"（借券：{eff_sbl_date}）" if eff_sbl_date else date_tag
+        sbl_txt = f"借券空單異常增加：單日淨增 {eff_sbl_net:+,} 張（賣 {eff_sbl_sell or 0:,} / 還 {eff_sbl_ret or 0:,} 張{bal_s}{vr_s}）{div_note}{sbl_dt_tag}"
+        reasons.append(sbl_txt)
+        badges.append({
+            "key": "trap_sbl",
+            "label": f"⚠️借券增空{eff_sbl_net:+,}張",
+            "tone": "warn",
+            "tip": sbl_txt,
+        })
+
     # --- Verdict Precedence (§5: ONLY REGULATORY_ALERT -> BLOCK; others -> WARN) ---
     if "REGULATORY_ALERT" in risk_tags:
         severity = "block"
@@ -474,6 +593,18 @@ def evaluate_anti_trap_risk(
             "fake_foreign_suspected": fake_foreign_suspected,
             "blacklist_broker_dump": eff_broker_dump,
             "daytrade_pump_trace": daytrade_pump_trace,
+            "insider_transfer_sell_lots": eff_ins_lots,
+            "insider_transfer_method": eff_ins_method,
+            "insider_transfer_period": eff_ins_period,
+            "insider_transfer_date": eff_insider_date,
+            "insider_transfer_alert": insider_transfer_alert,
+            "sbl_sell_lots": eff_sbl_sell,
+            "sbl_return_lots": eff_sbl_ret,
+            "sbl_balance_lots": eff_sbl_bal,
+            "sbl_net_change_lots": eff_sbl_net,
+            "sbl_sell_volume_ratio": eff_sbl_vol_ratio,
+            "sbl_date": eff_sbl_date,
+            "sbl_short_surge": sbl_short_surge,
         },
         "broker_traces": traces_clean,
         "warning_summary": summary,
@@ -513,6 +644,19 @@ def evaluate_anti_trap_risk(
         daytrade_pump_trace=daytrade_pump_trace,
         blacklist_brokers_hit=hits_clean,
         blacklist_broker_traces=traces_clean,
+        insider_transfer_sell_lots=eff_ins_lots,
+        insider_transfer_method=eff_ins_method,
+        insider_transfer_period=eff_ins_period,
+        insider_transfer_date=eff_insider_date,
+        insider_transfer_filings=ins_filings_clean,
+        insider_transfer_alert=insider_transfer_alert,
+        sbl_sell_lots=eff_sbl_sell,
+        sbl_return_lots=eff_sbl_ret,
+        sbl_balance_lots=eff_sbl_bal,
+        sbl_net_change_lots=eff_sbl_net,
+        sbl_sell_volume_ratio=eff_sbl_vol_ratio,
+        sbl_date=eff_sbl_date,
+        sbl_short_surge=sbl_short_surge,
         anti_pump_dump=anti_pump_dump_obj,
         data_notes=list(data_notes or []),
     )

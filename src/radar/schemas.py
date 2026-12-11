@@ -664,6 +664,19 @@ class AntiTrapAssessment(BaseModel):
     daytrade_pump_trace: bool = False
     blacklist_brokers_hit: list[str] = Field(default_factory=list)
     blacklist_broker_traces: list[dict[str, object]] = Field(default_factory=list)
+    insider_transfer_sell_lots: Optional[int] = None
+    insider_transfer_method: Optional[str] = None
+    insider_transfer_period: Optional[str] = None
+    insider_transfer_date: Optional[str] = None
+    insider_transfer_filings: list[dict[str, object]] = Field(default_factory=list)
+    insider_transfer_alert: bool = False
+    sbl_sell_lots: Optional[int] = None
+    sbl_return_lots: Optional[int] = None
+    sbl_balance_lots: Optional[int] = None
+    sbl_net_change_lots: Optional[int] = None
+    sbl_sell_volume_ratio: Optional[float] = None
+    sbl_date: Optional[str] = None
+    sbl_short_surge: bool = False
     anti_pump_dump: dict[str, object] = Field(default_factory=dict)
     data_notes: list[str] = Field(default_factory=list)
 
@@ -921,6 +934,11 @@ class RadarDsaBridgePick(BaseModel):
     fake_foreign_suspected: bool = False
     blacklist_broker_dump: bool = False
     daytrade_pump_trace: bool = False
+    insider_transfer_sell_lots: Optional[int] = None
+    insider_transfer_alert: bool = False
+    sbl_balance_lots: Optional[int] = None
+    sbl_net_change_lots: Optional[int] = None
+    sbl_short_surge: bool = False
     anti_trap: Optional[AntiTrapAssessment] = None
     anti_pump_dump: dict[str, object] = Field(default_factory=dict)
 

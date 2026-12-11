@@ -44,7 +44,9 @@ from radar.fetchers.anti_trap_data import (
     fetch_blacklist_broker_hits_map,
     fetch_daytrade_shares_map,
     fetch_director_pledge_map,
+    fetch_insider_transfer_map,
     fetch_paid_in_capital_map,
+    fetch_sbl_short_sales_map,
 )
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
@@ -951,6 +953,10 @@ def run_daily_radar(
             pledge_map, pledge_month_opt, pledge_src = fetch_director_pledge_map(cache=cache)
             capital_map = fetch_paid_in_capital_map(cache=cache)
             daytrade_shares_map = fetch_daytrade_shares_map(cache=cache)
+            insider_transfer_map, insider_latest_dt, insider_src = fetch_insider_transfer_map(
+                cache=cache, ref_date=latest_tdate or None
+            )
+            sbl_map, sbl_latest_dt, sbl_src = fetch_sbl_short_sales_map(cache=cache)
 
             # 選配 D2：僅在本地存在 data/manual_brokers/{YYYYMMDD}_{code}.csv 時讀入並驗證路徑 (a)/(b)
             manual_dir = Path(str(anti_trap_cfg.get("manual_brokers_dir") or "data/manual_brokers"))
@@ -1029,6 +1035,8 @@ def run_daily_radar(
 
                 dt_sh = daytrade_shares_map.get(cu)
                 bh = broker_hits_map.get(cu) or {}
+                ins_info = insider_transfer_map.get(cu) if isinstance(insider_transfer_map.get(cu), dict) else {}
+                sbl_info = sbl_map.get(cu) if isinstance(sbl_map.get(cu), dict) else {}
                 rec_is_disp = (cu in disposal_set_at) or any(a.alert_type == "disposal" and a.is_active for a in (rec.regulatory_alerts or []))
                 rec_is_not = (cu in notice_set_at) or any(a.alert_type == "notice" for a in (rec.regulatory_alerts or []))
                 n5_val = notice_5d_map.get(cu, 1 if rec_is_not else 0)
@@ -1067,6 +1075,17 @@ def run_daily_radar(
                     low_px=l_px,
                     close_px=c_px,
                     prev_close=prev_c_px,
+                    insider_transfer_sell_lots=ins_info.get("market_sell_lots"),
+                    insider_transfer_method=ins_info.get("market_sell_methods"),
+                    insider_transfer_period=ins_info.get("active_period"),
+                    insider_transfer_filings=ins_info.get("filings") or [],
+                    insider_transfer_date=insider_latest_dt,
+                    sbl_sell_lots=sbl_info.get("sbl_sell_lots"),
+                    sbl_return_lots=sbl_info.get("sbl_return_lots"),
+                    sbl_balance_lots=sbl_info.get("sbl_balance_lots"),
+                    sbl_net_change_lots=sbl_info.get("sbl_net_change_lots"),
+                    sbl_balance_change_pct=sbl_info.get("sbl_balance_change_pct"),
+                    sbl_date=sbl_latest_dt,
                     config=anti_trap_cfg,
                 )
                 at_obj_by_code[cu] = at_eval
@@ -1151,6 +1170,8 @@ def run_daily_radar(
                                 if d_pc > 0:
                                     prev_c_p = round(pk.close / d_pc, 4)
                             bh_p = broker_hits_map.get(cu_p) or {}
+                            ins_p = insider_transfer_map.get(cu_p) if isinstance(insider_transfer_map.get(cu_p), dict) else {}
+                            sbl_p = sbl_map.get(cu_p) if isinstance(sbl_map.get(cu_p), dict) else {}
                             pk_is_not = (cu_p in notice_set_at)
                             n5_p = notice_5d_map.get(cu_p, 1 if pk_is_not else 0)
                             n10_p = max(n5_p, notice_10d_map.get(cu_p, n5_p))
@@ -1188,6 +1209,17 @@ def run_daily_radar(
                                 low_px=l_p,
                                 close_px=c_p,
                                 prev_close=prev_c_p,
+                                insider_transfer_sell_lots=ins_p.get("market_sell_lots"),
+                                insider_transfer_method=ins_p.get("market_sell_methods"),
+                                insider_transfer_period=ins_p.get("active_period"),
+                                insider_transfer_filings=ins_p.get("filings") or [],
+                                insider_transfer_date=insider_latest_dt,
+                                sbl_sell_lots=sbl_p.get("sbl_sell_lots"),
+                                sbl_return_lots=sbl_p.get("sbl_return_lots"),
+                                sbl_balance_lots=sbl_p.get("sbl_balance_lots"),
+                                sbl_net_change_lots=sbl_p.get("sbl_net_change_lots"),
+                                sbl_balance_change_pct=sbl_p.get("sbl_balance_change_pct"),
+                                sbl_date=sbl_latest_dt,
                                 config=anti_trap_cfg,
                             )
                             at_obj_by_code[cu_p] = at_p
@@ -1261,7 +1293,8 @@ def run_daily_radar(
                     }
                 )
             print(
-                f"  -> 反養套殺風控 v2.0 完成（董監質押 {pledge_src} [{pledge_month_opt or '無月'}] / 股本 {len(capital_map)} 家 / 分點 {broker_src}"
+                f"  -> 反養套殺風控 v2.0 完成（董監質押 {pledge_src} [{pledge_month_opt or '無月'}] / 股本 {len(capital_map)} 家 / "
+                f"內部人申讓 {insider_src} ({len(insider_transfer_map)} 家) / 借券賣出 {sbl_src} ({len(sbl_map)} 家) / 分點 {broker_src}"
                 f"｜自選股 BLOCK {wl_trap_block} / WARN {wl_trap_warn}）"
             )
         except Exception as exc:

@@ -42,6 +42,10 @@ TWSE_COMPANY_INFO_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap03_L"
 TPEX_COMPANY_INFO_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"
 TWSE_DAYTRADE_RWD_URL = "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U"
 TPEX_DAYTRADE_STAT_URL = "https://www.tpex.org.tw/www/zh-tw/intraday/stat"
+TWSE_INSIDER_TRANSFER_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap12_L"
+TPEX_INSIDER_TRANSFER_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap12_O"
+TWSE_SBL_TWT93U_URL = "https://www.twse.com.tw/rwd/zh/marginTrading/TWT93U"
+TPEX_SBL_RWD_URL = "https://www.tpex.org.tw/www/zh-tw/margin/sbl"
 FINMIND_DATA_URL = "https://api.finmindtrade.com/api/v4/data"
 
 
@@ -662,3 +666,364 @@ def fetch_blacklist_broker_hits_map(
             csv_hits += 1
 
     return results, f"manual_csv({csv_hits}/{len(targets)})"
+
+
+# ==============================================================================
+# Official Automatic Source E1: Insider Share Transfer Pre-Filing (t187ap12_L/O)
+# ==============================================================================
+
+_NON_MARKET_TRANSFER_KEYWORDS: tuple[str, ...] = ("贈與", "信託", "繼承")
+
+
+def _parse_roc_or_ad_date(raw: str) -> Optional[str]:
+    """Parse '1151210' / '115/12/13' / '20261211' / '2026-12-11' into 'YYYY-MM-DD'."""
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    m_ad_sep = re.match(r"^(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})", s)
+    if m_ad_sep:
+        return f"{int(m_ad_sep.group(1)):04d}-{int(m_ad_sep.group(2)):02d}-{int(m_ad_sep.group(3)):02d}"
+    m_ad8 = re.match(r"^(20\d{2})(\d{2})(\d{2})$", s)
+    if m_ad8:
+        return f"{int(m_ad8.group(1)):04d}-{int(m_ad8.group(2)):02d}-{int(m_ad8.group(3)):02d}"
+    m_roc_sep = re.match(r"^(\d{3})[-/.](\d{1,2})[-/.](\d{1,2})", s)
+    if m_roc_sep:
+        return f"{int(m_roc_sep.group(1)) + 1911:04d}-{int(m_roc_sep.group(2)):02d}-{int(m_roc_sep.group(3)):02d}"
+    m_roc7 = re.match(r"^(\d{3})(\d{2})(\d{2})$", s)
+    if m_roc7:
+        return f"{int(m_roc7.group(1)) + 1911:04d}-{int(m_roc7.group(2)):02d}-{int(m_roc7.group(3)):02d}"
+    return None
+
+
+def _parse_transfer_period(raw: str) -> tuple[Optional[str], Optional[str]]:
+    """Parse '有效轉讓期間' such as '115/12/13 ~ 116/01/12' into (start_iso, end_iso)."""
+    s = str(raw or "").strip()
+    if not s:
+        return None, None
+    parts = re.split(r"\s*[~～\-至到]\s*", s)
+    if len(parts) >= 2:
+        return _parse_roc_or_ad_date(parts[0]), _parse_roc_or_ad_date(parts[-1])
+    d0 = _parse_roc_or_ad_date(s)
+    return d0, d0
+
+
+def parse_insider_transfer_t187ap12_rows(
+    rows: Any,
+    *,
+    ref_date: Optional[str] = None,
+) -> tuple[dict[str, dict[str, Any]], Optional[str]]:
+    """Parse TWSE t187ap12_L / TPEx mopsfin_t187ap12_O insider share transfer filings.
+
+    Skips empty sentinel rows (e.g. TPEx empty-day row with blank code), separates
+    market-selling methods (一般交易 / 鉅額 / 盤後定價 / 洽特定人) from non-market
+    transfers (贈與 / 信託 / 繼承), and converts shares -> integer lots (÷ 1000).
+    """
+    if not isinstance(rows, list):
+        return {}, None
+
+    filings_by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    seen_keys: set[tuple[str, str, str, str, int]] = set()
+    dates_seen: list[str] = []
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        cleaned = {str(k).strip(): v for k, v in row.items()}
+        dt_iso = _parse_roc_or_ad_date(str(cleaned.get("出表日期") or cleaned.get("Date") or ""))
+        if dt_iso:
+            dates_seen.append(dt_iso)
+
+        code = str(cleaned.get("公司代號") or cleaned.get("SecuritiesCompanyCode") or "").strip().upper()
+        if not code or not re.match(r"^[1-9]\d{3}$", code):
+            continue
+
+        role = str(cleaned.get("申報人身分") or cleaned.get("申請人身分") or "").strip()
+        name = str(cleaned.get("姓名") or "").strip()
+        method = str(cleaned.get("預定轉讓方式及股數-轉讓方式") or cleaned.get("轉讓方式") or "").strip()
+        period_raw = str(cleaned.get("有效轉讓期間") or "").strip()
+        start_iso, end_iso = _parse_transfer_period(period_raw)
+
+        if ref_date and end_iso and end_iso < ref_date:
+            continue
+
+        sh_direct = _to_float(cleaned.get("預定轉讓方式及股數-轉讓股數"))
+        sh_self = _to_float(cleaned.get("預定轉讓總股數-自有持股")) or 0.0
+        sh_trust = _to_float(cleaned.get("預定轉讓總股數-保留運用決定權信託股數")) or 0.0
+        total_shares = sh_direct if (sh_direct is not None and sh_direct > 0) else (sh_self + sh_trust)
+        if total_shares <= 0:
+            continue
+
+        lots = int(round(total_shares / 1000.0))
+        if lots <= 0:
+            continue
+
+        is_non_market = any(k in method for k in _NON_MARKET_TRANSFER_KEYWORDS)
+        is_market_sell = not is_non_market
+        dedup_key = (code, role, name, method, lots)
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+
+        filings_by_code[code].append({
+            "filing_date": dt_iso,
+            "role": role,
+            "name": name,
+            "method": method or "一般交易",
+            "lots": lots,
+            "shares": int(round(total_shares)),
+            "period": period_raw or (f"{start_iso}~{end_iso}" if (start_iso and end_iso) else ""),
+            "valid_start": start_iso,
+            "valid_end": end_iso,
+            "is_market_sell": is_market_sell,
+        })
+
+    out: dict[str, dict[str, Any]] = {}
+    for code, items in filings_by_code.items():
+        market_items = [x for x in items if x.get("is_market_sell")]
+        sell_lots = sum(int(x.get("lots") or 0) for x in market_items)
+        all_lots = sum(int(x.get("lots") or 0) for x in items)
+        methods = sorted({str(x.get("method") or "") for x in market_items if x.get("method")})
+        periods = [str(x.get("period") or "") for x in market_items if x.get("period")]
+        out[code] = {
+            "market_sell_lots": sell_lots if market_items else 0,
+            "total_transfer_lots": all_lots,
+            "market_sell_methods": "、".join(methods) if methods else None,
+            "active_period": periods[0] if periods else None,
+            "filings": items,
+        }
+
+    latest_dt = max(dates_seen) if dates_seen else None
+    return out, latest_dt
+
+
+def fetch_insider_transfer_map(
+    *,
+    cache: Optional[LocalDiskCache] = None,
+    timeout_sec: int = 12,
+    ttl_minutes: int = 240,
+    ref_date: Optional[str] = None,
+) -> tuple[dict[str, dict[str, Any]], Optional[str], str]:
+    """Fetch full-market TWSE + TPEx insider transfer pre-filings (t187ap12_L / t187ap12_O).
+
+    Merges latest official filings with active (unexpired) cached filings in LocalDiskCache so
+    30-day insider selling windows filed in prior days remain visible during their active window.
+    """
+    today_iso = ref_date or datetime.date.today().isoformat()
+    cache_key = "anti_trap_insider_transfer_v1"
+    ledger_key = "anti_trap_insider_transfer_active_ledger_v1"
+
+    if cache is not None:
+        cached = cache.get(cache_key, ttl_minutes=ttl_minutes)
+        if isinstance(cached, dict) and isinstance(cached.get("data"), dict):
+            return cached["data"], cached.get("date"), str(cached.get("source") or "cache")
+
+    session = create_tw_session()
+    combined_raw: list[dict[str, Any]] = []
+    sources: list[str] = []
+
+    for label, url in (
+        ("twse_t187ap12_L", TWSE_INSIDER_TRANSFER_URL),
+        ("tpex_t187ap12_O", TPEX_INSIDER_TRANSFER_URL),
+    ):
+        try:
+            resp = session.get(url, timeout=timeout_sec)
+            if resp.status_code == 200:
+                payload = resp.json()
+                if isinstance(payload, list):
+                    combined_raw.extend(r for r in payload if isinstance(r, dict))
+                    sources.append(label)
+        except Exception:
+            continue
+
+    fresh_map, latest_dt = parse_insider_transfer_t187ap12_rows(combined_raw, ref_date=today_iso)
+
+    # Merge with unexpired cached active filings (30-day validity window)
+    merged_filings: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    seen_sig: set[tuple[str, str, str, str, int, str]] = set()
+
+    def _ingest_entry(code: str, fl: dict[str, Any]) -> None:
+        v_end = fl.get("valid_end")
+        if v_end and str(v_end) < today_iso:
+            return
+        sig = (
+            code,
+            str(fl.get("role") or ""),
+            str(fl.get("name") or ""),
+            str(fl.get("method") or ""),
+            int(fl.get("lots") or 0),
+            str(fl.get("period") or ""),
+        )
+        if sig in seen_sig:
+            return
+        seen_sig.add(sig)
+        merged_filings[code].append(fl)
+
+    if cache is not None:
+        prev_ledger = cache.get(ledger_key, ttl_minutes=60 * 24 * 35)
+        if isinstance(prev_ledger, dict):
+            for c_prev, item_prev in prev_ledger.items():
+                if isinstance(item_prev, dict):
+                    for fl in item_prev.get("filings") or []:
+                        if isinstance(fl, dict):
+                            _ingest_entry(str(c_prev).upper(), fl)
+
+    for c_new, item_new in fresh_map.items():
+        for fl in item_new.get("filings") or []:
+            if isinstance(fl, dict):
+                _ingest_entry(c_new, fl)
+
+    merged_out: dict[str, dict[str, Any]] = {}
+    for code, items in merged_filings.items():
+        market_items = [x for x in items if x.get("is_market_sell")]
+        sell_lots = sum(int(x.get("lots") or 0) for x in market_items)
+        all_lots = sum(int(x.get("lots") or 0) for x in items)
+        methods = sorted({str(x.get("method") or "") for x in market_items if x.get("method")})
+        periods = [str(x.get("period") or "") for x in market_items if x.get("period")]
+        merged_out[code] = {
+            "market_sell_lots": sell_lots if market_items else 0,
+            "total_transfer_lots": all_lots,
+            "market_sell_methods": "、".join(methods) if methods else None,
+            "active_period": periods[0] if periods else None,
+            "filings": items,
+        }
+
+    src_str = "+".join(sources) if sources else "unavailable"
+    if cache is not None and sources:
+        cache.set(ledger_key, merged_out)
+        cache.set(cache_key, {"data": merged_out, "date": latest_dt, "source": src_str})
+    return merged_out, latest_dt, src_str
+
+
+# ==============================================================================
+# Official Automatic Source E2: SBL Short-Sales Balance (TWSE TWT93U + TPEx SBL)
+# ==============================================================================
+
+def _parse_sbl_15col_rows(rows: Any) -> dict[str, dict[str, Any]]:
+    """Parse standard 15-column TWSE TWT93U / TPEx margin/sbl rows (units: shares -> lots ÷ 1000).
+
+    Verified live column indices (2026-12-12):
+      [0] 代號, [1] 名稱, [8] 借券前日餘額, [9] 借券當日賣出, [10] 借券當日還券,
+      [11] 借券當日調整, [12] 借券當日餘額, [13] 次一營業日可借券賣出限額.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    if not isinstance(rows, list):
+        return out
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) < 14:
+            continue
+        code = str(row[0] or "").strip().upper()
+        if not code or not re.match(r"^[0-9A-Z]{4,6}$", code):
+            continue
+        prev_sh = _to_float(row[8])
+        sell_sh = _to_float(row[9])
+        ret_sh = _to_float(row[10])
+        bal_sh = _to_float(row[12])
+        lim_sh = _to_float(row[13])
+        if bal_sh is None and sell_sh is None:
+            continue
+        prev_lots = int(round(prev_sh / 1000.0)) if prev_sh is not None else None
+        sell_lots = int(round(sell_sh / 1000.0)) if sell_sh is not None else 0
+        ret_lots = int(round(ret_sh / 1000.0)) if ret_sh is not None else 0
+        bal_lots = int(round(bal_sh / 1000.0)) if bal_sh is not None else None
+        lim_lots = int(round(lim_sh / 1000.0)) if lim_sh is not None else None
+        net_chg = (
+            (bal_lots - prev_lots)
+            if (bal_lots is not None and prev_lots is not None)
+            else (sell_lots - ret_lots)
+        )
+        chg_pct = (
+            round(net_chg / prev_lots, 4)
+            if (prev_lots is not None and prev_lots > 0)
+            else None
+        )
+        out[code] = {
+            "sbl_prev_balance_lots": prev_lots,
+            "sbl_sell_lots": sell_lots,
+            "sbl_return_lots": ret_lots,
+            "sbl_balance_lots": bal_lots,
+            "sbl_net_change_lots": net_chg,
+            "sbl_balance_change_pct": chg_pct,
+            "sbl_next_limit_lots": lim_lots,
+        }
+    return out
+
+
+def parse_twse_sbl_twt93u(payload: Any) -> tuple[dict[str, dict[str, Any]], Optional[str]]:
+    """Parse TWSE RWD TWT93U JSON payload."""
+    if not isinstance(payload, dict) or str(payload.get("stat") or "").upper() != "OK":
+        return {}, None
+    dt_iso = _parse_roc_or_ad_date(str(payload.get("date") or ""))
+    return _parse_sbl_15col_rows(payload.get("data")), dt_iso
+
+
+def parse_tpex_sbl_rwd(payload: Any) -> tuple[dict[str, dict[str, Any]], Optional[str]]:
+    """Parse TPEx RWD margin/sbl JSON payload."""
+    if not isinstance(payload, dict) or str(payload.get("stat") or "").lower() != "ok":
+        return {}, None
+    dt_iso = _parse_roc_or_ad_date(str(payload.get("date") or ""))
+    tables = payload.get("tables")
+    if not isinstance(tables, list) or not tables:
+        return {}, dt_iso
+    t0 = tables[0]
+    if not isinstance(t0, dict):
+        return {}, dt_iso
+    return _parse_sbl_15col_rows(t0.get("data")), dt_iso
+
+
+def fetch_sbl_short_sales_map(
+    *,
+    cache: Optional[LocalDiskCache] = None,
+    timeout_sec: int = 12,
+    ttl_minutes: int = 240,
+) -> tuple[dict[str, dict[str, Any]], Optional[str], str]:
+    """Fetch full-market TWSE TWT93U + TPEx SBL short-sales balance (zero CAPTCHA, zero manual)."""
+    cache_key = "anti_trap_sbl_short_sales_v1"
+    if cache is not None:
+        cached = cache.get(cache_key, ttl_minutes=ttl_minutes)
+        if isinstance(cached, dict) and isinstance(cached.get("data"), dict):
+            return cached["data"], cached.get("date"), str(cached.get("source") or "cache")
+
+    session = create_tw_session()
+    merged: dict[str, dict[str, Any]] = {}
+    dates: list[str] = []
+    sources: list[str] = []
+
+    try:
+        r_tw = session.get(
+            TWSE_SBL_TWT93U_URL,
+            params={"response": "json"},
+            timeout=timeout_sec,
+            headers={"Referer": "https://www.twse.com.tw/"},
+        )
+        if r_tw.status_code == 200:
+            tw_map, tw_dt = parse_twse_sbl_twt93u(r_tw.json())
+            if tw_map:
+                merged.update(tw_map)
+                sources.append("twse_TWT93U")
+            if tw_dt:
+                dates.append(tw_dt)
+    except Exception:
+        pass
+
+    try:
+        r_tp = session.get(
+            TPEX_SBL_RWD_URL,
+            params={"response": "json"},
+            timeout=timeout_sec,
+            headers={"Referer": "https://www.tpex.org.tw/"},
+        )
+        if r_tp.status_code == 200:
+            tp_map, tp_dt = parse_tpex_sbl_rwd(r_tp.json())
+            if tp_map:
+                merged.update(tp_map)
+                sources.append("tpex_sbl")
+            if tp_dt:
+                dates.append(tp_dt)
+    except Exception:
+        pass
+
+    latest_dt = max(dates) if dates else None
+    src_str = "+".join(sources) if sources else "unavailable"
+    if cache is not None and merged:
+        cache.set(cache_key, {"data": merged, "date": latest_dt, "source": src_str})
+    return merged, latest_dt, src_str

@@ -124,6 +124,11 @@ def _convert_picks(
                 fake_foreign_suspected=bool(raw.anti_trap.fake_foreign_suspected) if raw.anti_trap else False,
                 blacklist_broker_dump=bool(raw.anti_trap.blacklist_broker_dump) if raw.anti_trap else False,
                 daytrade_pump_trace=bool(raw.anti_trap.daytrade_pump_trace) if raw.anti_trap else False,
+                insider_transfer_sell_lots=raw.anti_trap.insider_transfer_sell_lots if raw.anti_trap else None,
+                insider_transfer_alert=bool(raw.anti_trap.insider_transfer_alert) if raw.anti_trap else False,
+                sbl_balance_lots=raw.anti_trap.sbl_balance_lots if raw.anti_trap else None,
+                sbl_net_change_lots=raw.anti_trap.sbl_net_change_lots if raw.anti_trap else None,
+                sbl_short_surge=bool(raw.anti_trap.sbl_short_surge) if raw.anti_trap else False,
                 anti_trap=raw.anti_trap,
                 anti_pump_dump=dict(raw.anti_trap.anti_pump_dump) if raw.anti_trap else {},
             )
