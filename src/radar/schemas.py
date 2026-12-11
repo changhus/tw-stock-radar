@@ -4,12 +4,12 @@ from pydantic import BaseModel, Field
 
 MarketType = Literal["TW", "TWO"]
 HoldingMarketType = Literal["TW", "TWO", "US"]
-ActionType = Literal["分批低接", "續抱", "觀望", "減碼", "避開"]
+ActionType = Literal["分批低接", "續抱", "觀望", "減碼", "避開", "風控迴避"]
 ConfidenceType = Literal["高", "中", "低"]
 CredibilityType = Literal["官方", "已確認", "多方報導", "未證實"]
 RiskLevelType = Literal["low", "medium", "high"]
 SecurityCategoryType = Literal["stock", "etf", "bond_etf"]
-ScreenerActionType = Literal["建議加碼", "建議續抱", "趨勢觀察"]
+ScreenerActionType = Literal["建議加碼", "建議續抱", "趨勢觀察", "風控迴避"]
 
 # 三刀流（60 分 K）顏色固定不變：張飛 20MA 藍、關羽 60MA 綠、劉備 240MA 橘。
 # 台股 09:00–13:30 一天約 4 根完整 60 分 K 加一根 30 分鐘尾巴，

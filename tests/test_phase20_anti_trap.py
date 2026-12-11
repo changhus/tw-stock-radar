@@ -668,3 +668,38 @@ def test_main_run_daily_radar_has_no_undefined_symbols() -> None:
         {(n.lineno, n.id) for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in known}
     )
     assert missing == [], f"run_daily_radar 含未定義符號: {missing}"
+
+
+def test_dsa_bridge_accepts_blocked_risk_avoid_recommendation() -> None:
+    """回歸防線：遭 anti-trap BLOCK 降級為『風控迴避』的選股器標的不可觸發 Pydantic Literal ValidationError。"""
+    from radar.engines.dsa_bridge import build_dsa_bridge_export
+    from radar.schemas import MarketScreenerResult, ScreenerPick
+
+    at_blk = evaluate_anti_trap_risk(
+        code="6199",
+        risk_data_date="2026-12-11",
+        is_disposal=True,
+        margin_utilization_rate=0.5,
+        margin_5d_change=0.1,
+    )
+    assert at_blk.severity == "block"
+    pick = ScreenerPick(
+        code="6199",
+        name="天品",
+        market="TWO",
+        industry="其他",
+        recommendation="風控迴避",
+        score=20.0,
+        close=100.0,
+        risk_level="high",
+        anti_trap=at_blk,
+    )
+    sr = MarketScreenerResult(generated_at="2026-12-12 01:15", watch_picks=[pick])
+    bridge = build_dsa_bridge_export(
+        report_date="2026-12-12",
+        generated_at="2026-12-12 01:15",
+        screener_res=sr,
+    )
+    assert len(bridge.picks) == 1
+    assert bridge.picks[0].recommendation == "風控迴避"
+    assert bridge.picks[0].anti_trap_severity == "block"
