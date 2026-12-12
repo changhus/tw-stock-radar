@@ -242,7 +242,7 @@ def _render_scr_target_meta_html(
     bar_pct = min(100, max(12, int(round(math.log10(tm + 1.0) * 25.0)))) if tm > 0 else 0
     tm_txt = f"{tm_b:.2f}億" if tm > 0 else "–"
     tm_flag = (
-        ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:13px;">低量</span>'
+        ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:14.5px;">低量</span>'
         if (tm < 100.0 and vl < 1000)
         else ""
     )
@@ -2312,7 +2312,7 @@ a:hover {{ text-decoration: underline; }}
 .global-mkt-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }}
 @media (max-width: 1080px) {{ .global-mkt-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 @media (max-width: 560px) {{ .global-mkt-grid {{ grid-template-columns: 1fr; }} }}
-.mkt-sym-sub {{ font-size: 13px; font-weight: 500; opacity: 0.78; }}
+.mkt-sym-sub {{ font-size: 14.5px; font-weight: 500; opacity: 0.78; }}
 #global-markets .mkt-lbl {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 .btn.danger {{ color: var(--up); border-color: rgba(248,113,113,0.35); background: var(--up-soft); padding: 3px 10px; font-size: 15px; }}
 .quick-add-btn {{ padding: 3px 10px; font-size: 15px; }}
@@ -2499,7 +2499,7 @@ th.l, td.l {{ text-align: left; white-space: normal; }}
 th.th-sort, span.th-sort {{ cursor: pointer; user-select: none; transition: color 0.12s, background 0.12s; }}
 th.th-sort:hover, span.th-sort:hover {{ color: var(--accent-hi); background: var(--accent-soft); border-radius: 4px; }}
 th.th-sort.sort-active, span.th-sort.sort-active {{ color: var(--accent-hi); }}
-.sort-ind {{ display: inline-block; margin-left: 2px; font-size: 13px; opacity: 0.45; }}
+.sort-ind {{ display: inline-block; margin-left: 2px; font-size: 14.5px; opacity: 0.45; }}
 th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table {{ border-collapse: separate; border-spacing: 0; width: 100%; }}
 .radar-unified-table thead th {{ white-space: nowrap; padding: 6.5px 3.5px; font-size: 13.5px; font-weight: 700; color: var(--muted); background: var(--sub); border-top: 1px solid var(--border); border-bottom: 1.5px solid var(--border-strong); letter-spacing: 0.015em; }}
@@ -2508,22 +2508,22 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table tbody td {{ padding: 5.5px 3.5px; font-size: 14px; line-height: 1.24; vertical-align: middle; border-bottom: 1px solid var(--border); transition: background 0.12s ease; }}
 .radar-unified-table tbody tr:hover td {{ background: rgba(59,130,246,0.045); }}
 [data-theme="dark"] .radar-unified-table tbody tr:hover td {{ background: rgba(96,165,250,0.075); }}
-.radar-unified-table .badge {{ padding: 1px 5px; font-size: 13px; line-height: 1.38; font-weight: 600; white-space: nowrap; border-radius: 4px; letter-spacing: 0.01em; }}
+.radar-unified-table .badge {{ padding: 1px 5px; font-size: 14.5px; line-height: 1.38; font-weight: 600; white-space: nowrap; border-radius: 4px; letter-spacing: 0.01em; }}
 .radar-unified-table .blade-cell-wrap {{ display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; }}
 .radar-unified-table .blade-pill {{ white-space: nowrap; }}
-.radar-unified-table .blade-sub {{ font-size: 13px; padding: 0.5px 4px; }}
+.radar-unified-table .blade-sub {{ font-size: 14.5px; padding: 0.5px 4px; }}
 .radar-unified-table .px-main {{ font-weight: 700; font-size: 14.5px; color: var(--ink); letter-spacing: -0.01em; }}
-.radar-unified-table .code-sub {{ font-size: 13px; letter-spacing: 0.01em; }}
+.radar-unified-table .code-sub {{ font-size: 14.5px; letter-spacing: 0.01em; }}
 .radar-unified-table .rank-num {{ min-width: 19px; height: 19px; font-size: 13.5px; font-weight: 600; border-radius: 4px; }}
 .radar-unified-table .spark-frame {{ display: inline-flex; align-items: center; justify-content: center; padding: 1.5px 3px; border-radius: 5px; background: var(--sub); border: 1px solid var(--border); transition: border-color 0.12s ease; cursor: pointer; }}
 .radar-unified-table .spark-frame:hover {{ border-color: var(--accent-hi); }}
 .radar-unified-table .kline {{ width: 58px; height: 22px; display: block; }}
 .radar-unified-table td.tf-close {{ line-height: 1.18; }}
-.radar-unified-table .today-chg {{ font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; }}
-.radar-unified-table .uni-sub {{ font-size: 13px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }}
+.radar-unified-table .today-chg {{ font-size: 14.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }}
+.radar-unified-table .uni-sub {{ font-size: 14.5px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }}
 .radar-unified-table .wl-vol-track {{ width: 26px; height: 5px; }}
-.radar-unified-table .wl-cat-tag {{ max-width: 58px; padding: 0.5px 4.5px; font-size: 13px; border-radius: 4px; }}
-.radar-unified-table .wl-vol-txt {{ font-size: 13px; }}
+.radar-unified-table .wl-cat-tag {{ max-width: 58px; padding: 0.5px 4.5px; font-size: 14.5px; border-radius: 4px; }}
+.radar-unified-table .wl-vol-txt {{ font-size: 14.5px; }}
 .radar-unified-table .wl-meta-row {{ gap: 4px; margin-top: 2.5px; }}
 .radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 35px; min-width: 34px; text-align: center; padding-left: 2px; padding-right: 2px; }}
 .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 120px; max-width: 152px; white-space: normal; }}
@@ -2575,7 +2575,7 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
   .topbar-inner {{ padding: 10px 14px; }}
   main {{ padding: 16px 12px 56px; }}
   .panel {{ padding: 14px 12px; }}
-  .radar-unified-table thead th {{ padding: 5px 2px; font-size: 13px; }}
+  .radar-unified-table thead th {{ padding: 5px 2px; font-size: 14.5px; }}
   .radar-unified-table tbody td {{ padding: 4.5px 2px; font-size: 13.5px; }}
   .radar-unified-table .px-main {{ font-size: 14px; }}
   .radar-unified-table .kline {{ width: 46px; height: 20px; }}
@@ -2584,22 +2584,22 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
   .radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 32px; min-width: 30px; }}
   .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 104px; max-width: 130px; }}
   .radar-unified-table .wl-vol-track {{ width: 18px; }}
-  .radar-unified-table .wl-cat-tag {{ max-width: 48px; font-size: 13px; }}
-  .radar-unified-table .wl-vol-txt, .radar-unified-table .code-sub, .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 13px; }}
+  .radar-unified-table .wl-cat-tag {{ max-width: 48px; font-size: 14.5px; }}
+  .radar-unified-table .wl-vol-txt, .radar-unified-table .code-sub, .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 14.5px; }}
   .radar-unified-table th.col-px, .radar-unified-table td.tf-close, .radar-unified-table th.col-scr-px, .radar-unified-table td.col-scr-px {{ min-width: 50px; }}
   .radar-unified-table th.col-scr-yoy, .radar-unified-table td.col-scr-yoy {{ min-width: 50px; }}
   .radar-unified-table th.col-scr-val, .radar-unified-table td.col-scr-val {{ min-width: 60px; }}
   .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 104px; max-width: 142px; }}
   .radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 38px; font-size: 14px; }}
   .radar-unified-table th.col-blade, .radar-unified-table td.tf-blade, .radar-unified-table th.col-scr-blade, .radar-unified-table td.col-scr-blade {{ min-width: 78px; }}
-  .radar-unified-table .blade-pill {{ font-size: 13px; padding: 0.5px 4px; }}
-  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 82px; font-size: 13px; }}
+  .radar-unified-table .blade-pill {{ font-size: 14.5px; padding: 0.5px 4px; }}
+  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 82px; font-size: 14.5px; }}
   .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 88px; }}
   .radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ min-width: 62px; }}
-  .radar-unified-table .badge {{ font-size: 13px; padding: 0.5px 4px; }}
-  .radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 1.5px 4px; font-size: 13px; }}
-  .radar-unified-table .wl-sort-btn {{ padding: 1.5px 4px; font-size: 13px; min-width: 22px; }}
-  .scr-r-chip {{ font-size: 13px; padding: 0.5px 4px; }}
+  .radar-unified-table .badge {{ font-size: 14.5px; padding: 0.5px 4px; }}
+  .radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 1.5px 4px; font-size: 14.5px; }}
+  .radar-unified-table .wl-sort-btn {{ padding: 1.5px 4px; font-size: 14.5px; min-width: 22px; }}
+  .scr-r-chip {{ font-size: 14.5px; padding: 0.5px 4px; }}
   .uni-slim-bar, #master-tf-tabs {{ padding: 3px 7px; gap: 2.5px; }}
   .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 5px; font-size: 13.5px; }}
   .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 13.5px; }}
@@ -4261,7 +4261,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var tone = pct > 0 ? "up" : (pct < 0 ? "down" : "flat");
     var barPct = tmVal > 0 ? Math.min(100, Math.max(12, Math.round(Math.log10(tmVal + 1) * 25))) : 0;
     var tmTxt = tmVal > 0 ? (tmB.toFixed(2) + "億") : "–";
-    var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:13px;">低量</span>' : '';
+    var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:14.5px;">低量</span>' : '';
     var liqNote = (p.is_inst_liquid || tmVal >= 500 || vlVal >= 5000) ? "機構主流流動性" : "一般流動性";
     var volTip = "日成交額 " + tmB.toFixed(2) + " 億（約 " + Math.round(vlVal).toLocaleString() + " 張）｜" + liqNote + "｜配色依今日漲跌（紅漲／綠跌／灰平）";
     var tipInd = String(p.industry || primaryLbl || "").trim();
@@ -6208,9 +6208,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var hasKnife = (rv >= 1.5 && (sc < 50 || riskLvl === "high" || hasEsc));
     var hasWait = (sc >= 60 && rv < 1.5 && riskLvl !== "high" && !hasEsc);
     var hint = "";
-    if (hasGold) hint = '<div><span class="badge sig-gold" style="padding:0 4px;font-size:13px;">🎯黃金</span></div>';
-    else if (hasKnife) hint = '<div><span class="badge sig-knife" style="padding:0 4px;font-size:13px;">🔪接刀</span></div>';
-    else if (hasWait) hint = '<div><span class="badge sig-wait" style="padding:0 4px;font-size:13px;">⏳等拉回</span></div>';
+    if (hasGold) hint = '<div><span class="badge sig-gold" style="padding:0 4px;font-size:14.5px;">🎯黃金</span></div>';
+    else if (hasKnife) hint = '<div><span class="badge sig-knife" style="padding:0 4px;font-size:14.5px;">🔪接刀</span></div>';
+    else if (hasWait) hint = '<div><span class="badge sig-wait" style="padding:0 4px;font-size:14.5px;">⏳等拉回</span></div>';
     return rv.toFixed(2) + "x" + hint;
   }}
 
@@ -7789,7 +7789,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     tbody.innerHTML = realizedTrades.map(function(t, idx) {{
       var ev = evalRealizedJs(t);
       var holdDaysTxt = (ev.holdDays !== null) ? (" (" + ev.holdDays + "天)") : "";
-      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:13px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:14.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
       var cagrSub = (ev.cagrPct !== null) ? ('<div class="small">' + fmtCagrTagJs(ev.cagrPct, ev.holdDays) + '</div>') : '';
       var rowCls = (idx === pfRzEditingIdx) ? ' class="pf-editing-row"' : '';
       return '<tr' + rowCls + '>' +
@@ -7923,8 +7923,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var exitTxt = (ev.sellFee !== null && ev.sellTax !== null)
         ? ((ev.sellFee + ev.sellTax).toLocaleString() + '<div class="small dim">' + ev.sellFee + '+' + ev.sellTax + '</div>')
         : '<span class="dim">–</span>';
-      var giftTag = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 4px;font-size:13px;">🎁贈與</span>' : '';
-      var divTag = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:13px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var giftTag = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 4px;font-size:14.5px;">🎁贈與</span>' : '';
+      var divTag = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:14.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
       var rowCls = (idx === pfSellingIdx) ? ' class="pf-selling-row"' : ((idx === pfEditingIdx) ? ' class="pf-editing-row"' : '');
       return '<tr' + rowCls + '>' +
         '<td class="l mono">' + esc(l.buy_date) + (l.owner ? '<div class="small dim">' + esc(l.owner) + '</div>' : '') + '</td>' +
@@ -9199,7 +9199,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       st.rCnt++; st.rCost += ev.totalCost; st.rPnl += ev.pnl;
       if (activePfOwner !== "all" && ev.owner !== activePfOwner) return;
       var holdTxt = (ev.holdDays !== null) ? (" (" + ev.holdDays + "天)") : "";
-      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:13px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:14.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
       var cagrSub = (ev.cagrPct !== null) ? ('<div class="small">' + fmtCagrTagJs(ev.cagrPct, ev.holdDays) + '</div>') : '';
       rzHtml += '<tr>' +
         '<td class="l"><span class="badge accent">' + escHtml(ev.owner) + '</span><div class="mono small dim">' + escHtml(ev.buyDate) + ' → ' + escHtml(ev.sellDate) + holdTxt + '</div></td>' +

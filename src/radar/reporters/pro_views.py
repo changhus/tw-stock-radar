@@ -1173,7 +1173,7 @@ body.has-bottom-ticker .toast { bottom: 58px; }
 .twin-sim-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3b82f6, #10b981); }
 .twin-sim-fill.hi { background: linear-gradient(90deg, #f59e0b, #ef4444); }
 .twin-dim-mini { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
-.twin-dim-pill { font-size: 13px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--muted); border: 1px solid var(--border); }
+.twin-dim-pill { font-size: 14.5px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--muted); border: 1px solid var(--border); }
 .twin-cmp-table th.is-anchor, .twin-cmp-table td.is-anchor { background: var(--accent-soft); }
 """
 
