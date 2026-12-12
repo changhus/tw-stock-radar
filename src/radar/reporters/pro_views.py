@@ -1378,12 +1378,12 @@ PRO_VIEWS_JS = r"""
     var refLblY = refY + 4;
     var showRefLbl = (refLblY - hiY >= 13) && (loY - refLblY >= 13);
     var labels = [
-      '<text x="' + (w - padR + 4) + '" y="' + hiY + '" fill="var(--up)" font-size="11" font-family="var(--font-mono)">' + hi.toFixed(2) + '</text>',
-      showRefLbl ? ('<text x="' + (w - padR + 4) + '" y="' + refLblY.toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + ref.toFixed(2) + '</text>') : '',
-      '<text x="' + (w - padR + 4) + '" y="' + loY + '" fill="var(--down)" font-size="11" font-family="var(--font-mono)">' + lo.toFixed(2) + '</text>',
-      '<text x="' + padL + '" y="' + (h - 4) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml(bars[0][0]) + '</text>',
-      (h >= 120 ? ('<text x="' + (padL + plotW * 0.5 - 16).toFixed(1) + '" y="' + (h - 4) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml(bars[Math.floor(bars.length / 2)][0]) + '</text>') : ''),
-      '<text x="' + (padL + plotW - 34).toFixed(1) + '" y="' + (h - 4) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml(bars[bars.length - 1][0]) + '</text>'
+      '<text x="' + (w - padR + 4) + '" y="' + hiY + '" fill="var(--up)" font-size="13.5" font-family="var(--font-mono)">' + hi.toFixed(2) + '</text>',
+      showRefLbl ? ('<text x="' + (w - padR + 4) + '" y="' + refLblY.toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + ref.toFixed(2) + '</text>') : '',
+      '<text x="' + (w - padR + 4) + '" y="' + loY + '" fill="var(--down)" font-size="13.5" font-family="var(--font-mono)">' + lo.toFixed(2) + '</text>',
+      '<text x="' + padL + '" y="' + (h - 4) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml(bars[0][0]) + '</text>',
+      (h >= 120 ? ('<text x="' + (padL + plotW * 0.5 - 16).toFixed(1) + '" y="' + (h - 4) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml(bars[Math.floor(bars.length / 2)][0]) + '</text>') : ''),
+      '<text x="' + (padL + plotW - 34).toFixed(1) + '" y="' + (h - 4) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml(bars[bars.length - 1][0]) + '</text>'
     ];
     return '<svg viewBox="0 0 ' + w + ' ' + h + '" aria-label="Intraday 5m">' +
       '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + refY.toFixed(1) + '" y2="' + refY.toFixed(1) + '" stroke="var(--muted)" stroke-dasharray="3,3" stroke-width="1"/>' +
@@ -1546,7 +1546,7 @@ PRO_VIEWS_JS = r"""
         var gv = lo + (span * g / 4);
         var gy = yOf(gv);
         parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>');
-        parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
+        parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
       }
 
       // Volume Profile (horizontal price-volume bars on the right)
@@ -1574,7 +1574,7 @@ PRO_VIEWS_JS = r"""
         var pocPrice = lo + (pocBin + 0.5) * binSize;
         var pocY = yOf(pocPrice);
         parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + pocY.toFixed(1) + '" y2="' + pocY.toFixed(1) + '" stroke="var(--warn)" stroke-dasharray="4,3" stroke-width="1.1" stroke-opacity="0.7"/>');
-        parts.push('<text x="' + vpX + '" y="' + (padT - 4) + '" fill="var(--warn)" font-size="11" font-family="var(--font-mono)">分價量 POC ' + pocPrice.toFixed(1) + '</text>');
+        parts.push('<text x="' + vpX + '" y="' + (padT - 4) + '" fill="var(--warn)" font-size="13.5" font-family="var(--font-mono)">分價量 POC ' + pocPrice.toFixed(1) + '</text>');
       }
 
       // Candlesticks
@@ -1603,23 +1603,23 @@ PRO_VIEWS_JS = r"""
         drawMa(ma5All, "#38bdf8");
         drawMa(ma20All, "#fbbf24");
         drawMa(ma60All, "#c084fc");
-        parts.push('<text x="' + padL + '" y="' + (padT - 4) + '" font-size="11" font-family="var(--font-mono)" fill="#38bdf8">MA5</text>');
-        parts.push('<text x="' + (padL + 36) + '" y="' + (padT - 4) + '" font-size="11" font-family="var(--font-mono)" fill="#fbbf24">MA20</text>');
-        parts.push('<text x="' + (padL + 78) + '" y="' + (padT - 4) + '" font-size="11" font-family="var(--font-mono)" fill="#c084fc">MA60</text>');
+        parts.push('<text x="' + padL + '" y="' + (padT - 4) + '" font-size="13.5" font-family="var(--font-mono)" fill="#38bdf8">MA5</text>');
+        parts.push('<text x="' + (padL + 36) + '" y="' + (padT - 4) + '" font-size="13.5" font-family="var(--font-mono)" fill="#fbbf24">MA20</text>');
+        parts.push('<text x="' + (padL + 78) + '" y="' + (padT - 4) + '" font-size="13.5" font-family="var(--font-mono)" fill="#c084fc">MA60</text>');
       }
 
       // Period High / Low annotations
       var hx = padL + (hiIdx + 0.5) * step;
       var lx = padL + (loIdx + 0.5) * step;
-      parts.push('<text x="' + Math.min(padL + plotW - 60, Math.max(padL, hx - 22)).toFixed(1) + '" y="' + Math.max(padT + 10, yOf(ohlc[hiIdx][1]) - 4).toFixed(1) + '" fill="var(--up)" font-size="11" font-family="var(--font-mono)">高 ' + ohlc[hiIdx][1].toFixed(2) + '</text>');
-      parts.push('<text x="' + Math.min(padL + plotW - 60, Math.max(padL, lx - 22)).toFixed(1) + '" y="' + Math.min(H - padB - 2, yOf(ohlc[loIdx][2]) + 12).toFixed(1) + '" fill="var(--down)" font-size="11" font-family="var(--font-mono)">低 ' + ohlc[loIdx][2].toFixed(2) + '</text>');
+      parts.push('<text x="' + Math.min(padL + plotW - 60, Math.max(padL, hx - 22)).toFixed(1) + '" y="' + Math.max(padT + 10, yOf(ohlc[hiIdx][1]) - 4).toFixed(1) + '" fill="var(--up)" font-size="13.5" font-family="var(--font-mono)">高 ' + ohlc[hiIdx][1].toFixed(2) + '</text>');
+      parts.push('<text x="' + Math.min(padL + plotW - 60, Math.max(padL, lx - 22)).toFixed(1) + '" y="' + Math.min(H - padB - 2, yOf(ohlc[loIdx][2]) + 12).toFixed(1) + '" fill="var(--down)" font-size="13.5" font-family="var(--font-mono)">低 ' + ohlc[loIdx][2].toFixed(2) + '</text>');
 
       // X-axis date ticks (5 ticks)
       var tickN = Math.min(5, dates.length);
       for (var t = 0; t < tickN; t++) {
         var ti = Math.floor(t * (dates.length - 1) / Math.max(tickN - 1, 1));
         var tx = padL + (ti + 0.5) * step;
-        parts.push('<text x="' + Math.min(padL + plotW - 54, Math.max(padL, tx - 22)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml((dates[ti] || "").slice(5)) + '</text>');
+        parts.push('<text x="' + Math.min(padL + plotW - 54, Math.max(padL, tx - 22)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml((dates[ti] || "").slice(5)) + '</text>');
       }
 
       // Crosshair line + transparent hit overlay
@@ -2063,7 +2063,7 @@ PRO_VIEWS_JS = r"""
     for (var g = 0; g <= 4; g++) {
       var gv = lo + (span * g / 4), gy = yOf(gv);
       parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>');
-      parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
+      parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
     }
     var nBins = 18, bins = new Array(nBins).fill(0), binSize = span / nBins;
     for (var vi = 0; vi < ohlc.length; vi++) {
@@ -2080,7 +2080,7 @@ PRO_VIEWS_JS = r"""
       parts.push('<rect x="' + vpX + '" y="' + bTopY.toFixed(1) + '" width="' + bW.toFixed(1) + '" height="' + bH.toFixed(1) + '" fill="' + (isPoc ? "var(--warn)" : "var(--accent-hi)") + '" fill-opacity="' + (isPoc ? "0.75" : "0.35") + '" rx="1.5"/>');
     }
     var pocP = lo + (pocBin + 0.5) * binSize;
-    parts.push('<text x="' + vpX + '" y="' + (padT - 5) + '" fill="var(--warn)" font-size="11" font-family="var(--font-mono)">POC ' + pocP.toFixed(1) + '</text>');
+    parts.push('<text x="' + vpX + '" y="' + (padT - 5) + '" fill="var(--warn)" font-size="13.5" font-family="var(--font-mono)">POC ' + pocP.toFixed(1) + '</text>');
 
     for (var ci = 0; ci < ohlc.length; ci++) {
       var bar = ohlc[ci], cx = padL + (ci + 0.5) * step;
@@ -2095,15 +2095,15 @@ PRO_VIEWS_JS = r"""
       if (pts.length >= 2) parts.push('<polyline fill="none" stroke="' + color + '" stroke-width="1.4" points="' + pts.join(" ") + '"/>');
     }
     drawMa(ma5, "#38bdf8"); drawMa(ma20, "#fbbf24"); drawMa(ma60, "#c084fc");
-    parts.push('<text x="' + padL + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#38bdf8">MA5</text>');
-    parts.push('<text x="' + (padL + 36) + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#fbbf24">MA20</text>');
-    parts.push('<text x="' + (padL + 78) + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#c084fc">MA60</text>');
+    parts.push('<text x="' + padL + '" y="' + (padT - 5) + '" font-size="13.5" font-family="var(--font-mono)" fill="#38bdf8">MA5</text>');
+    parts.push('<text x="' + (padL + 36) + '" y="' + (padT - 5) + '" font-size="13.5" font-family="var(--font-mono)" fill="#fbbf24">MA20</text>');
+    parts.push('<text x="' + (padL + 78) + '" y="' + (padT - 5) + '" font-size="13.5" font-family="var(--font-mono)" fill="#c084fc">MA60</text>');
 
     var tickN = Math.min(6, dates.length);
     for (var t = 0; t < tickN; t++) {
       var ti = tickN === 1 ? 0 : Math.floor(t * (dates.length - 1) / (tickN - 1));
       var tx = padL + (ti + 0.5) * step;
-      parts.push('<text x="' + Math.min(padL + plotW - 56, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml((dates[ti] || "").slice(5)) + '</text>');
+      parts.push('<text x="' + Math.min(padL + plotW - 56, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml((dates[ti] || "").slice(5)) + '</text>');
     }
     var crossKId = uid + "-cross-k", crossMId = uid + "-cross-m", hitKId = uid + "-hit-k", hitMId = uid + "-hit-m", kSvgId = uid + "-k-svg", mSvgId = uid + "-m-svg";
     parts.push('<line id="' + crossKId + '" x1="-10" x2="-10" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
@@ -2118,9 +2118,9 @@ PRO_VIEWS_JS = r"""
       var midM = mPadT + mPlotH / 2, halfM = mPlotH / 2;
       var ms = [
         '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + midM.toFixed(1) + '" y2="' + midM.toFixed(1) + '" stroke="var(--border-strong)" stroke-width="1"/>',
-        '<text x="' + (padL + plotW + 5) + '" y="' + (mPadT + 9) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">+' + mMax.toFixed(2) + '</text>',
-        '<text x="' + (padL + plotW + 5) + '" y="' + (midM + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">0.00</text>',
-        '<text x="' + (padL + plotW + 5) + '" y="' + (mH - mPadB) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">-' + mMax.toFixed(2) + '</text>'
+        '<text x="' + (padL + plotW + 5) + '" y="' + (mPadT + 9) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">+' + mMax.toFixed(2) + '</text>',
+        '<text x="' + (padL + plotW + 5) + '" y="' + (midM + 4).toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">0.00</text>',
+        '<text x="' + (padL + plotW + 5) + '" y="' + (mH - mPadB) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">-' + mMax.toFixed(2) + '</text>'
       ];
       var dPts = [], sPts = [];
       for (var mi = 0; mi < macd.length; mi++) {
@@ -2211,7 +2211,7 @@ PRO_VIEWS_JS = r"""
     for (var g = 0; g <= 4; g++) {
       var gv = lo + (span * g / 4), gy = yOf(gv);
       parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>');
-      parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
+      parts.push('<text x="' + (padL + plotW + 5) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
     }
     for (var ci = 0; ci < ohlc.length; ci++) {
       var bar = ohlc[ci], cx = padL + (ci + 0.5) * step;
@@ -2226,14 +2226,14 @@ PRO_VIEWS_JS = r"""
       if (pts.length >= 2) parts.push('<polyline fill="none" stroke="' + color + '" stroke-width="1.6" points="' + pts.join(" ") + '"/>');
     }
     drawBladeMa(ma20, "#3B82F6"); drawBladeMa(ma60, "#22C55E"); drawBladeMa(ma240, "#F59E0B");
-    parts.push('<text x="' + padL + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#3B82F6">張飛20MA</text>');
-    parts.push('<text x="' + (padL + 76) + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#22C55E">關羽60MA</text>');
-    parts.push('<text x="' + (padL + 152) + '" y="' + (padT - 5) + '" font-size="11" font-family="var(--font-mono)" fill="#F59E0B">劉備240MA</text>');
+    parts.push('<text x="' + padL + '" y="' + (padT - 5) + '" font-size="13.5" font-family="var(--font-mono)" fill="#3B82F6">張飛20MA</text>');
+    parts.push('<text x="' + (padL + 76) + '" y="' + (padT - 5) + '" font-size="13.5" font-family="var(--font-mono)" fill="#22C55E">關羽60MA</text>');
+    parts.push('<text x="' + (padL + 152) + '" y="' + (padT - 5) + '" font-size="13.5" font-family="var(--font-mono)" fill="#F59E0B">劉備240MA</text>');
     var tickN = Math.min(6, dates.length);
     for (var t = 0; t < tickN; t++) {
       var ti = tickN === 1 ? 0 : Math.floor(t * (dates.length - 1) / (tickN - 1));
       var tx = padL + (ti + 0.5) * step;
-      parts.push('<text x="' + Math.min(padL + plotW - 56, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml((dates[ti] || "")) + '</text>');
+      parts.push('<text x="' + Math.min(padL + plotW - 56, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml((dates[ti] || "")) + '</text>');
     }
     var uid = "b60-" + code;
     parts.push('<line id="' + uid + '-cross" x1="-10" x2="-10" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
@@ -3450,14 +3450,14 @@ PRO_VIEWS_JS = r"""
     for (var g = 0; g <= 4; g++) {
       var gv = lo + (span * g / 4), gy = yOf(gv);
       parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>');
-      parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + gv.toFixed(digits) + suffix + '</text>');
+      parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + gv.toFixed(digits) + suffix + '</text>');
     }
     // Macro threshold lines (VIX 15/20/30, TNX 4.0/4.5, DXY 100/105)
     refs.forEach(function(rf) {
       if (rf.v >= lo && rf.v <= hi) {
         var ry = yOf(rf.v);
         parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '" stroke="' + rf.col + '" stroke-dasharray="4,4" stroke-width="1.2" opacity="0.7"/>');
-        parts.push('<text x="' + (padL + 6) + '" y="' + (ry - 4).toFixed(1) + '" fill="' + rf.col + '" font-size="11" font-family="var(--font-mono)">' + escHtml(rf.label) + '</text>');
+        parts.push('<text x="' + (padL + 6) + '" y="' + (ry - 4).toFixed(1) + '" fill="' + rf.col + '" font-size="13.5" font-family="var(--font-mono)">' + escHtml(rf.label) + '</text>');
       }
     });
 
@@ -3491,15 +3491,15 @@ PRO_VIEWS_JS = r"""
       if (pts.length >= 2) parts.push('<polyline fill="none" stroke="' + color + '" stroke-width="1.35" points="' + pts.join(" ") + '"/>');
     }
     drawMmMa(ma5Arr, "#38bdf8"); drawMmMa(ma20Arr, "#fbbf24"); drawMmMa(ma60Arr, "#c084fc");
-    parts.push('<text x="' + padL + '" y="' + (padT - 6) + '" font-size="11" font-family="var(--font-mono)" fill="#38bdf8">MA5</text>');
-    parts.push('<text x="' + (padL + 36) + '" y="' + (padT - 6) + '" font-size="11" font-family="var(--font-mono)" fill="#fbbf24">MA20</text>');
-    parts.push('<text x="' + (padL + 78) + '" y="' + (padT - 6) + '" font-size="11" font-family="var(--font-mono)" fill="#c084fc">MA60</text>');
+    parts.push('<text x="' + padL + '" y="' + (padT - 6) + '" font-size="13.5" font-family="var(--font-mono)" fill="#38bdf8">MA5</text>');
+    parts.push('<text x="' + (padL + 36) + '" y="' + (padT - 6) + '" font-size="13.5" font-family="var(--font-mono)" fill="#fbbf24">MA20</text>');
+    parts.push('<text x="' + (padL + 78) + '" y="' + (padT - 6) + '" font-size="13.5" font-family="var(--font-mono)" fill="#c084fc">MA60</text>');
 
     var tickN = Math.min(6, dates.length);
     for (var t = 0; t < tickN; t++) {
       var ti = tickN === 1 ? 0 : Math.floor(t * (dates.length - 1) / (tickN - 1));
       var tx = padL + (ti + 0.5) * step;
-      parts.push('<text x="' + Math.min(padL + plotW - 56, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">' + escHtml((dates[ti] || "").slice(5)) + '</text>');
+      parts.push('<text x="' + Math.min(padL + plotW - 56, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 5) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml((dates[ti] || "").slice(5)) + '</text>');
     }
     parts.push('<line id="mm-cross-k" x1="-10" x2="-10" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
     parts.push('<rect id="mm-hit-k" x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="transparent" style="cursor:crosshair;"/>');
@@ -3538,9 +3538,9 @@ PRO_VIEWS_JS = r"""
       var midM = mPadT + mPlotH / 2, halfM = mPlotH / 2;
       var ms = [
         '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + midM.toFixed(1) + '" y2="' + midM.toFixed(1) + '" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>',
-        '<text x="' + (padL + plotW + 6) + '" y="' + (mPadT + 9) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">+' + mMax.toFixed(2) + '</text>',
-        '<text x="' + (padL + plotW + 6) + '" y="' + (midM + 4).toFixed(1) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">0.00</text>',
-        '<text x="' + (padL + plotW + 6) + '" y="' + (mH - mPadB) + '" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">-' + mMax.toFixed(2) + '</text>'
+        '<text x="' + (padL + plotW + 6) + '" y="' + (mPadT + 9) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">+' + mMax.toFixed(2) + '</text>',
+        '<text x="' + (padL + plotW + 6) + '" y="' + (midM + 4).toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">0.00</text>',
+        '<text x="' + (padL + plotW + 6) + '" y="' + (mH - mPadB) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">-' + mMax.toFixed(2) + '</text>'
       ];
       var dPts = [], sPts = [];
       for (var mi = 0; mi < macd.length; mi++) {
