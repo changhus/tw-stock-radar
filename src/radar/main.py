@@ -43,6 +43,7 @@ from radar.engines.technicals import build_60m_chart, compute_technicals, comput
 from radar.fetchers.anti_trap_data import (
     fetch_blacklist_broker_hits_map,
     fetch_daytrade_shares_map,
+    fetch_daytrade_shares_map_with_dates,
     fetch_daytrade_shares_map_with_status,
     fetch_director_pledge_map,
     fetch_insider_transfer_map,
@@ -50,6 +51,7 @@ from radar.fetchers.anti_trap_data import (
     fetch_paid_in_capital_map_with_status,
     fetch_sbl_short_sales_map,
 )
+from radar.fetchers.tw_calendar import latest_tw_trading_day
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.chips import ChipsFetcher
 from radar.fetchers.fundamentals import RevenueFetcher
@@ -595,8 +597,16 @@ def run_daily_radar(
     all_market_rows = []
     twse_all_closes: dict[str, float] = {}
     market_price_map: dict[str, float] = {k: v[0] for k, v in known_price_map.items()}
-    trade_dates = [r.tech.date for r in records if r.tech is not None]
-    latest_tdate = max(trade_dates) if trade_dates else datetime.date.today().strftime("%Y-%m-%d")
+    # STK-04 R-12: pick modal valid trade date (<= today) so a single outlier/future bar never hijacks global trade_date
+    today_iso_guard = datetime.date.today().isoformat()
+    trade_dates = [r.tech.date for r in records if r.tech is not None and r.tech.date and r.tech.date <= today_iso_guard]
+    if trade_dates:
+        from collections import Counter
+
+        _td_counts = Counter(trade_dates)
+        latest_tdate = max(_td_counts.items(), key=lambda kv: (kv[1], kv[0]))[0]
+    else:
+        latest_tdate = latest_tw_trading_day(datetime.date.today()).isoformat()
 
     if not skip_screener and bool(scr_cfg.get("enabled", True)):
         try:
@@ -737,6 +747,7 @@ def run_daily_radar(
                     seen_tech.add(cu)
                     tech_targets.append((pk.code, pk.market))
 
+                scr_vol5_map: dict[str, int] = {}
                 if tech_targets:
                     batch_ohlc = fetch_batch_ohlc_history(
                         tech_targets,
@@ -755,6 +766,9 @@ def run_daily_radar(
                         mc_b = pack_b.get("macd_20d")
                         if isinstance(mc_b, list) and mc_b:
                             scr_macd_map[cu_b] = mc_b
+                        v5_b = pack_b.get("volume_5d_lots")
+                        if isinstance(v5_b, (int, float)) and int(v5_b) > 0:
+                            scr_vol5_map[cu_b] = int(v5_b)
 
                 if price_hist_map:
                     screener_res = apply_technical_audit_to_screener(
@@ -817,6 +831,8 @@ def run_daily_radar(
                             upd["kline_20d"] = scr_kline_map[cu_p]
                         if cu_p in scr_macd_map:
                             upd["macd_20d"] = scr_macd_map[cu_p]
+                        if cu_p in scr_vol5_map:
+                            upd["volume_5d_lots"] = scr_vol5_map[cu_p]
                         out_b.append(pk.model_copy(update=upd) if upd else pk)
                     return out_b
 
@@ -938,24 +954,37 @@ def run_daily_radar(
     except Exception as exc:
         print(f"  -> 波波操標籤略過（{exc}）")
 
-    # 2.1d 反養套殺籌碼風控（v2.0＋STK-02 分段 try 與來源健康狀態，禁 fail-open）
+    # 2.1d 反養套殺籌碼風控（v2.0＋STK-02/04 分段 try 與來源健康狀態，禁 fail-open）
     anti_trap_by_code: dict[str, dict[str, object]] = {}
-    anti_trap_status: str = "ok"
+    anti_trap_status: str = "disabled"
     anti_trap_source_status: dict[str, dict[str, object]] = {}
     anti_trap_cfg = anti_trap_config_from_settings(settings)
-    if bool(anti_trap_cfg.get("enabled", True)):
+    try:
+        latest_tdate_obj: Optional[datetime.date] = datetime.date.fromisoformat(latest_tdate[:10]) if latest_tdate else None
+    except ValueError:
+        latest_tdate_obj = None
+    if not bool(anti_trap_cfg.get("enabled", True)):
+        # Pusen P0 residue #3: disabled risk engine MUST be fail-visible ("disabled"), NEVER "ok"
+        anti_trap_status = "disabled"
+        anti_trap_source_status["config"] = {"status": "disabled", "reason": "anti_trap disabled by config"}
+        print("  -> [STK-04] 反養套殺風控已由設定停用（anti_trap_status=disabled，fail-visible）")
+    else:
+        anti_trap_status = "ok"
         # --- 逐源獨立抓取（單一子來源例外絕不跳過其餘風控規則）---
         notice_5d_map: dict[str, int] = {}
         notice_10d_map: dict[str, int] = {}
         notice_reasons_map: dict[str, list[str]] = {}
-        notice_latest_dt: Optional[str] = latest_tdate or None
+        notice_latest_dt: Optional[str] = None
         disposal_set_at: set[str] = set()
         notice_set_at: set[str] = set()
         try:
+            # STK-04 R-03: align regulatory window to data latest_tdate (not system today)
+            if latest_tdate_obj is not None:
+                regulatory_fetcher.ensure_loaded(ref_date=latest_tdate_obj)
             notice_5d_map = regulatory_fetcher.get_all_notice_counts_5d()
             notice_10d_map = regulatory_fetcher.get_all_notice_counts_10d()
             notice_reasons_map = regulatory_fetcher.get_all_notice_reasons()
-            notice_latest_dt = regulatory_fetcher.get_notice_latest_date() or latest_tdate
+            notice_latest_dt = regulatory_fetcher.get_notice_latest_date()
             disposal_set_at = {a.code.upper() for a in regulatory_fetcher.get_stock_disposals()}
             notice_set_at = {a.code.upper() for a in regulatory_fetcher.get_stock_notices()}
             reg_health = regulatory_fetcher.get_health_status() if hasattr(regulatory_fetcher, "get_health_status") else {"status": "ok", "missing": []}
@@ -1010,9 +1039,13 @@ def run_daily_radar(
             anti_trap_source_status["capital"] = {"status": "unavailable", "error": str(exc)}
 
         daytrade_shares_map: dict[str, int] = {}
+        daytrade_dates_map: dict[str, str] = {}
         daytrade_src = "unavailable"
         try:
-            daytrade_shares_map, daytrade_src = fetch_daytrade_shares_map_with_status(cache=cache)
+            daytrade_shares_map, daytrade_dates_map, daytrade_src = fetch_daytrade_shares_map_with_dates(
+                cache=cache,
+                ref_date=latest_tdate_obj,
+            )
             dt_st = "ok" if (daytrade_src.startswith("live(") or daytrade_src == "cached") else ("partial" if daytrade_src.startswith("partial(") else "unavailable")
             anti_trap_source_status["daytrade"] = {"status": dt_st, "detail": daytrade_src, "count": len(daytrade_shares_map)}
         except Exception as exc:
@@ -1055,7 +1088,9 @@ def run_daily_radar(
                 }
                 all_chk_codes = [rec_v.item.code.upper() for rec_v in records]
                 if screener_res is not None:
-                    for pk_v in list(screener_res.add_picks) + list(screener_res.hold_picks) + list(screener_res.watch_picks):
+                    # STK-04 R-08: include industry_top_picks in D2 manual CSV target list too
+                    ind_picks_all = [pk_i for v_i in (screener_res.industry_top_picks or {}).values() for pk_i in v_i]
+                    for pk_v in list(screener_res.add_picks) + list(screener_res.hold_picks) + list(screener_res.watch_picks) + ind_picks_all:
                         all_chk_codes.append(pk_v.code.upper())
                         if pk_v.volume_lots > 0:
                             vol_lots_map.setdefault(pk_v.code.upper(), int(pk_v.volume_lots))
@@ -1065,6 +1100,7 @@ def run_daily_radar(
                     volume_lots_by_code=vol_lots_map,
                     manual_brokers_dir=manual_dir,
                     cache=cache,
+                    ref_date=latest_tdate_obj,
                     max_queries=len(all_chk_codes),
                 )
             anti_trap_source_status["manual_brokers"] = {"status": "ok", "detail": broker_src, "count": len(broker_hits_map)}
@@ -1072,13 +1108,13 @@ def run_daily_radar(
             print(f"  -> [STK-02] 分點 CSV 來源異常（{exc}），其餘風控續跑")
             anti_trap_source_status["manual_brokers"] = {"status": "unavailable", "error": str(exc)}
 
-        # 彙整 anti_trap_status（處置/注意為關鍵否決源；任一輔助源異常則為 partial）
+        # 彙整 anti_trap_status（處置/注意為關鍵否決源；任一輔助源異常含 manual_brokers 則為 partial，Pusen P0 residue #4）
         reg_status_val = str((anti_trap_source_status.get("regulatory") or {}).get("status") or "unavailable")
         if reg_status_val == "unavailable":
             anti_trap_status = "unavailable"
         elif reg_status_val == "partial" or any(
             str((anti_trap_source_status.get(k) or {}).get("status") or "ok") != "ok"
-            for k in ("margin", "pledge", "capital", "daytrade", "insider_transfer", "sbl")
+            for k in ("margin", "pledge", "capital", "daytrade", "insider_transfer", "sbl", "manual_brokers")
         ):
             anti_trap_status = "partial"
         else:
@@ -1110,10 +1146,9 @@ def run_daily_radar(
                     vol_5d_lots: Optional[int] = None
                     o_px = h_px = l_px = c_px = prev_c_px = None
                     if rec.tech is not None:
+                        # STK-04 R-05: never fabricate 5-day volume from today*5; only accept real 5-day volume/ma5
                         if rec.tech.vol_ma5_lots and rec.tech.vol_ma5_lots > 0:
                             vol_5d_lots = int(round(rec.tech.vol_ma5_lots * 5))
-                        elif v_lots > 0:
-                            vol_5d_lots = v_lots * 5
                         c_px = rec.tech.close
                         if rec.tech.pct_change is not None and rec.tech.close > 0:
                             denom_pc = 1.0 + (rec.tech.pct_change / 100.0)
@@ -1132,7 +1167,10 @@ def run_daily_radar(
                         if v5_sum > 0:
                             vol_5d_lots = v5_sum
 
-                    dt_sh = daytrade_shares_map.get(cu)
+                    # STK-04 R-06: only evaluate D3 when daytrade date matches stock bar date (no cross-day mixing)
+                    rec_bar_date = (rec.tech.date[:10] if (rec.tech is not None and rec.tech.date) else latest_tdate)
+                    dt_code_date = daytrade_dates_map.get(cu)
+                    dt_sh = daytrade_shares_map.get(cu) if (not dt_code_date or not rec_bar_date or dt_code_date == rec_bar_date) else None
                     bh = broker_hits_map.get(cu) or {}
                     ins_info = insider_transfer_map.get(cu) if isinstance(insider_transfer_map.get(cu), dict) else {}
                     sbl_info = sbl_map.get(cu) if isinstance(sbl_map.get(cu), dict) else {}
@@ -1158,8 +1196,8 @@ def run_daily_radar(
                         related_pledge_ratio=pl_info.get("related_pledge_ratio"),
                         chairman_related_pledge_ratio=pl_info.get("chairman_related_pledge_ratio"),
                         pledge_month=pl_info.get("pledge_month") or (pledge_month_opt if pl_info else None),
-                        foreign_5d_lots=int(rec.chips.foreign_5d_lots) if rec.chips else 0,
-                        trust_5d_lots=int(rec.chips.trust_5d_lots) if rec.chips else 0,
+                        foreign_5d_lots=(int(rec.chips.foreign_5d_lots) if (rec.chips and getattr(rec.chips, "has_full_5d", True)) else None),
+                        trust_5d_lots=(int(rec.chips.trust_5d_lots) if (rec.chips and getattr(rec.chips, "has_full_5d", True)) else None),
                         volume_5d_lots=vol_5d_lots,
                         paid_in_capital_ntd=cap_info.get("paid_in_ntd"),
                         issued_lots=cap_info.get("issued_lots"),
@@ -1245,11 +1283,10 @@ def run_daily_radar(
                         anti_trap_status = "partial"
 
             if screener_res is not None:
-                scr_trap_warn = 0
-                scr_trap_block = 0
+                scr_trap_warn_codes: set[str] = set()
+                scr_trap_block_codes: set[str] = set()
 
                 def _apply_anti_trap_picks(picks_list: list) -> list:
-                    nonlocal scr_trap_warn, scr_trap_block
                     out_p = []
                     for pk in picks_list:
                         cu_p = pk.code.upper()
@@ -1259,8 +1296,12 @@ def run_daily_radar(
                             m_util_p = normalize_tpex_margin_utilization(m_s.margin_utilization_pct) if m_s is not None else None
                             pl_p = pledge_map.get(cu_p) if isinstance(pledge_map.get(cu_p), dict) else {}
                             cap_p = capital_map.get(cu_p) if isinstance(capital_map.get(cu_p), dict) else {}
-                            dt_sh_p = daytrade_shares_map.get(cu_p)
+                            dt_code_d_p = daytrade_dates_map.get(cu_p)
+                            dt_sh_p = daytrade_shares_map.get(cu_p) if (not dt_code_d_p or not latest_tdate or dt_code_d_p == latest_tdate) else None
                             v_p = int(pk.volume_lots or 0)
+                            # STK-04 R-05: NEVER fabricate volume_5d_lots as v_p * 5; use real 5-day volume sum or None
+                            pk_vol5 = getattr(pk, "volume_5d_lots", None)
+                            real_vol5_p = int(pk_vol5) if (pk_vol5 is not None and int(pk_vol5) > 0) else None
                             o_p = h_p = l_p = c_p = prev_c_p = None
                             if pk.kline_20d:
                                 lb = pk.kline_20d[-1]
@@ -1278,6 +1319,7 @@ def run_daily_radar(
                             pk_is_not = (cu_p in notice_set_at)
                             n5_p = notice_5d_map.get(cu_p, 1 if pk_is_not else 0)
                             n10_p = max(n5_p, notice_10d_map.get(cu_p, n5_p))
+                            has_5d_chips_p = (int(getattr(pk, "chips_days", 5) or 0) >= 5) or (getattr(pk, "chips_days", 0) == 0 and (pk.foreign_5d_lots != 0 or pk.trust_5d_lots != 0))
                             at_p = evaluate_anti_trap_risk(
                                 code=cu_p,
                                 risk_data_date=latest_tdate or None,
@@ -1296,9 +1338,9 @@ def run_daily_radar(
                                 related_pledge_ratio=pl_p.get("related_pledge_ratio"),
                                 chairman_related_pledge_ratio=pl_p.get("chairman_related_pledge_ratio"),
                                 pledge_month=pl_p.get("pledge_month") or (pledge_month_opt if pl_p else None),
-                                foreign_5d_lots=int(pk.foreign_5d_lots or 0),
-                                trust_5d_lots=int(pk.trust_5d_lots or 0),
-                                volume_5d_lots=(v_p * 5) if v_p > 0 else None,
+                                foreign_5d_lots=int(pk.foreign_5d_lots or 0) if has_5d_chips_p else None,
+                                trust_5d_lots=int(pk.trust_5d_lots or 0) if has_5d_chips_p else None,
+                                volume_5d_lots=real_vol5_p,
                                 paid_in_capital_ntd=cap_p.get("paid_in_ntd"),
                                 issued_lots=cap_p.get("issued_lots"),
                                 blacklist_broker_dump=bool(bh_p.get("is_broker_dump")),
@@ -1328,10 +1370,11 @@ def run_daily_radar(
                             at_obj_by_code[cu_p] = at_p
                         sc_p = f"{cu_p}.{pk.market}"
                         anti_trap_by_code[sc_p] = at_p.model_dump()
+                        # STK-04 R-13: deduplicate warn/block counts by code across add/hold/watch/industry
                         if at_p.severity == "block":
-                            scr_trap_block += 1
+                            scr_trap_block_codes.add(cu_p)
                         elif at_p.severity == "warn":
-                            scr_trap_warn += 1
+                            scr_trap_warn_codes.add(cu_p)
                         _strip_pk_keys = {"5add", "long", "pullback"} if at_p.severity == "block" else set()
                         new_tags = [
                             t for t in (pk.sig_tags or [])
@@ -1384,17 +1427,28 @@ def run_daily_radar(
                     reverse=True,
                 )
                 _watch_clean = sorted(_watch_raw + _blocked_demoted, key=lambda x: x.score, reverse=True)
+                # STK-04 R-13: exclude BLOCK stocks from industry_top_picks consistently with add/hold
                 screener_res = screener_res.model_copy(
                     update={
                         "add_picks": _add_clean,
                         "hold_picks": _hold_clean,
                         "watch_picks": _watch_clean,
                         "industry_top_picks": {
-                            k_ind: sorted(_apply_anti_trap_picks(v_list), key=lambda x: x.score, reverse=True)
+                            k_ind: sorted(
+                                [
+                                    p_ind
+                                    for p_ind in _apply_anti_trap_picks(v_list)
+                                    if not (p_ind.anti_trap is not None and p_ind.anti_trap.severity == "block")
+                                ],
+                                key=lambda x: x.score,
+                                reverse=True,
+                            )
                             for k_ind, v_list in (screener_res.industry_top_picks or {}).items()
                         },
                     }
                 )
+                scr_trap_warn = len(scr_trap_warn_codes)
+                scr_trap_block = len(scr_trap_block_codes)
             print(
                 f"  -> 反養套殺風控 v2.0 完成（狀態={anti_trap_status}｜董監質押 {pledge_src} [{pledge_month_opt or '無月'}] / 股本 {len(capital_map)} 家 / "
                 f"內部人申讓 {insider_src} ({len(insider_transfer_map)} 家) / 借券賣出 {sbl_src} ({len(sbl_map)} 家) / 分點 {broker_src}"
@@ -1593,10 +1647,13 @@ def run_daily_radar(
                 disposal_codes=disposal_codes,
                 notice_codes=notice_codes,
             )
-            if anti_trap_status == "unavailable":
+            # Pusen P0 residues #2 & #3 + OPS-02: only explicit anti_trap_status == "ok" allows buy_list
+            if anti_trap_status != "ok":
                 buy_list = []
                 _notes_upd = list(screener_res.notes or [])
-                _notes_upd.append("⚠️ [STK-02] 反養套殺關鍵風控（處置/注意）不可用，已清空一鍵買進清單防 fail-open")
+                _notes_upd.append(
+                    f"⚠️ [STK-04] 反養套殺風控狀態為 {anti_trap_status}（非 ok），已清空一鍵買進清單防 fail-open"
+                )
                 screener_res = screener_res.model_copy(
                     update={"buy_list": buy_list, "sell_list": sell_list, "notes": _notes_upd}
                 )

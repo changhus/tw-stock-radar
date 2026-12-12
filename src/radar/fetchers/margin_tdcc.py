@@ -88,11 +88,11 @@ def parse_twse_margin_rows(
             latest_date=dt,
             margin_balance=m_today,
             margin_change_1d=m_chg,
-            margin_change_5d=m_chg,
+            margin_change_5d=None,
             margin_utilization_pct=util,
             short_balance=s_today,
             short_change_1d=s_chg,
-            short_change_5d=s_chg,
+            short_change_5d=None,
             short_margin_ratio_pct=sm_ratio,
             daily_records=[rec],
         )
@@ -133,11 +133,11 @@ def parse_tpex_margin_rows(rows: list[dict[str, Any]]) -> dict[str, MarginSnapsh
             latest_date=dt,
             margin_balance=m_today,
             margin_change_1d=m_chg,
-            margin_change_5d=m_chg,
+            margin_change_5d=None,
             margin_utilization_pct=round(util, 2) if util is not None else None,
             short_balance=s_today,
             short_change_1d=s_chg,
-            short_change_5d=s_chg,
+            short_change_5d=None,
             short_margin_ratio_pct=sm_ratio,
             daily_records=[rec],
         )
@@ -312,19 +312,24 @@ class MarginFetcher:
         每日將今日全市場餘額快照存一份 `margin_bal_snap_YYYY-MM-DD`，並與 5~9 日曆天前
         最近的歷史快照比對；若無歷史基準則回傳空值（絕不編造）。
         """
+        from radar.fetchers.tw_calendar import latest_tw_trading_day, subtract_tw_trading_days
+
         full_map = self.get_full_market_margin_map(ref_date=ref_date)
-        today_str = (ref_date or datetime.date.today().isoformat())[:10]
-        cur_bal = {c: int(s.margin_balance or 0) for c, s in full_map.items() if (s.margin_balance or 0) > 0}
+        # STK-04 R-07: key snapshot by actual margin latest_date when available, keep zero-balance entries, use trading-day lookback
+        actual_dates = [s.latest_date[:10] for s in full_map.values() if s.latest_date]
+        today_str = (max(actual_dates) if actual_dates else (ref_date or latest_tw_trading_day(datetime.date.today()).isoformat()))[:10]
+        cur_bal = {c: int(s.margin_balance or 0) for c, s in full_map.items() if s.margin_balance is not None}
         if self.cache is not None and cur_bal:
             self.cache.set(f"margin_bal_snap_{today_str}", cur_bal)
             try:
                 base_day = datetime.date.fromisoformat(today_str)
             except ValueError:
-                base_day = datetime.date.today()
+                base_day = latest_tw_trading_day(datetime.date.today())
             prev_bal: Optional[dict[str, Any]] = None
-            for offset in (7, 6, 8, 5, 9, 4):
-                cand_d = (base_day - datetime.timedelta(days=offset)).isoformat()
-                snap = self.cache.get(f"margin_bal_snap_{cand_d}", ttl_minutes=60 * 24 * 15)
+            # Target T-5 trading days (6 inclusive trading days), then ±1 trading day fallback
+            for td_span in (6, 5, 7, 4, 8):
+                cand_d = subtract_tw_trading_days(base_day, td_span).isoformat()
+                snap = self.cache.get(f"margin_bal_snap_{cand_d}", ttl_minutes=60 * 24 * 20)
                 if isinstance(snap, dict) and snap:
                     prev_bal = snap
                     break

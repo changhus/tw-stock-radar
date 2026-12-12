@@ -4,6 +4,7 @@ import re
 from typing import Any, Optional, Sequence
 from radar.fetchers.cache import LocalDiskCache
 from radar.fetchers.http_client import create_tw_session
+from radar.fetchers.tw_calendar import latest_tw_trading_day, subtract_tw_trading_days
 from radar.schemas import MarketType, RegulatoryAlertItem
 
 TWSE_RWD_PUNISH_URL = "https://www.twse.com.tw/rwd/zh/announcement/punish"
@@ -38,14 +39,35 @@ def parse_roc_date(raw: str) -> Optional[datetime.date]:
 
 
 def parse_disposal_period(raw_period: str) -> tuple[Optional[datetime.date], Optional[datetime.date]]:
-    """解析處置起迄期間（例：115/11/24～115/11/30 或 1151127~1151203）。"""
+    """解析處置起迄期間（支援 ROC 115/11/24～115/11/30、1151127~1151203 及 ISO 2026-11-24~2026-11-30）。"""
     txt = str(raw_period or "").strip()
-    parts = re.split(r"[～~\-－至]+", txt)
+    if not txt:
+        return None, None
+    # STK-04 R-04: split on explicit range separators first so ISO hyphens (2026-11-24) are never shredded
+    parts = re.split(r"\s*[～~－至]+\s*|\s+-\s+", txt)
+    if len(parts) < 2 and not re.search(r"\d{4}-\d{1,2}-\d{1,2}", txt):
+        parts = re.split(r"\s*-\s*", txt)
     if len(parts) >= 2:
         d1 = parse_roc_date(parts[0].strip())
         d2 = parse_roc_date(parts[1].strip())
         return d1, d2
     return None, None
+
+
+def _is_disposal_active_on(
+    d_start: Optional[datetime.date],
+    d_end: Optional[datetime.date],
+    ref_date: datetime.date,
+) -> tuple[bool, bool]:
+    """Return `(is_active, parse_unknown)` strictly enforcing `d_start <= ref_date <= d_end` (STK-04 R-04)."""
+    if d_start is not None and d_end is not None:
+        return (d_start <= ref_date <= d_end), False
+    if d_end is not None:
+        return (ref_date <= d_end), False
+    if d_start is not None:
+        return (d_start <= ref_date), False
+    # Unparseable period: never silently mark active forever; surface parse_unknown for visibility
+    return False, True
 
 
 def is_security_non_warrant(code: str) -> bool:
@@ -95,7 +117,9 @@ def normalize_twse_rwd_punish(
         if not code:
             continue
         d_start, d_end = parse_disposal_period(period_raw)
-        is_active = (d_end is None) or (d_end >= ref_date)
+        is_active, parse_unknown = _is_disposal_active_on(d_start, d_end, ref_date)
+        if parse_unknown:
+            measures = f"{measures}（處置期間解析失敗）".strip()
         period_fmt = (
             f"{d_start.isoformat()} ~ {d_end.isoformat()}"
             if (d_start and d_end)
@@ -133,7 +157,9 @@ def normalize_twse_openapi_punish(
         ann_d = parse_roc_date(str(row.get("Date") or ""))
         period_raw = str(row.get("DispositionPeriod") or "").strip()
         d_start, d_end = parse_disposal_period(period_raw)
-        is_active = (d_end is None) or (d_end >= ref_date)
+        is_active, parse_unknown = _is_disposal_active_on(d_start, d_end, ref_date)
+        if parse_unknown:
+            measures = f"{measures}（處置期間解析失敗）".strip()
         period_fmt = (
             f"{d_start.isoformat()} ~ {d_end.isoformat()}"
             if (d_start and d_end)
@@ -171,7 +197,9 @@ def normalize_tpex_disposal(
         ann_d = parse_roc_date(str(row.get("Date") or ""))
         period_raw = str(row.get("DispositionPeriod") or "").strip()
         d_start, d_end = parse_disposal_period(period_raw)
-        is_active = (d_end is None) or (d_end >= ref_date)
+        is_active, parse_unknown = _is_disposal_active_on(d_start, d_end, ref_date)
+        if parse_unknown:
+            measures = f"{measures}（處置期間解析失敗）".strip()
         period_fmt = (
             f"{d_start.isoformat()} ~ {d_end.isoformat()}"
             if (d_start and d_end)
@@ -277,14 +305,8 @@ def extract_notice_clauses(reason_text: str) -> list[str]:
 
 
 def _subtract_weekdays(ref: datetime.date, trading_days: int) -> datetime.date:
-    """Count back `trading_days - 1` weekdays from `ref` (so 5 trading days on Wed 12/09 -> Thu 12/03)."""
-    cur = ref
-    steps = max(0, int(trading_days) - 1)
-    while steps > 0:
-        cur -= datetime.timedelta(days=1)
-        if cur.weekday() < 5:
-            steps -= 1
-    return cur
+    """Count back `trading_days - 1` Taiwan trading days from `ref` (skipping weekends & TW market holidays, STK-04 R-03)."""
+    return subtract_tw_trading_days(ref, trading_days)
 
 
 def compute_notice_counts_window(
@@ -425,18 +447,18 @@ class RegulatoryAlertFetcher:
             return None
 
     def ensure_loaded(self, ref_date: Optional[datetime.date] = None, *, force_retry: bool = False) -> None:
+        req_ref = ref_date
         if self._loaded and not force_retry:
-            return
-        if not force_retry and self._load_attempts >= 2:
+            # STK-04 R-03: if caller now provides an explicit ref_date different from the earlier auto-loaded date, reload
+            if req_ref is None or getattr(self, "_loaded_ref_date", None) == req_ref:
+                return
+        if not force_retry and self._load_attempts >= 2 and (req_ref is None or getattr(self, "_loaded_ref_date", None) == req_ref):
             return
         self._load_attempts += 1
-        today = ref_date or datetime.date.today()
-        # 週末時以週五作為處置有效基準日，確保剛生效的處置區間正確判讀
-        effective_ref = today
-        if effective_ref.weekday() == 5:
-            effective_ref = today - datetime.timedelta(days=1)
-        elif effective_ref.weekday() == 6:
-            effective_ref = today - datetime.timedelta(days=2)
+        today = req_ref or datetime.date.today()
+        self._loaded_ref_date = today
+        # 以最近台股交易日作為處置有效基準日（同時避開週末與國定假日，STK-04 R-03）
+        effective_ref = latest_tw_trading_day(today)
 
         end_str = today.strftime("%Y%m%d")
         punish_start = (today - datetime.timedelta(days=20)).strftime("%Y%m%d")

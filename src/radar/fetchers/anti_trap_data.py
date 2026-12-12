@@ -106,7 +106,7 @@ def parse_pledge_t187ap11_rows(rows: Any) -> tuple[dict[str, dict[str, Any]], Op
             continue
         cleaned = {str(k).strip(): v for k, v in row.items()}
         code = str(cleaned.get("公司代號") or cleaned.get("SecuritiesCompanyCode") or "").strip().upper()
-        if not code or not re.match(r"^[1-9]\d{3}$", code):
+        if not code or not re.match(r"^(?:[1-9]\d{3}|00\d{2,4}[A-Z]?)$", code):
             continue
         ym = _parse_roc_ym(str(cleaned.get("資料年月") or ""))
         if ym:
@@ -124,32 +124,44 @@ def parse_pledge_t187ap11_rows(rows: Any) -> tuple[dict[str, dict[str, Any]], Op
         if not dir_rows:
             continue
         seen_keys: set[str] = set()
+        seen_rel_keys: set[str] = set()
         dh = dp = rh = rp = 0.0
         max_chair_rel: Optional[float] = None
         c_ym: Optional[str] = None
+        anomaly_notes: list[str] = []
         for r in dir_rows:
             if r.get("_ym"):
                 c_ym = str(r["_ym"])
             nm = str(r.get("姓名") or "").strip()
             title = str(r.get("職稱") or "").strip()
-            sh = _to_float(r.get("目前持股")) or 0.0
-            sp = _to_float(r.get("設質股數")) or 0.0
-            r_h = _to_float(r.get("內部人關係人目前持股合計")) or 0.0
-            r_p = _to_float(r.get("內部人關係人設質股數")) or 0.0
+            sh_raw = _to_float(r.get("目前持股"))
+            sp_raw = _to_float(r.get("設質股數"))
+            rh_raw = _to_float(r.get("內部人關係人目前持股合計"))
+            rp_raw = _to_float(r.get("內部人關係人設質股數"))
 
-            if "董事長" in title and r_h > 0:
-                cr = round(min(1.0, max(0.0, r_p / r_h)), 4)
-                if max_chair_rel is None or cr > max_chair_rel:
-                    max_chair_rel = cr
+            # STK-04 R-10: deduplicate personal and related-party holdings separately so multi-title rows never double-count
+            if sh_raw is not None and sp_raw is not None:
+                dedup_k = f"{nm}|{int(round(sh_raw))}|{int(round(sp_raw))}"
+                if dedup_k not in seen_keys:
+                    seen_keys.add(dedup_k)
+                    if sp_raw > sh_raw >= 0:
+                        anomaly_notes.append(f"{nm}:設質股數>{int(round(sh_raw))}持股")
+                    dh += max(0.0, sh_raw)
+                    dp += max(0.0, sp_raw)
 
-            dedup_k = f"{nm}|{int(round(sh))}|{int(round(sp))}"
-            if dedup_k in seen_keys:
-                continue
-            seen_keys.add(dedup_k)
-            dh += max(0.0, sh)
-            dp += max(0.0, sp)
-            rh += max(0.0, r_h)
-            rp += max(0.0, r_p)
+            if rh_raw is not None and rp_raw is not None:
+                rel_k = f"{nm}|{int(round(rh_raw))}|{int(round(rp_raw))}"
+                if rel_k not in seen_rel_keys:
+                    seen_rel_keys.add(rel_k)
+                    if rp_raw > rh_raw >= 0:
+                        anomaly_notes.append(f"{nm}:關係人設質>持股")
+                    rh += max(0.0, rh_raw)
+                    rp += max(0.0, rp_raw)
+                    if "董事長" in title and rh_raw > 0:
+                        cr_raw = rp_raw / rh_raw
+                        cr = round(min(1.0, max(0.0, cr_raw)), 4)
+                        if max_chair_rel is None or cr > max_chair_rel:
+                            max_chair_rel = cr
 
         dir_ratio = round(min(1.0, dp / dh), 4) if dh > 0 else None
         rel_ratio = round(min(1.0, rp / rh), 4) if rh > 0 else None
@@ -158,6 +170,7 @@ def parse_pledge_t187ap11_rows(rows: Any) -> tuple[dict[str, dict[str, Any]], Op
             "related_pledge_ratio": rel_ratio,
             "chairman_related_pledge_ratio": max_chair_rel,
             "pledge_month": c_ym,
+            "pledge_anomaly_notes": anomaly_notes[:5],
         }
 
     eff_ym = max(months_seen) if months_seen else None
@@ -365,30 +378,40 @@ def parse_tpex_daytrade_stat(payload: Any) -> dict[str, int]:
     return out
 
 
-def fetch_daytrade_shares_map_with_status(
+def fetch_daytrade_shares_map_with_dates(
     cache: Optional[LocalDiskCache] = None,
     *,
     ref_date: Optional[datetime.date] = None,
     timeout_sec: int = 18,
-) -> tuple[dict[str, int], str]:
-    """Fetch full-market TWSE + TPEx daily day-trade shares with completeness status (STK-02 R-02)."""
-    today = ref_date or datetime.date.today()
-    cache_key = f"anti_trap_daytrade_v2_{today.strftime('%Y%m%d')}"
+) -> tuple[dict[str, int], dict[str, str], str]:
+    """Fetch full-market TWSE + TPEx daily day-trade shares with exact per-code data_date (STK-04 R-06)."""
+    from radar.fetchers.tw_calendar import is_tw_trading_day, latest_tw_trading_day
+
+    today = latest_tw_trading_day(ref_date or datetime.date.today())
+    cache_key = f"anti_trap_daytrade_v3_{today.strftime('%Y%m%d')}"
     if cache is not None:
         cached = cache.get(cache_key, ttl_minutes=90)
-        if isinstance(cached, dict) and cached:
-            return {str(k): int(v) for k, v in cached.items()}, "cached"
+        if isinstance(cached, dict) and isinstance(cached.get("shares"), dict) and cached["shares"]:
+            shares_c = {str(k): int(v) for k, v in cached["shares"].items()}
+            dates_c = {str(k): str(v) for k, v in (cached.get("dates") or {}).items()}
+            return shares_c, dates_c, "cached"
 
     session = create_tw_session()
     merged: dict[str, int] = {}
+    dates_by_code: dict[str, str] = {}
     tw_ok = False
     tp_ok = False
 
-    candidate_dates = [today - datetime.timedelta(days=offset) for offset in range(5)]
+    candidate_dates: list[datetime.date] = []
+    cur_d = today
+    for _ in range(15):
+        if is_tw_trading_day(cur_d):
+            candidate_dates.append(cur_d)
+            if len(candidate_dates) >= 5:
+                break
+        cur_d -= datetime.timedelta(days=1)
 
     for dt_cand in candidate_dates:
-        if dt_cand.weekday() >= 5:
-            continue
         try:
             r_tw = session.get(
                 TWSE_DAYTRADE_RWD_URL,
@@ -400,14 +423,15 @@ def fetch_daytrade_shares_map_with_status(
                 parsed_tw = parse_twse_daytrade_rwd(r_tw.json())
                 if parsed_tw:
                     merged.update(parsed_tw)
+                    d_iso = dt_cand.isoformat()
+                    for c_k in parsed_tw:
+                        dates_by_code[c_k] = d_iso
                     tw_ok = True
                     break
         except Exception:
             continue
 
     for dt_cand in candidate_dates:
-        if dt_cand.weekday() >= 5:
-            continue
         try:
             r_tp = session.post(
                 TPEX_DAYTRADE_STAT_URL,
@@ -419,6 +443,9 @@ def fetch_daytrade_shares_map_with_status(
                 parsed_tp = parse_tpex_daytrade_stat(r_tp.json())
                 if parsed_tp:
                     merged.update(parsed_tp)
+                    d_iso = dt_cand.isoformat()
+                    for c_k in parsed_tp:
+                        dates_by_code[c_k] = d_iso
                     tp_ok = True
                     break
         except Exception:
@@ -426,12 +453,23 @@ def fetch_daytrade_shares_map_with_status(
 
     if tw_ok and tp_ok:
         if cache is not None:
-            cache.set(cache_key, merged)
-        return merged, "live(TWSE,TPEx)"
+            cache.set(cache_key, {"shares": merged, "dates": dates_by_code})
+        return merged, dates_by_code, "live(TWSE,TPEx)"
     if merged:
         missing = "TPEx" if not tp_ok else "TWSE"
-        return merged, f"partial(missing={missing})"
-    return {}, "unavailable"
+        return merged, dates_by_code, f"partial(missing={missing})"
+    return {}, {}, "unavailable"
+
+
+def fetch_daytrade_shares_map_with_status(
+    cache: Optional[LocalDiskCache] = None,
+    *,
+    ref_date: Optional[datetime.date] = None,
+    timeout_sec: int = 18,
+) -> tuple[dict[str, int], str]:
+    """Fetch full-market TWSE + TPEx daily day-trade shares with completeness status (STK-02 R-02)."""
+    data, _, status = fetch_daytrade_shares_map_with_dates(cache=cache, ref_date=ref_date, timeout_sec=timeout_sec)
+    return data, status
 
 
 def fetch_daytrade_shares_map(
@@ -608,6 +646,29 @@ def load_manual_broker_csv_rows(
         return [], False
     matched.sort(key=lambda x: x[0])
 
+    # STK-04 R-08: anchor on ref_date when supplied — reject stale CSVs and require T day present
+    if ref_date is not None:
+        from radar.fetchers.tw_calendar import latest_tw_trading_day, subtract_tw_trading_days
+
+        anchor_t = latest_tw_trading_day(ref_date)
+        min_allowed = subtract_tw_trading_days(anchor_t, 3)
+        filtered_matched: list[tuple[str, Path]] = []
+        for ymd, path in matched:
+            try:
+                f_dt = datetime.date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:8]))
+            except ValueError:
+                continue
+            if min_allowed <= f_dt <= anchor_t:
+                filtered_matched.append((ymd, path))
+        if not filtered_matched:
+            logger.warning("Manual broker CSVs for %s are stale relative to ref_date=%s; skipped", cu, anchor_t)
+            return [], False
+        latest_ymd = filtered_matched[-1][0]
+        if latest_ymd != anchor_t.strftime("%Y%m%d"):
+            logger.warning("Manual broker CSVs for %s missing T-day (%s); latest=%s; skipped", cu, anchor_t, latest_ymd)
+            return [], False
+        matched = filtered_matched
+
     # Load up to latest 3 trading days (T-2, T-1, T)
     rows_out: list[dict[str, Any]] = []
     loaded_days = 0
@@ -624,6 +685,10 @@ def load_manual_broker_csv_rows(
                 if not isinstance(raw, dict):
                     continue
                 cleaned = {str(k or "").strip(): v for k, v in raw.items()}
+                # STK-04 R-08: validate row code matches filename when code column is present
+                row_code_raw = str(cleaned.get("code") or cleaned.get("股票代號") or cleaned.get("代號") or "").strip().upper().split(".")[0]
+                if row_code_raw and row_code_raw != cu:
+                    continue
                 broker = str(
                     cleaned.get("branch")
                     or cleaned.get("券商分點")
@@ -642,7 +707,14 @@ def load_manual_broker_csv_rows(
 
                 if net_lots is None and buy_lots is None and sell_lots is None and buy_sh is None and sell_sh is None:
                     continue
-                row_date = str(cleaned.get("date") or dt_iso).strip()[:10]
+                # Normalize date to ISO YYYY-MM-DD anchored by filename date if row date is absent/unparseable
+                raw_rd = str(cleaned.get("date") or "").strip().replace("/", "-")
+                if re.match(r"^\d{8}$", raw_rd):
+                    row_date = f"{raw_rd[:4]}-{raw_rd[4:6]}-{raw_rd[6:8]}"
+                elif re.match(r"^\d{4}-\d{2}-\d{2}", raw_rd):
+                    row_date = raw_rd[:10]
+                else:
+                    row_date = dt_iso
                 if net_lots is not None:
                     day_rows.append({"date": row_date, "branch": broker, "net_lots": net_lots})
                 elif buy_lots is not None or sell_lots is not None:
@@ -668,6 +740,9 @@ def load_manual_broker_csv_rows(
             logger.warning("Failed parsing manual broker CSV %s: %s", path.name, exc)
             continue
 
+    # When anchored on ref_date, require T and T-1 (>= 2 days) per §3.D2
+    if ref_date is not None:
+        return (rows_out, True) if loaded_days >= 2 else ([], False)
     return rows_out, loaded_days > 0
 
 
@@ -692,7 +767,7 @@ def fetch_blacklist_broker_hits_map(
     seen: set[str] = set()
     for c in codes:
         cu = str(c or "").strip().upper().split(".")[0]
-        if cu and cu not in seen and re.match(r"^[1-9]\d{3}$", cu):
+        if cu and cu not in seen and re.match(r"^(?:[1-9]\d{3}|00\d{2,4}[A-Z]?)$", cu):
             seen.add(cu)
             dedup_codes.append(cu)
     targets = dedup_codes[: max(0, int(max_queries))]
@@ -784,7 +859,7 @@ def parse_insider_transfer_t187ap12_rows(
             dates_seen.append(dt_iso)
 
         code = str(cleaned.get("公司代號") or cleaned.get("SecuritiesCompanyCode") or "").strip().upper()
-        if not code or not re.match(r"^[1-9]\d{3}$", code):
+        if not code or not re.match(r"^(?:[1-9]\d{3}|00\d{2,4}[A-Z]?)$", code):
             continue
 
         role = str(cleaned.get("申報人身分") or cleaned.get("申請人身分") or "").strip()

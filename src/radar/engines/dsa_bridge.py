@@ -198,8 +198,8 @@ def build_dsa_bridge_export(
             if pk.anti_trap is not None and pk.stock_code not in merged_anti_trap:
                 merged_anti_trap[pk.stock_code] = pk.anti_trap.model_dump()
 
-    norm_at_status = str(anti_trap_status or "ok").strip().lower()
-    if norm_at_status not in {"ok", "partial", "unavailable"}:
+    norm_at_status = str(anti_trap_status or "unavailable").strip().lower()
+    if norm_at_status not in {"ok", "partial", "unavailable", "disabled"}:
         norm_at_status = "unavailable"
 
     return RadarDsaBridgeExportV1(
