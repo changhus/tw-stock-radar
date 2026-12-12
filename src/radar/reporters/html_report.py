@@ -242,7 +242,7 @@ def _render_scr_target_meta_html(
     bar_pct = min(100, max(12, int(round(math.log10(tm + 1.0) * 25.0)))) if tm > 0 else 0
     tm_txt = f"{tm_b:.2f}億" if tm > 0 else "–"
     tm_flag = (
-        ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:10.5px;">低量</span>'
+        ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:13px;">低量</span>'
         if (tm < 100.0 and vl < 1000)
         else ""
     )
@@ -1056,7 +1056,7 @@ def _render_screener_section(
       {scr_mode_tabs}
       {action_lists_html}
       <div id="scr-pane-curated">
-        <div class="warn-box" style="padding:7px 11px;font-size:13.5px;margin-bottom:8px;">
+        <div class="warn-box" style="padding:7px 11px;font-size:14.5px;margin-bottom:8px;">
           🛡️ <b>防誤判提醒</b>：本表僅為「財報＋法人初篩候選」，並非直接下單明牌！買進前請務必先加入 01 自選股，確認同時符合三道安全閥（<b>綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 成交額 ≥ 5 億或 ≥ 5,000 張</b>）再分批低接。
         </div>
         <div class="sec-head" style="margin-bottom:6px;gap:8px;flex-wrap:wrap;">
@@ -1212,8 +1212,8 @@ def _render_portfolio_section(portfolio: Optional[PortfolioSummary]) -> str:
         <div class="bgb-top">
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <b>💰 總資金預算與現金水位護欄</b>
-            <label class="small" style="display:inline-flex;align-items:center;gap:4px;">總預算(萬)<input type="number" id="pf-budget-wan" min="10" step="10" value="300" style="width:76px;padding:3px 6px;font-size:13.5px;"></label>
-            <label class="small" style="display:inline-flex;align-items:center;gap:4px;">核心標的<input type="text" id="pf-core-codes" value="2330,0050" placeholder="2330,0050" style="width:128px;padding:3px 6px;font-size:13px;"></label>
+            <label class="small" style="display:inline-flex;align-items:center;gap:4px;">總預算(萬)<input type="number" id="pf-budget-wan" min="10" step="10" value="300" style="width:76px;padding:3px 6px;font-size:14.5px;"></label>
+            <label class="small" style="display:inline-flex;align-items:center;gap:4px;">核心標的<input type="text" id="pf-core-codes" value="2330,0050" placeholder="2330,0050" style="width:128px;padding:3px 6px;font-size:14.5px;"></label>
           </div>
           <div class="small mono" id="pf-budget-summary">計算中...</div>
         </div>
@@ -2112,7 +2112,7 @@ def render_html_report(
         if isinstance(card_tm_mc, dict) and card_tm_mc.get("available"):
             _tm_st = str((card_tm_pre or {}).get("status") or "PASS")
             _tm_setup_pills = "".join(
-                f' <span class="badge accent" style="padding:1px 6px;font-size:11.5px;" title="{_esc(str(s.get("detail") or ""))}">{_esc(str(s.get("label") or ""))}</span>'
+                f' <span class="badge accent" style="padding:1px 6px;font-size:13.5px;" title="{_esc(str(s.get("detail") or ""))}">{_esc(str(s.get("label") or ""))}</span>'
                 for s in (card_tm_setups or [])
             )
             card_tm_html = (
@@ -2120,7 +2120,7 @@ def render_html_report(
                 f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">'
                 f'<h4 class="subhead" style="margin:0;">⏱️ 萬次模擬（10,000次歷史日K重抽樣 · {int(card_tm_mc.get("horizon_days", 10))}日）'
                 f' <span class="tm-gate-badge tm-gate-{_esc(_tm_st)}">{_esc(_tm_st)}</span>{_tm_setup_pills}</h4>'
-                f'<button type="button" class="btn primary sc-open-tm-btn no-print" data-tm-code="{_esc(r.item.code)}" style="padding:3px 10px;font-size:13px;">⏱️ 開啟互動萬次模擬與風控</button>'
+                f'<button type="button" class="btn primary sc-open-tm-btn no-print" data-tm-code="{_esc(r.item.code)}" style="padding:3px 10px;font-size:14.5px;">⏱️ 開啟互動萬次模擬與風控</button>'
                 f'</div>'
                 f'<div class="small mono" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">'
                 f'<span>萬次先觸目標 <b class="up">{float(card_tm_mc.get("p_target_pct", 0)):.1f}%</b></span>'
@@ -2164,7 +2164,7 @@ def render_html_report(
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
               <h4 class="subhead" style="margin:0;">📈 多週期 K 線與 MACD 互動圖（1日～近1年）</h4>
               <div class="no-print" style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="btn sc-open-modal-btn" data-sc-code="{_esc(r.item.code)}" style="padding:3px 10px;font-size:13px;">🔍 開啟詳細視窗</button>
+                <button type="button" class="btn sc-open-modal-btn" data-sc-code="{_esc(r.item.code)}" style="padding:3px 10px;font-size:14.5px;">🔍 開啟詳細視窗</button>
               </div>
             </div>
             <div class="seg-btns no-print" style="margin-bottom:8px;">
@@ -2312,7 +2312,7 @@ a:hover {{ text-decoration: underline; }}
 .global-mkt-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }}
 @media (max-width: 1080px) {{ .global-mkt-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 @media (max-width: 560px) {{ .global-mkt-grid {{ grid-template-columns: 1fr; }} }}
-.mkt-sym-sub {{ font-size: 10.5px; font-weight: 500; opacity: 0.78; }}
+.mkt-sym-sub {{ font-size: 13px; font-weight: 500; opacity: 0.78; }}
 #global-markets .mkt-lbl {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 .btn.danger {{ color: var(--up); border-color: rgba(248,113,113,0.35); background: var(--up-soft); padding: 3px 10px; font-size: 15px; }}
 .quick-add-btn {{ padding: 3px 10px; font-size: 15px; }}
@@ -2321,37 +2321,37 @@ a:hover {{ text-decoration: underline; }}
 .filter-group {{ display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }}
 .tab-bar {{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--sub); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }}
 .uni-slim-bar, #master-tf-tabs {{ flex-wrap: nowrap; gap: 3px; padding: 4px 8px; border-radius: 9px; margin-bottom: 7px; overflow-x: auto; scrollbar-width: thin; align-items: center; }}
-.uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; flex-shrink: 0; margin-right: 3px; }}
-.uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 6.5px; font-size: 12px; line-height: 1.35; border-radius: 6px; white-space: nowrap; flex-shrink: 0; }}
+.uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 13.5px; font-weight: 700; color: var(--muted); white-space: nowrap; flex-shrink: 0; margin-right: 3px; }}
+.uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 6.5px; font-size: 14px; line-height: 1.35; border-radius: 6px; white-space: nowrap; flex-shrink: 0; }}
 .uni-slim-bar .tf-bar-sep, #master-tf-tabs .tf-bar-sep {{ width: 1px; height: 15px; background: var(--border-strong); margin: 0 4px; flex-shrink: 0; }}
 #master-tf-tabs .tf-bar-actions {{ display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }}
 .scr-ind-ribbon {{ display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }}
 .scr-ind-ribbon #scr-industry-tabs {{ flex: 1 1 auto; min-width: 0; margin-bottom: 0; }}
 .scr-ind-ribbon.expanded #scr-industry-tabs {{ flex-wrap: wrap; overflow-x: visible; }}
-.scr-ind-expand-btn {{ flex-shrink: 0; padding: 4px 9px; font-size: 12px; line-height: 1.35; border-radius: 8px; white-space: nowrap; background: var(--sub); color: var(--muted); }}
+.scr-ind-expand-btn {{ flex-shrink: 0; padding: 4px 9px; font-size: 14px; line-height: 1.35; border-radius: 8px; white-space: nowrap; background: var(--sub); color: var(--muted); }}
 .scr-ind-expand-btn:hover {{ color: var(--ink); border-color: var(--accent-hi); }}
-.scr-chips-status-inline {{ font-size: 11.5px; white-space: nowrap; margin-left: auto; flex-shrink: 0; }}
+.scr-chips-status-inline {{ font-size: 13.5px; white-space: nowrap; margin-left: auto; flex-shrink: 0; }}
 .sc-chips-panel {{ display: flex; flex-direction: column; gap: 6px; }}
 .sc-chips-streak-bar {{ display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }}
-.sc-st-pill {{ display: inline-flex; align-items: center; padding: 1.5px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; background: var(--chip); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }}
+.sc-st-pill {{ display: inline-flex; align-items: center; padding: 1.5px 7px; border-radius: 4px; font-size: 13.5px; font-weight: 600; background: var(--chip); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }}
 .sc-st-pill.up-soft {{ background: var(--up-soft); color: var(--up); border-color: rgba(248,113,113,0.28); }}
 .sc-st-pill.down-soft {{ background: var(--down-soft); color: var(--down); border-color: rgba(52,211,153,0.28); }}
-.sc-chips-unit {{ font-size: 11px; margin-left: auto; white-space: nowrap; }}
+.sc-chips-unit {{ font-size: 13.5px; margin-left: auto; white-space: nowrap; }}
 .sc-chips-tier {{ border: 1px solid var(--border); border-radius: 7px; background: var(--surface); overflow: hidden; }}
 .sc-chips-matrix {{ width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }}
-.sc-chips-matrix th, .sc-chips-matrix td {{ padding: 3.5px 3px; border-bottom: 1px solid var(--border); font-size: 11.5px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-.sc-chips-matrix thead th {{ font-size: 11px; font-weight: 700; color: var(--muted); background: var(--sub); }}
-.sc-chips-matrix .sc-ch-row-lbl {{ width: 46px; padding-left: 7px; padding-right: 4px; text-align: left; font-size: 11.5px; color: var(--ink-2); }}
+.sc-chips-matrix th, .sc-chips-matrix td {{ padding: 3.5px 3px; border-bottom: 1px solid var(--border); font-size: 13.5px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.sc-chips-matrix thead th {{ font-size: 13.5px; font-weight: 700; color: var(--muted); background: var(--sub); }}
+.sc-chips-matrix .sc-ch-row-lbl {{ width: 46px; padding-left: 7px; padding-right: 4px; text-align: left; font-size: 13.5px; color: var(--ink-2); }}
 .sc-chips-matrix th.sc-ch-hi {{ color: var(--accent-hi); background: var(--accent-soft); }}
 .sc-chips-matrix td.sc-ch-hi {{ background: rgba(59,130,246,0.038); }}
 .sc-chips-matrix tr.sc-ch-tot-row td {{ border-bottom: none; background: var(--sub); font-weight: 700; }}
 .sc-chips-matrix tr.sc-ch-tot-row td.sc-ch-hi {{ background: rgba(59,130,246,0.075); }}
 .sc-chips-daily-det {{ margin-top: 1px; border: 1px solid var(--border); border-radius: 7px; padding: 4px 8px; background: var(--surface); }}
-.sc-chips-daily-det summary {{ cursor: pointer; font-size: 11.5px; font-weight: 600; color: var(--accent-hi); user-select: none; }}
+.sc-chips-daily-det summary {{ cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--accent-hi); user-select: none; }}
 .sc-chips-daily-scroll {{ max-height: 210px; overflow-y: auto; margin-top: 5px; }}
 .sc-chips-daily-tbl {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }}
-.sc-chips-daily-tbl th, .sc-chips-daily-tbl td {{ padding: 3.5px 6px; font-size: 11.5px; border-bottom: 1px solid var(--border); }}
-.sc-chips-daily-tbl thead th {{ position: sticky; top: 0; background: var(--sub); z-index: 2; font-size: 11px; }}
+.sc-chips-daily-tbl th, .sc-chips-daily-tbl td {{ padding: 3.5px 6px; font-size: 13.5px; border-bottom: 1px solid var(--border); }}
+.sc-chips-daily-tbl thead th {{ position: sticky; top: 0; background: var(--sub); z-index: 2; font-size: 13.5px; }}
 .tf-row {{ display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 12px; }}
 .tf-bar {{ display: flex; gap: 6px; flex-wrap: wrap; align-items: center; background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }}
 .tf-bar .tf-lbl {{ font-size: 15px; font-weight: 600; color: var(--muted); margin-right: 4px; }}
@@ -2422,33 +2422,33 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 [data-theme="light"] .badge.sig-revweak {{ color: #be123c; background: rgba(225,29,72,0.11); border-color: rgba(225,29,72,0.4); }}
 [data-theme="light"] .badge.sig-trap-block {{ color: #ffffff; background: #b91c1c; border-color: #991b1b; }}
 [data-theme="light"] .badge.sig-trap-warn {{ color: #92400e; background: rgba(245,158,11,0.16); border-color: rgba(217,119,6,0.55); }}
-.wl-grp-pill {{ display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 12px; margin: 1px 3px 1px 0; }}
-.wl-grp-x {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 13px; font-weight: 800; line-height: 1; padding: 0 2px; border-radius: 3px; opacity: 0.72; }}
+.wl-grp-pill {{ display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 14px; margin: 1px 3px 1px 0; }}
+.wl-grp-x {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 14.5px; font-weight: 800; line-height: 1; padding: 0 2px; border-radius: 3px; opacity: 0.72; }}
 .wl-grp-x:hover {{ opacity: 1; background: rgba(239,68,68,0.22); color: var(--up); }}
 .wl-tab-chip {{ display: inline-flex; align-items: center; gap: 2px; }}
-.wl-tab-rename-ic {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 12px; padding: 0 3px; opacity: 0.65; border-radius: 4px; }}
+.wl-tab-rename-ic {{ border: none; background: transparent; color: inherit; cursor: pointer; font-size: 14px; padding: 0 3px; opacity: 0.65; border-radius: 4px; }}
 .wl-tab-rename-ic:hover {{ opacity: 1; background: rgba(255,255,255,0.22); }}
 #pf-tbody tr.pf-editing-row, #pf-rz-tbody tr.pf-editing-row {{ background: var(--accent-soft); outline: 1.5px solid var(--accent-hi); }}
 #pf-tbody tr.pf-selling-row {{ background: var(--warn-soft); outline: 1.5px solid var(--warn); }}
 .pf-modal-kpi-bar {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 10px; }}
 @media (max-width: 780px) {{ .pf-modal-kpi-bar {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 .pf-kpi-mini {{ padding: 7px 10px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
-.pf-kpi-mini .lbl {{ font-size: 11.5px; color: var(--muted); }}
+.pf-kpi-mini .lbl {{ font-size: 13.5px; color: var(--muted); }}
 .pf-kpi-mini .val {{ font-size: 15px; font-weight: 700; margin-top: 2px; }}
 .pf-sell-panel {{ margin: 8px 0 10px; padding: 11px 13px; border-radius: 10px; background: var(--warn-soft); border: 1.5px solid rgba(245,158,11,0.55); box-shadow: 0 6px 18px rgba(245,158,11,0.12); }}
 .pf-sell-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }}
 @media (max-width: 820px) {{ .pf-sell-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 .pf-sell-opt-box {{ margin: 6px 0 10px; padding: 9px 11px; border-radius: 9px; background: var(--sub); border: 1px dashed var(--border-strong); }}
-.pf-sell-opt-head {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }}
+.pf-sell-opt-head {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; font-size: 14px; font-weight: 600; color: var(--ink-2); }}
 .pf-sell-opt-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }}
 @media (max-width: 820px) {{ .pf-sell-opt-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 .pf-dual-inp {{ display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }}
 .pf-quick-pills {{ display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }}
-.pf-quick-pill {{ padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); line-height: 1.4; transition: all 0.12s; }}
+.pf-quick-pill {{ padding: 1px 6px; border-radius: 4px; font-size: 13.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); line-height: 1.4; transition: all 0.12s; }}
 .pf-quick-pill:hover {{ border-color: var(--accent-hi); color: var(--accent-hi); background: var(--accent-soft); }}
-.pf-date-hint {{ font-size: 11px; color: var(--muted); font-family: var(--font-mono); margin-top: 3px; min-height: 14px; line-height: 1.3; }}
+.pf-date-hint {{ font-size: 13.5px; color: var(--muted); font-family: var(--font-mono); margin-top: 3px; min-height: 14px; line-height: 1.3; }}
 .pf-date-hint b {{ color: var(--accent-hi); }}
-#pf-modal label.fld {{ font-size: 13px; gap: 3px; }}
+#pf-modal label.fld {{ font-size: 14.5px; gap: 3px; }}
 #pf-modal input, #pf-modal select {{ font-size: 14px; padding: 6px 9px; }}
 .btn.sell-btn {{ color: #d97706; border-color: rgba(217,119,6,0.45); background: rgba(245,158,11,0.10); font-weight: 700; }}
 .btn.sell-btn:hover {{ background: rgba(245,158,11,0.22); border-color: #d97706; }}
@@ -2460,21 +2460,21 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .wl-pin-dot.pinned::before {{ opacity: 1; border-color: #d97706; background: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,0.24); transform: scale(1.1); }}
 #overview-tbody tr.wl-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.055); }}
 [data-theme="light"] #overview-tbody tr.wl-row-pinned {{ background: rgba(245,158,11,0.065); }}
-.scr-chip-day-btn {{ padding: 3px 9px; font-size: 13px; min-width: 42px; }}
+.scr-chip-day-btn {{ padding: 3px 9px; font-size: 14.5px; min-width: 42px; }}
 .wl-suggest-menu {{ display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; margin: 2px 0 8px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
-.wl-suggest-item {{ display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 13px; cursor: pointer; transition: all 0.12s; }}
+.wl-suggest-item {{ display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 14.5px; cursor: pointer; transition: all 0.12s; }}
 .wl-suggest-item:hover {{ border-color: var(--accent-hi); background: var(--accent-soft); color: var(--accent-hi); }}
 .scr-stock-link {{ color: var(--accent-hi); text-decoration: none; cursor: pointer; }}
 .scr-stock-link:hover {{ text-decoration: underline; }}
 .wl-meta-row {{ margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }}
-.wl-cat-tag {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.35; background: var(--chip); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; max-width: 74px; overflow: hidden; text-overflow: ellipsis; }}
-.wl-vol-chip {{ display: inline-flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }}
+.wl-cat-tag {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 13.5px; font-weight: 600; line-height: 1.35; background: var(--chip); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; max-width: 74px; overflow: hidden; text-overflow: ellipsis; }}
+.wl-vol-chip {{ display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; white-space: nowrap; }}
 .wl-vol-track {{ display: inline-block; width: 38px; height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; border: 1px solid var(--border); vertical-align: middle; }}
 .wl-vol-fill {{ display: block; height: 100%; border-radius: 999px; transition: width 0.2s ease; }}
 .wl-vol-fill.up {{ background: var(--up); }}
 .wl-vol-fill.down {{ background: var(--down); }}
 .wl-vol-fill.flat {{ background: var(--muted); }}
-.wl-vol-txt {{ font-size: 11px; font-weight: 600; }}
+.wl-vol-txt {{ font-size: 13.5px; font-weight: 600; }}
 .wl-vol-txt.up {{ color: var(--up); }}
 .wl-vol-txt.down {{ color: var(--down); }}
 .wl-vol-txt.flat {{ color: var(--muted); }}
@@ -2499,31 +2499,31 @@ th.l, td.l {{ text-align: left; white-space: normal; }}
 th.th-sort, span.th-sort {{ cursor: pointer; user-select: none; transition: color 0.12s, background 0.12s; }}
 th.th-sort:hover, span.th-sort:hover {{ color: var(--accent-hi); background: var(--accent-soft); border-radius: 4px; }}
 th.th-sort.sort-active, span.th-sort.sort-active {{ color: var(--accent-hi); }}
-.sort-ind {{ display: inline-block; margin-left: 2px; font-size: 10.5px; opacity: 0.45; }}
+.sort-ind {{ display: inline-block; margin-left: 2px; font-size: 13px; opacity: 0.45; }}
 th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table {{ border-collapse: separate; border-spacing: 0; width: 100%; }}
-.radar-unified-table thead th {{ white-space: nowrap; padding: 6.5px 3.5px; font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--sub); border-top: 1px solid var(--border); border-bottom: 1.5px solid var(--border-strong); letter-spacing: 0.015em; }}
+.radar-unified-table thead th {{ white-space: nowrap; padding: 6.5px 3.5px; font-size: 13.5px; font-weight: 700; color: var(--muted); background: var(--sub); border-top: 1px solid var(--border); border-bottom: 1.5px solid var(--border-strong); letter-spacing: 0.015em; }}
 .radar-unified-table thead th:first-child {{ border-top-left-radius: 8px; }}
 .radar-unified-table thead th:last-child {{ border-top-right-radius: 8px; }}
-.radar-unified-table tbody td {{ padding: 5.5px 3.5px; font-size: 12.5px; line-height: 1.24; vertical-align: middle; border-bottom: 1px solid var(--border); transition: background 0.12s ease; }}
+.radar-unified-table tbody td {{ padding: 5.5px 3.5px; font-size: 14px; line-height: 1.24; vertical-align: middle; border-bottom: 1px solid var(--border); transition: background 0.12s ease; }}
 .radar-unified-table tbody tr:hover td {{ background: rgba(59,130,246,0.045); }}
 [data-theme="dark"] .radar-unified-table tbody tr:hover td {{ background: rgba(96,165,250,0.075); }}
-.radar-unified-table .badge {{ padding: 1px 5px; font-size: 10.5px; line-height: 1.38; font-weight: 600; white-space: nowrap; border-radius: 4px; letter-spacing: 0.01em; }}
+.radar-unified-table .badge {{ padding: 1px 5px; font-size: 13px; line-height: 1.38; font-weight: 600; white-space: nowrap; border-radius: 4px; letter-spacing: 0.01em; }}
 .radar-unified-table .blade-cell-wrap {{ display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; }}
 .radar-unified-table .blade-pill {{ white-space: nowrap; }}
-.radar-unified-table .blade-sub {{ font-size: 10px; padding: 0.5px 4px; }}
-.radar-unified-table .px-main {{ font-weight: 700; font-size: 13px; color: var(--ink); letter-spacing: -0.01em; }}
-.radar-unified-table .code-sub {{ font-size: 10.5px; letter-spacing: 0.01em; }}
-.radar-unified-table .rank-num {{ min-width: 19px; height: 19px; font-size: 11px; font-weight: 600; border-radius: 4px; }}
+.radar-unified-table .blade-sub {{ font-size: 13px; padding: 0.5px 4px; }}
+.radar-unified-table .px-main {{ font-weight: 700; font-size: 14.5px; color: var(--ink); letter-spacing: -0.01em; }}
+.radar-unified-table .code-sub {{ font-size: 13px; letter-spacing: 0.01em; }}
+.radar-unified-table .rank-num {{ min-width: 19px; height: 19px; font-size: 13.5px; font-weight: 600; border-radius: 4px; }}
 .radar-unified-table .spark-frame {{ display: inline-flex; align-items: center; justify-content: center; padding: 1.5px 3px; border-radius: 5px; background: var(--sub); border: 1px solid var(--border); transition: border-color 0.12s ease; cursor: pointer; }}
 .radar-unified-table .spark-frame:hover {{ border-color: var(--accent-hi); }}
 .radar-unified-table .kline {{ width: 58px; height: 22px; display: block; }}
 .radar-unified-table td.tf-close {{ line-height: 1.18; }}
-.radar-unified-table .today-chg {{ font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }}
-.radar-unified-table .uni-sub {{ font-size: 10.5px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }}
+.radar-unified-table .today-chg {{ font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; }}
+.radar-unified-table .uni-sub {{ font-size: 13px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }}
 .radar-unified-table .wl-vol-track {{ width: 26px; height: 5px; }}
-.radar-unified-table .wl-cat-tag {{ max-width: 58px; padding: 0.5px 4.5px; font-size: 10.5px; border-radius: 4px; }}
-.radar-unified-table .wl-vol-txt {{ font-size: 10.5px; }}
+.radar-unified-table .wl-cat-tag {{ max-width: 58px; padding: 0.5px 4.5px; font-size: 13px; border-radius: 4px; }}
+.radar-unified-table .wl-vol-txt {{ font-size: 13px; }}
 .radar-unified-table .wl-meta-row {{ gap: 4px; margin-top: 2.5px; }}
 .radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 35px; min-width: 34px; text-align: center; padding-left: 2px; padding-right: 2px; }}
 .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 120px; max-width: 152px; white-space: normal; }}
@@ -2534,87 +2534,87 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table th.col-scr-val, .radar-unified-table td.col-scr-val {{ min-width: 70px; }}
 .radar-unified-table th.col-scr-yoy, .radar-unified-table td.col-scr-yoy {{ min-width: 58px; }}
 .radar-unified-table th.col-rr, .radar-unified-table td.tf-rr {{ min-width: 50px; }}
-.radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 44px; font-size: 13px; }}
+.radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 44px; font-size: 14.5px; }}
 .radar-unified-table th.col-blade, .radar-unified-table td.tf-blade, .radar-unified-table th.col-scr-blade, .radar-unified-table td.col-scr-blade {{ min-width: 96px; white-space: nowrap; }}
-.radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 92px; font-size: 11.5px; }}
+.radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 92px; font-size: 13.5px; }}
 .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 100px; text-align: right; }}
 .radar-unified-table td.col-act .sig-tag-row {{ justify-content: flex-end; }}
 .radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ min-width: 72px; text-align: center; white-space: nowrap; }}
 .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 136px; max-width: 196px; white-space: normal; }}
-.radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 2px 5.5px; font-size: 11px; border-radius: 5px; white-space: nowrap; }}
+.radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 2px 5.5px; font-size: 13.5px; border-radius: 5px; white-space: nowrap; }}
 #scr-tbody tr.scr-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.06); }}
 [data-theme="light"] #scr-tbody tr.scr-row-pinned {{ background: rgba(245,158,11,0.075); }}
 .scr-act-pin-wrap {{ display: inline-flex; align-items: flex-start; gap: 4px; text-align: left; }}
 .scr-act-pin-wrap .scr-pin-dot {{ margin-top: 2px; }}
 .scr-pin-bar {{ padding: 7px 10px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.08); }}
-.scr-pin-chip {{ display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--surface); border: 1px solid rgba(245,158,11,0.5); color: var(--ink); }}
+.scr-pin-chip {{ display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--surface); border: 1px solid rgba(245,158,11,0.5); color: var(--ink); }}
 .scr-pin-chip-x {{ border: none; background: transparent; color: var(--muted); cursor: pointer; font-weight: 700; padding: 0 2px; line-height: 1; }}
 .scr-pin-chip-x:hover {{ color: var(--up); }}
 .score-hover-cell {{ cursor: help; }}
 .score-hover-cell b {{ border-bottom: 1px dotted var(--muted); padding-bottom: 1px; }}
 .score-hover-cell:hover b {{ color: var(--accent-hi); border-bottom-color: var(--accent-hi); }}
-.score-popover {{ position: fixed; z-index: 980; display: none; width: 328px; max-width: calc(100vw - 24px); padding: 11px 13px; border-radius: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--border-strong); box-shadow: 0 12px 32px rgba(0,0,0,0.28); pointer-events: none; font-size: 12.5px; line-height: 1.45; }}
+.score-popover {{ position: fixed; z-index: 980; display: none; width: 328px; max-width: calc(100vw - 24px); padding: 11px 13px; border-radius: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--border-strong); box-shadow: 0 12px 32px rgba(0,0,0,0.28); pointer-events: none; font-size: 14px; line-height: 1.45; }}
 .score-popover.show {{ display: block; }}
 .sp-head {{ display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-bottom: 6px; margin-bottom: 7px; border-bottom: 1px solid var(--border); }}
-.sp-title {{ font-weight: 700; font-size: 13.5px; }}
+.sp-title {{ font-weight: 700; font-size: 14.5px; }}
 .sp-row {{ display: grid; grid-template-columns: 96px 1fr 40px; align-items: center; gap: 7px; margin: 4px 0; }}
 .sp-bar-track {{ height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; border: 1px solid var(--border); }}
 .sp-bar-fill {{ height: 100%; border-radius: 999px; background: var(--accent-hi); }}
 .sp-bar-fill.hi {{ background: var(--up); }}
 .sp-bar-fill.ok {{ background: var(--down); }}
 .sp-bar-fill.warn {{ background: var(--warn); }}
-.sp-meta {{ font-size: 11.5px; color: var(--muted); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }}
-.sp-flag {{ color: var(--up); font-size: 11.5px; margin-top: 3px; }}
+.sp-meta {{ font-size: 13.5px; color: var(--muted); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }}
+.sp-flag {{ color: var(--up); font-size: 13.5px; margin-top: 3px; }}
 .scr-cat-wrap {{ display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }}
-.scr-ind-sub {{ font-size: 11px; line-height: 1.2; }}
+.scr-ind-sub {{ font-size: 13.5px; line-height: 1.2; }}
 .scr-reason-chips {{ display: flex; flex-wrap: wrap; gap: 3px 4px; align-items: center; }}
-.scr-r-chip {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11.5px; line-height: 1.35; background: var(--chip); color: var(--ink-2); border: 1px solid var(--border); white-space: nowrap; }}
+.scr-r-chip {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 13.5px; line-height: 1.35; background: var(--chip); color: var(--ink-2); border: 1px solid var(--border); white-space: nowrap; }}
 .scr-r-chip.ok {{ color: var(--up); background: var(--up-soft); border-color: rgba(248,113,113,0.3); font-weight: 600; }}
 .scr-r-chip.warn {{ color: var(--warn); background: var(--warn-soft); border-color: rgba(251,191,36,0.35); font-weight: 600; }}
 @media (max-width: 1440px) {{
   .topbar-inner {{ padding: 10px 14px; }}
   main {{ padding: 16px 12px 56px; }}
   .panel {{ padding: 14px 12px; }}
-  .radar-unified-table thead th {{ padding: 5px 2px; font-size: 10.5px; }}
-  .radar-unified-table tbody td {{ padding: 4.5px 2px; font-size: 11.5px; }}
-  .radar-unified-table .px-main {{ font-size: 12px; }}
+  .radar-unified-table thead th {{ padding: 5px 2px; font-size: 13px; }}
+  .radar-unified-table tbody td {{ padding: 4.5px 2px; font-size: 13.5px; }}
+  .radar-unified-table .px-main {{ font-size: 14px; }}
   .radar-unified-table .kline {{ width: 46px; height: 20px; }}
   .radar-unified-table .spark-frame {{ padding: 1px 2px; }}
   .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 52px; min-width: 50px; }}
   .radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 32px; min-width: 30px; }}
   .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 104px; max-width: 130px; }}
   .radar-unified-table .wl-vol-track {{ width: 18px; }}
-  .radar-unified-table .wl-cat-tag {{ max-width: 48px; font-size: 10px; }}
-  .radar-unified-table .wl-vol-txt, .radar-unified-table .code-sub, .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 10px; }}
+  .radar-unified-table .wl-cat-tag {{ max-width: 48px; font-size: 13px; }}
+  .radar-unified-table .wl-vol-txt, .radar-unified-table .code-sub, .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 13px; }}
   .radar-unified-table th.col-px, .radar-unified-table td.tf-close, .radar-unified-table th.col-scr-px, .radar-unified-table td.col-scr-px {{ min-width: 50px; }}
   .radar-unified-table th.col-scr-yoy, .radar-unified-table td.col-scr-yoy {{ min-width: 50px; }}
   .radar-unified-table th.col-scr-val, .radar-unified-table td.col-scr-val {{ min-width: 60px; }}
   .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 104px; max-width: 142px; }}
-  .radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 38px; font-size: 12px; }}
+  .radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 38px; font-size: 14px; }}
   .radar-unified-table th.col-blade, .radar-unified-table td.tf-blade, .radar-unified-table th.col-scr-blade, .radar-unified-table td.col-scr-blade {{ min-width: 78px; }}
-  .radar-unified-table .blade-pill {{ font-size: 10px; padding: 0.5px 4px; }}
-  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 82px; font-size: 10.5px; }}
+  .radar-unified-table .blade-pill {{ font-size: 13px; padding: 0.5px 4px; }}
+  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 82px; font-size: 13px; }}
   .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 88px; }}
   .radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ min-width: 62px; }}
-  .radar-unified-table .badge {{ font-size: 10px; padding: 0.5px 4px; }}
-  .radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 1.5px 4px; font-size: 10.5px; }}
-  .radar-unified-table .wl-sort-btn {{ padding: 1.5px 4px; font-size: 10.5px; min-width: 22px; }}
-  .scr-r-chip {{ font-size: 10px; padding: 0.5px 4px; }}
+  .radar-unified-table .badge {{ font-size: 13px; padding: 0.5px 4px; }}
+  .radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 1.5px 4px; font-size: 13px; }}
+  .radar-unified-table .wl-sort-btn {{ padding: 1.5px 4px; font-size: 13px; min-width: 22px; }}
+  .scr-r-chip {{ font-size: 13px; padding: 0.5px 4px; }}
   .uni-slim-bar, #master-tf-tabs {{ padding: 3px 7px; gap: 2.5px; }}
-  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 5px; font-size: 11.5px; }}
-  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 11px; }}
+  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 5px; font-size: 13.5px; }}
+  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 13.5px; }}
 }}
-.wl-row-btn {{ padding: 2px 5px; font-size: 11.5px; border-radius: 5px; }}
+.wl-row-btn {{ padding: 2px 5px; font-size: 13.5px; border-radius: 5px; }}
 .pf-risk-cell {{ min-width: 108px; white-space: nowrap; }}
-.pf-risk-cell .badge {{ padding: 1px 6px; font-size: 12px; }}
+.pf-risk-cell .badge {{ padding: 1px 6px; font-size: 14px; }}
 .wl-modal-wide {{ max-width: 980px; width: 96vw; }}
 .wl-drag-handle {{ cursor: grab; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px; color: var(--muted); font-size: 15px; user-select: none; }}
 .wl-drag-handle:hover {{ background: var(--accent-soft); color: var(--accent-hi); }}
-.wl-sort-btn {{ padding: 2px 6px; font-size: 12px; border-radius: 5px; min-width: 26px; }}
+.wl-sort-btn {{ padding: 2px 6px; font-size: 14px; border-radius: 5px; min-width: 26px; }}
 #wl-tbody tr.wl-dragging {{ opacity: 0.45; background: var(--accent-soft); }}
 #wl-tbody tr.wl-drag-over {{ outline: 2px solid var(--accent-hi); background: var(--accent-soft); }}
 .wl-batch-bar {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-top: 8px; border-radius: 8px; background: var(--sub); border: 1px solid var(--border); }}
-#back-to-top-btn {{ position: fixed; right: 18px; bottom: 52px; z-index: 260; box-shadow: 0 6px 18px rgba(0,0,0,0.28); padding: 6px 12px; font-size: 13px; border-radius: 999px; opacity: 0.86; transition: opacity 0.15s ease; }}
+#back-to-top-btn {{ position: fixed; right: 18px; bottom: 52px; z-index: 260; box-shadow: 0 6px 18px rgba(0,0,0,0.28); padding: 6px 12px; font-size: 14.5px; border-radius: 999px; opacity: 0.86; transition: opacity 0.15s ease; }}
 #back-to-top-btn:hover {{ opacity: 1; }}
 .grp-modal-box {{ max-width: 540px; }}
 .grp-quick-pills {{ display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 14px; }}
@@ -2663,20 +2663,20 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   main {{ padding: 20px 24px 64px; }}
   .panel {{ padding: 18px 22px; }}
   .uni-slim-bar, #master-tf-tabs {{ padding: 4px 10px; gap: 4px; }}
-  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2.5px 7px; font-size: 12.5px; }}
-  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 12px; }}
-  .radar-unified-table thead th {{ font-size: 12.5px; padding: 7.5px 5px; }}
-  .radar-unified-table tbody td {{ font-size: 13px; padding: 6.5px 5px; }}
+  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2.5px 7px; font-size: 14px; }}
+  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 14px; }}
+  .radar-unified-table thead th {{ font-size: 14px; padding: 7.5px 5px; }}
+  .radar-unified-table tbody td {{ font-size: 14.5px; padding: 6.5px 5px; }}
   .radar-unified-table .px-main {{ font-size: 14px; }}
   .radar-unified-table .kline {{ width: 76px; height: 25px; }}
   .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 86px; min-width: 82px; }}
-  .radar-unified-table .badge {{ font-size: 11px; padding: 1.5px 5.5px; }}
+  .radar-unified-table .badge {{ font-size: 13.5px; padding: 1.5px 5.5px; }}
   .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 158px; max-width: 205px; }}
-  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 116px; font-size: 12.5px; }}
+  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 116px; font-size: 14px; }}
   .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 118px; }}
   .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 215px; max-width: 340px; }}
   .radar-unified-table .wl-vol-track {{ width: 42px; }}
-  .scr-r-chip {{ font-size: 11.5px; padding: 1.5px 6px; }}
+  .scr-r-chip {{ font-size: 13.5px; padding: 1.5px 6px; }}
   .split-desk {{ grid-template-columns: 330px minmax(0, 1fr); gap: 16px; }}
   .scr-builder-layout {{ grid-template-columns: 330px minmax(0, 1fr); gap: 16px; }}
   .wall-grid {{ grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }}
@@ -2684,7 +2684,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .modal {{ max-width: 1180px; }}
   .chart-modal-box {{ max-width: 1420px; }}
   .wl-modal-wide {{ max-width: 1120px; }}
-  .score-popover {{ width: 356px; font-size: 13px; }}
+  .score-popover {{ width: 356px; font-size: 14.5px; }}
 }}
 @media (min-width: 2240px) {{
   .topbar-inner, main {{ max-width: 2420px; }}
@@ -2692,23 +2692,23 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   main {{ padding: 24px 32px 72px; }}
   .panel {{ padding: 22px 26px; border-radius: 14px; }}
   .uni-slim-bar, #master-tf-tabs {{ padding: 5px 12px; gap: 5px; }}
-  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 3px 9px; font-size: 13.5px; }}
-  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 13px; }}
+  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 3px 9px; font-size: 14.5px; }}
+  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 14.5px; }}
   .sec-head h2 {{ font-size: 22px; }}
   .radar-unified-table thead th {{ font-size: 14px; padding: 9px 8px; }}
   .radar-unified-table tbody td {{ font-size: 14.5px; padding: 8px 8px; line-height: 1.32; }}
   .radar-unified-table .kline {{ width: 118px; height: 32px; }}
-  .radar-unified-table .rank-num {{ min-width: 24px; height: 24px; font-size: 13px; }}
-  .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 12px; }}
+  .radar-unified-table .rank-num {{ min-width: 24px; height: 24px; font-size: 14.5px; }}
+  .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 14px; }}
   .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 204px; max-width: 270px; }}
   .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 144px; font-size: 14px; }}
   .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 144px; }}
-  .wl-cat-tag, .wl-vol-txt {{ font-size: 12.5px; }}
+  .wl-cat-tag, .wl-vol-txt {{ font-size: 14px; }}
   .wl-vol-track {{ width: 66px; height: 7px; }}
-  .radar-unified-table .badge {{ font-size: 12.5px; padding: 2px 7.5px; }}
+  .radar-unified-table .badge {{ font-size: 14px; padding: 2px 7.5px; }}
   .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 390px; max-width: 660px; }}
-  .scr-r-chip {{ font-size: 13px; padding: 2.5px 8.5px; }}
-  .scr-ind-sub {{ font-size: 12.5px; }}
+  .scr-r-chip {{ font-size: 14.5px; padding: 2.5px 8.5px; }}
+  .scr-ind-sub {{ font-size: 14px; }}
   .split-desk {{ grid-template-columns: 380px minmax(0, 1fr); gap: 18px; }}
   .scr-builder-layout {{ grid-template-columns: 360px minmax(0, 1fr); gap: 18px; }}
   .wall-grid {{ grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }}
@@ -2852,15 +2852,15 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <button type="button" class="btn" id="wl-refresh-live-btn" style="display:none;" title="從官方 FinMind 即時重新抓取本機新增自選股之 1 年 K 線、MACD 與法人籌碼">↻重抓</button>
       </span>
     </div>
-    <div class="small dim no-print" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:-2px 0 7px;font-size:12px;">
+    <div class="small dim no-print" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:-2px 0 7px;font-size:14px;">
       <span>💡 點擊表頭即遞減排序 · 現價下方固定顯示<b>今日即時漲跌</b> · 信號：</span>
-      <span class="badge sig-gold" style="padding:1px 5px;font-size:11px;">黃金買</span><span>三道安全閥全過</span>
-      <span class="badge sig-5add" style="padding:1px 5px;font-size:11px;">5加</span><span>5日短線加抱</span>
-      <span class="badge sig-wkup" style="padding:1px 5px;font-size:11px;">周上</span><span>1周往上</span>
-      <span class="badge sig-3esc" style="padding:1px 5px;font-size:11px;">三逃</span><span>三日快逃</span>
-      <span class="badge sig-long" style="padding:1px 5px;font-size:11px;">長投</span><span>長期投資</span>
-      <span class="badge sig-wait" style="padding:1px 5px;font-size:11px;">等拉回</span><span>高分但風報&lt;1.5x</span>
-      <span class="badge sig-knife" style="padding:1px 5px;font-size:11px;">接刀警</span><span>跌深破底勿接刀</span>
+      <span class="badge sig-gold" style="padding:1px 5px;font-size:13.5px;">黃金買</span><span>三道安全閥全過</span>
+      <span class="badge sig-5add" style="padding:1px 5px;font-size:13.5px;">5加</span><span>5日短線加抱</span>
+      <span class="badge sig-wkup" style="padding:1px 5px;font-size:13.5px;">周上</span><span>1周往上</span>
+      <span class="badge sig-3esc" style="padding:1px 5px;font-size:13.5px;">三逃</span><span>三日快逃</span>
+      <span class="badge sig-long" style="padding:1px 5px;font-size:13.5px;">長投</span><span>長期投資</span>
+      <span class="badge sig-wait" style="padding:1px 5px;font-size:13.5px;">等拉回</span><span>高分但風報&lt;1.5x</span>
+      <span class="badge sig-knife" style="padding:1px 5px;font-size:13.5px;">接刀警</span><span>跌深破底勿接刀</span>
     </div>
     <div class="scroll">
       <table class="radar-unified-table">
@@ -2973,13 +2973,13 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <div class="wl-batch-bar">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         <button type="button" class="btn wl-sort-btn" id="wl-select-all-btn">☑ 全選</button>
-        <select id="wl-batch-target-grp" style="width:auto;padding:4px 8px;font-size:13px;"></select>
+        <select id="wl-batch-target-grp" style="width:auto;padding:4px 8px;font-size:14.5px;"></select>
         <button type="button" class="btn wl-sort-btn" id="wl-batch-copy-btn">＋ 複製到群組</button>
         <button type="button" class="btn wl-sort-btn" id="wl-batch-move-btn">⇄ 移至群組</button>
         <button type="button" class="btn danger wl-sort-btn" id="wl-batch-del-btn">🗑 刪除所選</button>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
-        <button type="button" class="btn primary" id="wl-apply-order-btn" style="padding:5px 12px;font-size:13.5px;">✓ 套用並記憶排序</button>
+        <button type="button" class="btn primary" id="wl-apply-order-btn" style="padding:5px 12px;font-size:14.5px;">✓ 套用並記憶排序</button>
       </div>
     </div>
 
@@ -3055,8 +3055,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     <textarea class="wb-textarea" id="wb-raw-input" placeholder="可直接貼上多行清單、代號或股名，例如：&#10;009816 凱基台灣 TOP50 13.67 -0.29%&#10;009815 大華美國 MAG7+ 10.78 +1.60%&#10;6125 廣運 / 2344 華邦電 / 台積電 鴻海"></textarea>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="button" class="btn" id="wb-copy-ocr-prompt-btn" style="padding:3px 10px;font-size:13.5px;">📷 複製截圖 AI 辨識提示詞</button>
-        <button type="button" class="btn" id="wb-clear-btn" style="padding:3px 10px;font-size:13.5px;">🧹 清空輸入</button>
+        <button type="button" class="btn" id="wb-copy-ocr-prompt-btn" style="padding:3px 10px;font-size:14.5px;">📷 複製截圖 AI 辨識提示詞</button>
+        <button type="button" class="btn" id="wb-clear-btn" style="padding:3px 10px;font-size:14.5px;">🧹 清空輸入</button>
       </div>
       <div class="small dim" id="wb-parse-hint">貼上後下方自動即時判別</div>
     </div>
@@ -3064,8 +3064,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <span class="small" id="wb-preview-summary">尚未輸入股票代號或股名</span>
         <div style="display:flex;gap:6px;">
-          <button type="button" class="btn" id="wb-check-all-btn" style="padding:2px 8px;font-size:12.5px;">全選</button>
-          <button type="button" class="btn" id="wb-uncheck-all-btn" style="padding:2px 8px;font-size:12.5px;">全不選</button>
+          <button type="button" class="btn" id="wb-check-all-btn" style="padding:2px 8px;font-size:14px;">全選</button>
+          <button type="button" class="btn" id="wb-uncheck-all-btn" style="padding:2px 8px;font-size:14px;">全不選</button>
         </div>
       </div>
       <div class="wb-preview-list" id="wb-preview-list"></div>
@@ -4226,7 +4226,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var p = findScrPickByCodeJs(c);
       var nm = p ? p.name : ((typeof lookupLocalDir === "function" && lookupLocalDir(c)) ? lookupLocalDir(c).name : c);
       var mk = (p && p.market) ? p.market : "TW";
-      return '<span class="scr-pin-chip"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(c) + '" data-stock-name="' + escHtml(nm) + '" data-stock-market="' + escHtml(mk) + '" title="點擊在右欄即時顯示詳細資料">📌 ' + escHtml(nm) + ' <span class="mono dim" style="font-size:11.5px;">' + escHtml(c) + '</span></a>' +
+      return '<span class="scr-pin-chip"><a href="javascript:void(0)" class="wl-stock-link scr-stock-link" data-stock-code="' + escHtml(c) + '" data-stock-name="' + escHtml(nm) + '" data-stock-market="' + escHtml(mk) + '" title="點擊在右欄即時顯示詳細資料">📌 ' + escHtml(nm) + ' <span class="mono dim" style="font-size:13.5px;">' + escHtml(c) + '</span></a>' +
         '<button type="button" class="scr-pin-chip-x" data-scr-unpin="' + escHtml(c) + '" title="解除固定 ' + escHtml(nm) + '">×</button></span>';
     }}).join("");
     var twinBtnLbl = pinnedScrCodes.length >= 2
@@ -4236,8 +4236,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       '<span class="small" style="font-weight:700;color:#d97706;">🔒 已固定 ' + pinnedScrCodes.length + ' 檔（永遠置頂方便比對）：</span>' +
       chipsHtml +
       '<span style="margin-left:auto;display:inline-flex;gap:6px;flex-wrap:wrap;">' +
-      '<button type="button" class="btn primary" id="scr-pin-twin-btn" style="padding:3px 10px;font-size:12.5px;" title="以第 1 檔固定標的為標竿啟動同體質掃描，並將其餘固定標的自動加入並排比較表">' + twinBtnLbl + '</button>' +
-      '<button type="button" class="btn" id="scr-pin-clear-btn" style="padding:3px 9px;font-size:12.5px;">🔓 全部解鎖</button>' +
+      '<button type="button" class="btn primary" id="scr-pin-twin-btn" style="padding:3px 10px;font-size:14px;" title="以第 1 檔固定標的為標竿啟動同體質掃描，並將其餘固定標的自動加入並排比較表">' + twinBtnLbl + '</button>' +
+      '<button type="button" class="btn" id="scr-pin-clear-btn" style="padding:3px 9px;font-size:14px;">🔓 全部解鎖</button>' +
       '</span>';
   }}
 
@@ -4261,7 +4261,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var tone = pct > 0 ? "up" : (pct < 0 ? "down" : "flat");
     var barPct = tmVal > 0 ? Math.min(100, Math.max(12, Math.round(Math.log10(tmVal + 1) * 25))) : 0;
     var tmTxt = tmVal > 0 ? (tmB.toFixed(2) + "億") : "–";
-    var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:10.5px;">低量</span>' : '';
+    var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:13px;">低量</span>' : '';
     var liqNote = (p.is_inst_liquid || tmVal >= 500 || vlVal >= 5000) ? "機構主流流動性" : "一般流動性";
     var volTip = "日成交額 " + tmB.toFixed(2) + " 億（約 " + Math.round(vlVal).toLocaleString() + " 張）｜" + liqNote + "｜配色依今日漲跌（紅漲／綠跌／灰平）";
     var tipInd = String(p.industry || primaryLbl || "").trim();
@@ -6208,9 +6208,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var hasKnife = (rv >= 1.5 && (sc < 50 || riskLvl === "high" || hasEsc));
     var hasWait = (sc >= 60 && rv < 1.5 && riskLvl !== "high" && !hasEsc);
     var hint = "";
-    if (hasGold) hint = '<div><span class="badge sig-gold" style="padding:0 4px;font-size:10.5px;">🎯黃金</span></div>';
-    else if (hasKnife) hint = '<div><span class="badge sig-knife" style="padding:0 4px;font-size:10.5px;">🔪接刀</span></div>';
-    else if (hasWait) hint = '<div><span class="badge sig-wait" style="padding:0 4px;font-size:10.5px;">⏳等拉回</span></div>';
+    if (hasGold) hint = '<div><span class="badge sig-gold" style="padding:0 4px;font-size:13px;">🎯黃金</span></div>';
+    else if (hasKnife) hint = '<div><span class="badge sig-knife" style="padding:0 4px;font-size:13px;">🔪接刀</span></div>';
+    else if (hasWait) hint = '<div><span class="badge sig-wait" style="padding:0 4px;font-size:13px;">⏳等拉回</span></div>';
     return rv.toFixed(2) + "x" + hint;
   }}
 
@@ -7789,7 +7789,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     tbody.innerHTML = realizedTrades.map(function(t, idx) {{
       var ev = evalRealizedJs(t);
       var holdDaysTxt = (ev.holdDays !== null) ? (" (" + ev.holdDays + "天)") : "";
-      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:10.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:13px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
       var cagrSub = (ev.cagrPct !== null) ? ('<div class="small">' + fmtCagrTagJs(ev.cagrPct, ev.holdDays) + '</div>') : '';
       var rowCls = (idx === pfRzEditingIdx) ? ' class="pf-editing-row"' : '';
       return '<tr' + rowCls + '>' +
@@ -7923,8 +7923,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var exitTxt = (ev.sellFee !== null && ev.sellTax !== null)
         ? ((ev.sellFee + ev.sellTax).toLocaleString() + '<div class="small dim">' + ev.sellFee + '+' + ev.sellTax + '</div>')
         : '<span class="dim">–</span>';
-      var giftTag = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 4px;font-size:10.5px;">🎁贈與</span>' : '';
-      var divTag = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:10.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var giftTag = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 4px;font-size:13px;">🎁贈與</span>' : '';
+      var divTag = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:13px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
       var rowCls = (idx === pfSellingIdx) ? ' class="pf-selling-row"' : ((idx === pfEditingIdx) ? ' class="pf-editing-row"' : '');
       return '<tr' + rowCls + '>' +
         '<td class="l mono">' + esc(l.buy_date) + (l.owner ? '<div class="small dim">' + esc(l.owner) + '</div>' : '') + '</td>' +
@@ -8734,9 +8734,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var newCnt = 0, restoreCnt = 0, exCnt = 0;
     listEl.innerHTML = wbParsedCache.map(function(it, idx) {{
       var tag = "";
-      if (it.wasRemoved) {{ restoreCnt++; tag = '<span class="badge ok" style="font-size:11.5px;padding:1px 5px;">↩️還原</span>'; }}
-      else if (it.inWl) {{ exCnt++; tag = '<span class="badge accent" style="font-size:11.5px;padding:1px 5px;">已存在</span>'; }}
-      else {{ newCnt++; tag = '<span class="badge warn" style="font-size:11.5px;padding:1px 5px;">⚡新增</span>'; }}
+      if (it.wasRemoved) {{ restoreCnt++; tag = '<span class="badge ok" style="font-size:13.5px;padding:1px 5px;">↩️還原</span>'; }}
+      else if (it.inWl) {{ exCnt++; tag = '<span class="badge accent" style="font-size:13.5px;padding:1px 5px;">已存在</span>'; }}
+      else {{ newCnt++; tag = '<span class="badge warn" style="font-size:13.5px;padding:1px 5px;">⚡新增</span>'; }}
       return '<label class="wb-item"><input type="checkbox" data-wb-idx="' + idx + '" checked><b>' + escHtml(it.name) + '</b> <span class="mono dim small">' + escHtml(it.code) + '.' + escHtml(it.market) + '</span> ' + tag + '</label>';
     }}).join("");
     if (sumEl) {{
@@ -9159,7 +9159,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       if (coreSet[ev.code]) visCoreCost += ev.cashCost;
 
       var typeLbl = ev.secType === "etf" ? "ETF(0.1%稅)" : (ev.secType === "bond_etf" ? "債券ETF(0%稅)" : "個股(0.3%稅)");
-      var giftBadge = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 5px;font-size:11px;" title="贈與/零現金成本部位：不計入實付現金預算水位，勿因券商帳面虧損而情緒性攤平">🎁贈與</span>' : '';
+      var giftBadge = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 5px;font-size:13.5px;" title="贈與/零現金成本部位：不計入實付現金預算水位，勿因券商帳面虧損而情緒性攤平">🎁贈與</span>' : '';
       var cm = codeCashMap[ev.code];
       var beTip = "理論兩平 " + ev.breakeven.toFixed(2) + "；掛此台股升降單位賣出淨損益 " + (ev.breakevenTickPnl >= 0 ? "+" : "") + ev.breakevenTickPnl + " 元";
       var beSub = '<div class="small dim" title="' + escHtml(beTip) + '">保本掛單 <b>' + ev.breakevenTick.toFixed(2) + '</b></div>';
@@ -9199,7 +9199,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       st.rCnt++; st.rCost += ev.totalCost; st.rPnl += ev.pnl;
       if (activePfOwner !== "all" && ev.owner !== activePfOwner) return;
       var holdTxt = (ev.holdDays !== null) ? (" (" + ev.holdDays + "天)") : "";
-      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:10.5px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var divBadge = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:13px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
       var cagrSub = (ev.cagrPct !== null) ? ('<div class="small">' + fmtCagrTagJs(ev.cagrPct, ev.holdDays) + '</div>') : '';
       rzHtml += '<tr>' +
         '<td class="l"><span class="badge accent">' + escHtml(ev.owner) + '</span><div class="mono small dim">' + escHtml(ev.buyDate) + ' → ' + escHtml(ev.sellDate) + holdTxt + '</div></td>' +
@@ -10157,7 +10157,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var flags = [].concat(Array.isArray(pack.red_flags) ? pack.red_flags : [], Array.isArray(pack.risk_flags) ? pack.risk_flags : []).filter(Boolean).slice(0, 3);
     var flagHtml = flags.length
       ? ('<div class="sp-flag">⚠️ 扣分／風險提醒：' + escHtml(flags.join("；")) + '</div>')
-      : '<div style="color:var(--down);font-size:11.5px;margin-top:4px;">✓ 無重大紅旗或高風險扣分項</div>';
+      : '<div style="color:var(--down);font-size:13.5px;margin-top:4px;">✓ 無重大紅旗或高風險扣分項</div>';
     if (pack.red_flag_capped) flagHtml += '<div class="sp-flag">🚫 觸發排雷紅旗上限：綜合分強制鎖定 ≤ 38.0</div>';
     return '<div class="sp-head">' +
       '<div class="sp-title">' + escHtml(pack.name || c) + ' <span class="mono dim">' + escHtml(c) + '</span> · <span class="mono">' + dispScore.toFixed(1) + '</span></div>' +
@@ -10189,7 +10189,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var fCur = (d === 5 || !ch || !ch.exact || ch.f === null) ? Number(p.foreign_5d_lots || 0) : Number(ch.f || 0);
     var tCur = (d === 5 || !ch || !ch.exact || ch.t === null) ? Number(p.trust_5d_lots || 0) : Number(ch.t || 0);
     var divCur = detectChipsDivergenceJs(fCur, tCur);
-    var divTag = divCur.conflict ? ' <span class="badge sig-chdiv" style="padding:0 5px;font-size:11px;">⚠️ 土洋對作</span>' : ((fCur > 0 && tCur > 0) ? ' <span class="badge ok" style="padding:0 5px;font-size:11px;">土洋同買</span>' : '');
+    var divTag = divCur.conflict ? ' <span class="badge sig-chdiv" style="padding:0 5px;font-size:13.5px;">⚠️ 土洋對作</span>' : ((fCur > 0 && tCur > 0) ? ' <span class="badge ok" style="padding:0 5px;font-size:13.5px;">土洋同買</span>' : '');
     var chipNote = "";
     if (d === 5) {{
       chipNote = "基準 5 日外資 " + fmtSignIntJs(fCur) + " / 投信 " + fmtSignIntJs(tCur) + " 張（合計 " + fmtSignIntJs(fCur + tCur) + " 張）" + divTag;
@@ -10208,7 +10208,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     if (p.close_vs_ma60_pct !== null && p.close_vs_ma60_pct !== undefined) techParts.push("季線 " + (Number(p.close_vs_ma60_pct) >= 0 ? "+" : "") + Number(p.close_vs_ma60_pct).toFixed(1) + "%");
     if (Number(p.down_streak_days || 0) >= 2) techParts.push("股價連跌 " + Number(p.down_streak_days) + " 日");
     var techAdjCls = techAdj > 0 ? "up" : (techAdj < 0 ? "down" : "dim");
-    var techLine = '<div style="margin-top:4px;">📈 <b>多日技術面校正</b>：<span class="badge ' + tsPair[1] + '" style="padding:0 5px;font-size:11px;">' + tsPair[0] + '</span> ' +
+    var techLine = '<div style="margin-top:4px;">📈 <b>多日技術面校正</b>：<span class="badge ' + tsPair[1] + '" style="padding:0 5px;font-size:13.5px;">' + tsPair[0] + '</span> ' +
       '<b class="mono ' + techAdjCls + '">' + (techAdj >= 0 ? '+' : '') + techAdj.toFixed(1) + '</b>' +
       (techParts.length ? (' <span class="dim">(' + escHtml(techParts.join(" · ")) + ')</span>') : '') + '</div>';
     return '<div class="sp-head">' +

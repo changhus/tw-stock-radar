@@ -94,9 +94,9 @@ PORTFOLIO_M5_CSS = r"""
 .cal-cell.wk-sum { background: var(--sub); border-style: dashed; }
 .cal-cell.wk-sum.pos { background: var(--up-soft); border-style: solid; }
 .cal-cell.wk-sum.neg { background: var(--down-soft); border-style: solid; }
-.cal-day-num { font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; }
+.cal-day-num { font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; }
 .cal-pnl-val { font-size: 14.5px; font-weight: 700; text-align: right; }
-.cal-pnl-pct { font-size: 12px; text-align: right; opacity: 0.88; }
+.cal-pnl-pct { font-size: 14px; text-align: right; opacity: 0.88; }
 """
 
 

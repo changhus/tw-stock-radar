@@ -337,7 +337,7 @@ def render_market_dashboard_section(dashboard: Optional[MarketDashboardData]) ->
                 f"</div>{spark}</div>"
                 f'<div class="mkt-chg mono">{_fmt_signed_num(mq.change, chg_digits)} ({_fmt_signed_pct(mq.pct_change)})</div>'
                 f'<div style="margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">'
-                f'<span class="badge {tone_cls}" style="font-size:13px;">{_e(mq.note or "正常區間")}</span>'
+                f'<span class="badge {tone_cls}" style="font-size:14.5px;">{_e(mq.note or "正常區間")}</span>'
                 f'<span class="small dim mono">{_e(mq.trade_date)}</span>'
                 f"</div></div>"
             )
@@ -954,7 +954,7 @@ def render_screener_pro_mode_tabs_and_panes(
             <h4 class="subhead" style="margin:0;">⚖️ 標竿股 vs 同體質候選並排比較表</h4>
             <div class="small dim" id="twin-compare-hint">預設自動對照相似度最高 2 檔，也可勾選下方表格任選最多 3 檔並排 PK</div>
           </div>
-          <button type="button" class="btn" id="twin-clear-cmp-btn" style="padding:3px 9px;font-size:13px;">重設對照</button>
+          <button type="button" class="btn" id="twin-clear-cmp-btn" style="padding:3px 9px;font-size:14.5px;">重設對照</button>
         </div>
         <div class="scroll" id="twin-compare-table-wrap"></div>
       </div>
@@ -1032,7 +1032,7 @@ PRO_VIEWS_CSS = r"""
 td.kline-cell, td.macd-cell { cursor: pointer; transition: background 0.12s; border-radius: 6px; }
 td.kline-cell:hover, td.macd-cell:hover { background: var(--accent-soft); outline: 1px solid rgba(96,165,250,0.45); }
 .chart-modal-box { max-width: 1180px; }
-#cm-tf-btns .btn, #split-tf-btns .btn { padding: 3px 8px; font-size: 13.5px; }
+#cm-tf-btns .btn, #split-tf-btns .btn { padding: 3px 8px; font-size: 14.5px; }
 
 /* === M1 大盤籌碼儀表板 === */
 .mkt-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
@@ -1051,12 +1051,12 @@ td.kline-cell:hover, td.macd-cell:hover { background: var(--accent-soft); outlin
 .mkt-spark { width: 96px; height: 30px; flex-shrink: 0; }
 .mkt-card.clickable-card { cursor: pointer; transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s; }
 .mkt-card.clickable-card:hover { border-color: var(--accent-hi); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(59,130,246,0.16); }
-.mkt-zoom-hint { font-size: 12px; opacity: 0.45; margin-left: 3px; transition: opacity 0.15s; }
+.mkt-zoom-hint { font-size: 14px; opacity: 0.45; margin-left: 3px; transition: opacity 0.15s; }
 .mkt-card.clickable-card:hover .mkt-zoom-hint { opacity: 1; }
 .mm-kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 @media (max-width: 820px) { .mm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .mm-kpi { background: var(--sub); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; }
-.mm-kpi .lbl { font-size: 13px; color: var(--muted); }
+.mm-kpi .lbl { font-size: 14.5px; color: var(--muted); }
 .mm-kpi .val { font-size: 16.5px; font-weight: 700; margin-top: 2px; }
 .mm-range-track { height: 6px; border-radius: 999px; background: var(--chip); position: relative; margin-top: 5px; }
 .mm-range-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--down), var(--warn), var(--up)); }
@@ -1074,13 +1074,13 @@ td.kline-cell:hover, td.macd-cell:hover { background: var(--accent-soft); outlin
 .br-kpi-num { font-size: 21px; font-weight: 700; margin-top: 2px; }
 .br-chart { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 5px; align-items: end; height: 185px; padding: 8px 4px 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; }
 .br-col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
-.br-cnt { font-size: 12.5px; color: var(--ink-2); margin-bottom: 3px; }
+.br-cnt { font-size: 14px; color: var(--ink-2); margin-bottom: 3px; }
 .br-bar-wrap { width: 100%; height: 128px; display: flex; align-items: flex-end; justify-content: center; }
 .br-bar { width: 78%; border-radius: 4px 4px 0 0; min-height: 3px; }
 .b-up { background: var(--up); }
 .b-flat { background: var(--muted); opacity: 0.7; }
 .b-down { background: var(--down); }
-.br-lbl { font-size: 11.5px; color: var(--muted); margin-top: 5px; white-space: nowrap; }
+.br-lbl { font-size: 13.5px; color: var(--muted); margin-top: 5px; white-space: nowrap; }
 .br-ratio-labels { display: flex; justify-content: space-between; margin: 10px 0 4px; }
 .br-ratio-track { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--chip); }
 
@@ -1120,10 +1120,10 @@ body.has-bottom-ticker .toast { bottom: 58px; }
 @media (max-width: 960px) { .mkt-gate-strip { grid-template-columns: 1fr; } }
 .mkt-gate-pill { display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 9px; background: var(--sub); border: 1px solid var(--border); color: var(--ink); cursor: pointer; text-align: left; font: inherit; transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease; min-width: 0; }
 .mkt-gate-pill:hover { border-color: var(--accent-hi); background: var(--accent-soft); transform: translateY(-1px); }
-.mkt-gate-pill .mgp-title { font-size: 13px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
-.mkt-gate-pill .badge { font-size: 11px; padding: 1px 6px; flex-shrink: 0; }
-.mkt-gate-pill .mgp-meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
-.mkt-gate-pill .mgp-more { font-size: 11.5px; color: var(--accent-hi); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+.mkt-gate-pill .mgp-title { font-size: 14.5px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+.mkt-gate-pill .badge { font-size: 13.5px; padding: 1px 6px; flex-shrink: 0; }
+.mkt-gate-pill .mgp-meta { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.mkt-gate-pill .mgp-more { font-size: 13.5px; color: var(--accent-hi); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .mkt-gate-modal-box { max-width: 960px; width: 94vw; }
 .mkt-gate-pane { display: none; }
 .mkt-gate-pane.active { display: block; }
@@ -1132,7 +1132,7 @@ body.has-bottom-ticker .toast { bottom: 58px; }
 .sc-macd-stage svg { width: 100%; height: auto; max-height: 82px; display: block; }
 .sc-blade60m-stage svg { width: 100%; height: auto; max-height: 205px; display: block; }
 .sc-chart-panel .split-sub-card { padding: 5px 8px; margin-top: 6px; }
-.sc-chart-panel .sc-hover-bar, .sc-chart-panel .sc-blade60m-hover { font-size: 12.5px; margin-bottom: 4px; }
+.sc-chart-panel .sc-hover-bar, .sc-chart-panel .sc-blade60m-hover { font-size: 14px; margin-bottom: 4px; }
 .wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)); gap: 12px; }
 .wall-card { background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; cursor: pointer; transition: border-color 0.14s, transform 0.14s; }
 .wall-card:hover { border-color: var(--accent-hi); transform: translateY(-1px); }
@@ -1158,22 +1158,22 @@ body.has-bottom-ticker .toast { bottom: 58px; }
 /* === 同體質基因掃描與並排比較 === */
 .twin-ctrl-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .twin-hot-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
-.twin-hot-chip { padding: 3px 9px; font-size: 13px; border-radius: 999px; }
-.twin-filter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); font-size: 13.5px; color: var(--ink-2); }
+.twin-hot-chip { padding: 3px 9px; font-size: 14.5px; border-radius: 999px; }
+.twin-filter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); font-size: 14.5px; color: var(--ink-2); }
 .twin-filter-bar label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .twin-filter-bar input[type="checkbox"] { width: auto; margin: 0; }
 .twin-anchor-card { border-left: 4px solid var(--accent-hi); background: var(--accent-soft); }
 .twin-anchor-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 @media (max-width: 900px) { .twin-anchor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .twin-anchor-cell { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; }
-.twin-anchor-cell .lbl { font-size: 11.5px; color: var(--muted); }
+.twin-anchor-cell .lbl { font-size: 13.5px; color: var(--muted); }
 .twin-anchor-cell .val { font-size: 14.5px; font-weight: 700; margin-top: 2px; }
 .twin-sim-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .twin-sim-track { width: 76px; height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; border: 1px solid var(--border); }
 .twin-sim-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3b82f6, #10b981); }
 .twin-sim-fill.hi { background: linear-gradient(90deg, #f59e0b, #ef4444); }
 .twin-dim-mini { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
-.twin-dim-pill { font-size: 10.5px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--muted); border: 1px solid var(--border); }
+.twin-dim-pill { font-size: 13px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--muted); border: 1px solid var(--border); }
 .twin-cmp-table th.is-anchor, .twin-cmp-table td.is-anchor { background: var(--accent-soft); }
 """
 
@@ -1409,8 +1409,8 @@ PRO_VIEWS_JS = r"""
     if (extraCode) {
       var xp = STOCK_SERIES[extraCode];
       extraHtml = '<div class="split-row active" data-sp-code="' + escHtml(extraCode) + '">' +
-        '<div><div><b>' + escHtml(xp.name || extraCode) + '</b> <span class="mono dim small">' + escHtml(extraCode) + '</span> <span class="badge accent" style="font-size:12px;padding:1px 5px;">目前檢視 · 非自選</span></div>' +
-        '<div class="small dim" style="margin-top:2px;">' + badgeHtmlJs(xp.action || "觀望") + ' <span class="mono">分 ' + Number(xp.score || 0).toFixed(1) + '</span> <button type="button" class="btn quick-add-btn" data-code="' + escHtml(extraCode) + '" data-name="' + escHtml(xp.name || extraCode) + '" data-market="' + escHtml(xp.market || "TW") + '" style="padding:1px 8px;font-size:12px;">＋自選</button></div></div>' +
+        '<div><div><b>' + escHtml(xp.name || extraCode) + '</b> <span class="mono dim small">' + escHtml(extraCode) + '</span> <span class="badge accent" style="font-size:14px;padding:1px 5px;">目前檢視 · 非自選</span></div>' +
+        '<div class="small dim" style="margin-top:2px;">' + badgeHtmlJs(xp.action || "觀望") + ' <span class="mono">分 ' + Number(xp.score || 0).toFixed(1) + '</span> <button type="button" class="btn quick-add-btn" data-code="' + escHtml(extraCode) + '" data-name="' + escHtml(xp.name || extraCode) + '" data-market="' + escHtml(xp.market || "TW") + '" style="padding:1px 8px;font-size:14px;">＋自選</button></div></div>' +
         '<div style="text-align:right;"><div class="mono"><b>' + Number(xp.close || 0).toFixed(2) + '</b></div>' +
         '<div class="mono small">' + fmtSignedHtml(xp.pct, true) + '</div></div>' +
         '</div>';
@@ -1423,7 +1423,7 @@ PRO_VIEWS_JS = r"""
       var p = STOCK_SERIES[code];
       var isAct = code === splitActiveCode;
       var alBadges = (p.alerts || []).map(function(a) {
-        return a.type === "disposal" ? '<span class="badge bad" style="font-size:12px;padding:1px 5px;">處置</span>' : '<span class="badge warn" style="font-size:12px;padding:1px 5px;">注意</span>';
+        return a.type === "disposal" ? '<span class="badge bad" style="font-size:14px;padding:1px 5px;">處置</span>' : '<span class="badge warn" style="font-size:14px;padding:1px 5px;">注意</span>';
       }).join(" ");
       return '<div class="split-row ' + (isAct ? "active" : "") + '" data-sp-code="' + escHtml(code) + '">' +
         '<div><div><b>' + escHtml(p.name || code) + '</b> <span class="mono dim small">' + escHtml(code) + '</span> ' + alBadges + '</div>' +
