@@ -637,6 +637,42 @@ def _render_anti_trap_detail_html(anti_trap: object) -> str:
     )
 
 
+def _render_mustbuy_alert_html(mustbuy: object) -> str:
+    """STK-09 強勢警示（未回測）面板：A/B 分開呈現，與 anti_trap 並列、永不覆蓋；
+    BLOCK 時灰顯。payload display 項含 text/greyed_out/type/level。"""
+    if mustbuy is None:
+        return ""
+    get = (lambda k, d=None: mustbuy.get(k, d)) if isinstance(mustbuy, dict) else (lambda k, d=None: getattr(mustbuy, k, d))
+    display = list(get("display") or [])
+    if not display:
+        return ""
+    label = str(get("label") or "強勢警示（未回測）")
+    at_status = str(get("anti_trap_status") or "unknown")
+    greyed = bool(get("greyed_out"))
+    rows = []
+    for d in display:
+        if not isinstance(d, dict):
+            continue
+        level = str(d.get("level") or "")
+        badge_cls = "ok" if level == "confirmed" else "warn"
+        level_txt = "確認" if level == "confirmed" else "觀察"
+        style = ' style="opacity:0.45;filter:grayscale(1);"' if d.get("greyed_out") else ""
+        rows.append(
+            f'<div class="small mono"{style}>'
+            f'<span class="badge {badge_cls}">{_esc(d.get("type") or "")}型 · {level_txt}</span> '
+            f'{_esc(d.get("text") or "")}</div>'
+        )
+    if not rows:
+        return ""
+    panel_style = ' style="opacity:0.6;"' if greyed else ""
+    return (
+        f'<div class="sub-panel"{panel_style} style="margin-top:10px;">'
+        f'<h4 class="subhead">⚡ {_esc(label)}（STK-09，anti_trap={_esc(at_status)} 並列、不放行）</h4>'
+        + "".join(rows)
+        + "</div>"
+    )
+
+
 def _factor_bar(label: str, score: float) -> str:
     w = max(4.0, min(100.0, score))
     return (
@@ -2182,6 +2218,7 @@ def render_html_report(
           </div>
 
           {_render_anti_trap_detail_html(r.anti_trap)}
+          {_render_mustbuy_alert_html(getattr(r, 'mustbuy_alert', None))}
 
           <div style="margin-top:12px;">{ai_block}</div>
         </article>
