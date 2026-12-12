@@ -361,6 +361,7 @@ def build_chips_snapshot(
         total_5d_lots=sum(r.total_lots for r in window_5d),
         foreign_streak_days=_calc_streak([r.foreign_lots for r in full_hist]),
         trust_streak_days=_calc_streak([r.trust_lots for r in full_hist]),
+        has_full_5d=len(ordered) >= 5,
         daily_records=full_hist,
     )
 

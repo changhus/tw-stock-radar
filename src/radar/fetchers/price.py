@@ -316,7 +316,8 @@ def fetch_price_history(
     raw_df = pd.DataFrame()
     yf_err: Optional[str] = None
     try:
-        dl = yf.download(symbol, period=period, interval="1d", progress=False)
+        # STK-04 R-11: pin auto_adjust=False so Yahoo unadjusted OHLCV stays consistent with TWSE/TPEx & FinMind patches
+        dl = yf.download(symbol, period=period, interval="1d", progress=False, auto_adjust=False)
         if dl is not None and not dl.empty:
             raw_df = dl
         else:
@@ -329,17 +330,21 @@ def fetch_price_history(
     # 雙來源自癒機制：
     # 1) 若 yfinance 全部失敗 -> 以 FinMind 官方日線完整補抓
     # 2) 若 yfinance 出現尾部 NaN 列（如 2026-11-30 全市場 NaN）或最新日期落後今日 -> 以 FinMind 近 14 日官方收盤自動修補
+    from radar.fetchers.tw_calendar import latest_tw_trading_day
+
     today = datetime.date.today()
+    expected_latest_td = latest_tw_trading_day(today)
     needs_full_fallback = clean_df.empty
     last_clean_date: Optional[datetime.date] = None
     if not clean_df.empty:
         last_ts = clean_df.index[-1]
         last_clean_date = last_ts.date() if hasattr(last_ts, "date") else None
+    # STK-04 R-11: compare against latest TW trading day (not calendar today) so weekends/holidays never burn FinMind quota
     needs_recent_patch = (
         (not needs_full_fallback)
         and (
             bool(dropped_dates)
-            or (last_clean_date is not None and (today - last_clean_date).days >= 1)
+            or (last_clean_date is not None and last_clean_date < expected_latest_td)
         )
     )
 
@@ -779,10 +784,12 @@ def fetch_batch_ohlc_history(
                                 ohlc_c[-1][2] = min(ohlc_c[-1][2], oc)
                                 ohlc_c[-1][3] = oc
                 if len(closes_c) >= 6:
+                    v5_c = cached.get("volume_5d_lots")
                     out[code] = {
                         "closes": closes_c,
                         "ohlc_20d": ohlc_c[-20:],
                         "macd_20d": _compute_macd_series(closes_c, 20),
+                        "volume_5d_lots": int(v5_c) if isinstance(v5_c, (int, float)) and int(v5_c) > 0 else None,
                     }
                     continue
         missing.append((code, mkt))
@@ -819,13 +826,21 @@ def fetch_batch_ohlc_history(
                 open_s = pd.to_numeric(sub["Open"], errors="coerce") if "Open" in sub.columns else close_s
                 high_s = pd.to_numeric(sub["High"], errors="coerce") if "High" in sub.columns else close_s
                 low_s = pd.to_numeric(sub["Low"], errors="coerce") if "Low" in sub.columns else close_s
+                vol_s = pd.to_numeric(sub["Volume"], errors="coerce") if "Volume" in sub.columns else pd.Series(np.nan, index=sub.index)
                 valid_mask = np.isfinite(close_s.to_numpy(dtype=float)) & (close_s.to_numpy(dtype=float) > 0.0)
                 sub_valid = pd.DataFrame(
-                    {"o": open_s, "h": high_s, "l": low_s, "c": close_s},
+                    {"o": open_s, "h": high_s, "l": low_s, "c": close_s, "v": vol_s},
                     index=sub.index,
                 )[valid_mask]
                 if len(sub_valid) < 6:
                     continue
+                # STK-04 R-05: true 5-trading-day volume sum (lots) from real historical volume series
+                vol5_lots: Optional[int] = None
+                tail5_v = sub_valid["v"].tail(5).to_numpy(dtype=float)
+                if len(tail5_v) == 5 and np.isfinite(tail5_v).all() and (tail5_v >= 0).all():
+                    v5_sum_lots = int(round(float(tail5_v.sum()) / 1000.0))
+                    if v5_sum_lots > 0:
+                        vol5_lots = v5_sum_lots
                 dates_list = [str(ts)[:10] for ts in sub_valid.index]
                 closes_list = [round(float(v), 2) for v in sub_valid["c"].to_numpy(dtype=float)]
                 tail_df = sub_valid.tail(20)
@@ -840,7 +855,7 @@ def fetch_batch_ohlc_history(
                 if cache is not None and hasattr(cache, "set"):
                     cache.set(
                         f"scr_ohlc_v2_{code}_{mkt}",
-                        {"last_date": last_d, "closes": closes_list, "ohlc_20d": ohlc_20d},
+                        {"last_date": last_d, "closes": closes_list, "ohlc_20d": ohlc_20d, "volume_5d_lots": vol5_lots},
                     )
                 if official_close_map and code in official_close_map:
                     off_c, off_d = official_close_map[code]
@@ -861,6 +876,7 @@ def fetch_batch_ohlc_history(
                     "closes": closes_list,
                     "ohlc_20d": ohlc_20d[-20:],
                     "macd_20d": _compute_macd_series(closes_list, 20),
+                    "volume_5d_lots": vol5_lots,
                 }
             except Exception:
                 continue

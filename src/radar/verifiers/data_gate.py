@@ -3,6 +3,7 @@ import datetime
 from typing import Optional
 import numpy as np
 import pandas as pd
+from radar.fetchers.tw_calendar import count_tw_trading_days_between, latest_tw_trading_day
 from radar.schemas import DataGateResult, SourceHealth, WatchlistItem
 
 
@@ -47,9 +48,16 @@ def verify_input_data(
             blocking.append("D01 違規：無法解析行情最新交易日期")
         else:
             lag_days = (ref_date - latest_date).days
-            if lag_days > max_lag_calendar_days:
+            eff_ref_td = latest_tw_trading_day(ref_date)
+            trading_lag = count_tw_trading_days_between(latest_date, eff_ref_td)
+            # STK-04 R-12: reject future dates (lag < 0) and evaluate lag in trading days so long holidays never false-block
+            if lag_days < 0:
                 blocking.append(
-                    f"D01 違規：最新交易日 {latest_date} 落後基準日 {ref_date} 達 {lag_days} 天（上限 {max_lag_calendar_days} 天）"
+                    f"D01 違規：最新交易日 {latest_date} 超前基準日 {ref_date}（未來日期異常）"
+                )
+            elif trading_lag > max(1, min(max_lag_calendar_days, 4)) and lag_days > max_lag_calendar_days:
+                blocking.append(
+                    f"D01 違規：最新交易日 {latest_date} 落後基準日 {ref_date} 達 {lag_days} 日曆天（{trading_lag} 交易日，上限 {max_lag_calendar_days} 天）"
                 )
 
         required = ["Open", "High", "Low", "Close", "Volume"]
@@ -124,10 +132,16 @@ def verify_pcr_records(
         latest_date = None
     if latest_date is not None:
         lag_days = (ref_date - latest_date).days
-        if lag_days > max_lag_calendar_days:
+        eff_ref_td = latest_tw_trading_day(ref_date)
+        trading_lag = count_tw_trading_days_between(latest_date, eff_ref_td)
+        if lag_days < 0:
+            blocking.append(
+                f"D01 違規：台指選 PCR 最新交易日 {latest_date} 超前基準日 {ref_date}（未來日期異常）"
+            )
+        elif trading_lag > max(1, min(max_lag_calendar_days, 4)) and lag_days > max_lag_calendar_days:
             blocking.append(
                 f"D01 違規：台指選 PCR 最新交易日 {latest_date} 落後基準日 "
-                f"{ref_date} 達 {lag_days} 天（上限 {max_lag_calendar_days} 天）"
+                f"{ref_date} 達 {lag_days} 天（{trading_lag} 交易日，上限 {max_lag_calendar_days} 天）"
             )
     if latest.volume_pcr is None or latest.volume_pcr <= 0:
         blocking.append("D02 違規：台指選 PCR 最新日成交量比缺失或非正數")

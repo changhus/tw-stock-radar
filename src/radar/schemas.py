@@ -334,11 +334,11 @@ class MarginSnapshot(BaseModel):
     latest_date: str = ""
     margin_balance: int = 0
     margin_change_1d: int = 0
-    margin_change_5d: int = 0
+    margin_change_5d: Optional[int] = None
     margin_utilization_pct: Optional[float] = None
     short_balance: int = 0
     short_change_1d: int = 0
-    short_change_5d: int = 0
+    short_change_5d: Optional[int] = None
     short_margin_ratio_pct: Optional[float] = None
     daily_records: list[DailyMarginRecord] = Field(default_factory=list)
 
@@ -508,6 +508,7 @@ class ChipsSnapshot(BaseModel):
     total_5d_lots: int
     foreign_streak_days: int
     trust_streak_days: int
+    has_full_5d: bool = True
     daily_records: list[DailyChipsRecord] = Field(default_factory=list)
 
 
@@ -765,6 +766,7 @@ class MarketCandidateRow(BaseModel):
     trust_streak_days: int = 0
     chips_windows: dict[str, list[int]] = Field(default_factory=dict)
     chips_days: int = 0
+    volume_5d_lots: Optional[int] = None
     has_red_flag: bool = False
     is_disposal: bool = False
     is_notice: bool = False
@@ -803,6 +805,7 @@ class ScreenerPick(BaseModel):
     chips_latest_date: str = ""
     chips_windows: dict[str, list[int]] = Field(default_factory=dict)
     chips_days: int = 0
+    volume_5d_lots: Optional[int] = None
     chips_daily_60d: list[list[object]] = Field(default_factory=list)
     volume_lots: int = 0
     is_cyclical: bool = False
@@ -888,6 +891,7 @@ class RadarDsaBridgePick(BaseModel):
     chips_latest_date: str = ""
     chips_windows: dict[str, list[int]] = Field(default_factory=dict)
     chips_days: int = 0
+    volume_5d_lots: Optional[int] = None
     chips_daily_60d: list[list[object]] = Field(default_factory=list)
     blade_formation: Optional[str] = None
     blade_reclaimed_ma240: bool = False
@@ -962,7 +966,7 @@ class RadarDsaBridgeExportV1(BaseModel):
     watchlist_chips_60d: dict[str, dict[str, object]] = Field(default_factory=dict)
     watchlist_ai_notes: dict[str, dict[str, object]] = Field(default_factory=dict)
     anti_trap_by_code: dict[str, dict[str, object]] = Field(default_factory=dict)
-    anti_trap_status: Literal["ok", "partial", "unavailable"] = "ok"
+    anti_trap_status: Literal["ok", "partial", "unavailable", "disabled"] = "ok"
     anti_trap_source_status: dict[str, dict[str, object]] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
 
