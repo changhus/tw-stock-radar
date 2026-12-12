@@ -19,6 +19,7 @@ from radar.engines.anti_trap import (
     normalize_tpex_margin_utilization,
 )
 from radar.engines.low_zone import compute_low_zone, low_zone_thresholds_from_settings
+from radar.engines.mustbuy_alert import compute_mustbuy_alert
 from radar.engines.ma_xinfa import (
     build_ma_tui_tui_card,
     compute_market_margin_state,
@@ -1234,6 +1235,26 @@ def run_daily_radar(
                         wl_trap_warn += 1
 
                     upd_rec: dict[str, object] = {"anti_trap": at_eval}
+                    # STK-09 強勢警示（未回測）: same definitions as DSA, side-by-side
+                    # with anti_trap, never overriding it. ohlc_1y/volumes_1y are
+                    # unadjusted (R-11) so the engine caps the level at 觀察.
+                    try:
+                        _mb_bars = [
+                            {"date": (rec.ohlc_dates_1y[i] if i < len(rec.ohlc_dates_1y) else f"bar{i:04d}"),
+                             "o": float(b[0]), "h": float(b[1]), "l": float(b[2]), "c": float(b[3]),
+                             "v": float(rec.volumes_1y[i]) if i < len(rec.volumes_1y) else 0.0}
+                            for i, b in enumerate(rec.ohlc_1y or [])
+                            if isinstance(b, (list, tuple)) and len(b) >= 4
+                        ]
+                        from radar.schemas import MustbuyAlert as _MustbuyAlert
+                        upd_rec["mustbuy_alert"] = _MustbuyAlert(**compute_mustbuy_alert(
+                            _mb_bars,
+                            anti_trap_status=anti_trap_status,
+                            anti_trap_severity=at_eval.severity,
+                            params={"volume_unit_shares": 1000.0},
+                        ))
+                    except Exception as _mb_exc:
+                        print(f"  -> [STK-09] {cu} 強勢警示計算略過（{_mb_exc}）")
                     if rec.risk is not None and (at_eval.score_penalty > 0 or at_eval.severity == "block"):
                         new_adj = max(0.0, round(rec.risk.adjusted_score - at_eval.score_penalty, 1))
                         new_rlvl = "high" if at_eval.severity == "block" else ("medium" if rec.risk.risk_level == "low" and at_eval.severity == "warn" else rec.risk.risk_level)

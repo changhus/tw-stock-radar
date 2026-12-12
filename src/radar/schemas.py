@@ -579,6 +579,24 @@ class GateResult(BaseModel):
     computed_news_score: float = 0.0
 
 
+class MustbuyAlert(BaseModel):
+    """STK-09 強勢警示（未回測）v1 payload (engine: radar.engines.mustbuy_alert)."""
+
+    label: str = "強勢警示（未回測）"
+    price_basis: str = "unadjusted"
+    data_status: str = "資料不足"
+    any_triggered: bool = False
+    greyed_out: bool = False
+    overrides_anti_trap: bool = False
+    anti_trap_status: str = "unknown"
+    anti_trap_severity: Optional[str] = None
+    anti_trap_excluded: bool = True
+    metrics: dict[str, object] = Field(default_factory=dict)
+    alerts: list[dict[str, object]] = Field(default_factory=list)
+    display: list[dict[str, object]] = Field(default_factory=list)
+    params: dict[str, float] = Field(default_factory=dict)
+
+
 class StockReportRecord(BaseModel):
     item: WatchlistItem
     data_gate: DataGateResult
@@ -618,6 +636,9 @@ class StockReportRecord(BaseModel):
     bobo_cao: Optional[BoboCaoTag] = None
     # 反養套殺籌碼風控與黑名單隔日沖分點評估（None 表示未計算）
     anti_trap: Optional[AntiTrapAssessment] = None
+    # STK-09 強勢警示（未回測）A/B（None 表示未計算；與 anti_trap 並列，不覆蓋）
+    mustbuy_alert: Optional[MustbuyAlert] = None
+
 
 
 class DataFreshness(BaseModel):
