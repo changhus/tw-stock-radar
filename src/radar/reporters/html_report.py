@@ -2556,6 +2556,14 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table .kline {{ width: 102px; height: 42px; }}
 .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 110px; min-width: 106px; }}
 .radar-unified-table .blade-pill {{ font-size: 12px; padding: 0.5px 4px; }}
+/* STK-13 density (ChuShi grill): advice/risk badges 12px, ops stacked
+   12px, trim column gaps only (row height kept), saved width shared. */
+.radar-unified-table td.col-act .badge {{ font-size: 12px; padding: 0.5px 4px; }}
+.radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 76px; }}
+.radar-unified-table td.col-ops .wl-row-btn {{ display: block; font-size: 12px; padding: 1px 4px; margin: 2px 0; }}
+.radar-unified-table th.col-ops, .radar-unified-table td.col-ops {{ min-width: 48px; width: 52px; }}
+.radar-unified-table th, .radar-unified-table td {{ padding-left: 3px; padding-right: 3px; }}
+.radar-unified-table {{ width: 100%; }}
 #scr-tbody tr.scr-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.06); }}
 [data-theme="light"] #scr-tbody tr.scr-row-pinned {{ background: rgba(245,158,11,0.075); }}
 .scr-act-pin-wrap {{ display: inline-flex; align-items: flex-start; gap: 4px; text-align: left; }}
