@@ -9,7 +9,7 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Mapping, Optional
 import yaml
-from radar.ai.strata_client import StrataAnalyst
+from radar.ai.strata_client import StrataAnalyst, build_ai_cache_key
 from radar.backtest import run_ledger_backtest
 from radar.engines.action_lists import build_buy_list, build_sell_list
 from radar.engines.anti_trap import (
@@ -80,6 +80,7 @@ from radar.reporters.html_report import render_html_report, write_html_report
 from radar.reporters.llms_txt import write_llms_txt_files
 from radar.reporters.markdown_report import render_markdown_report, write_markdown_report
 from radar.schemas import (
+    AISignalDraft,
     BacktestReport,
     GateResult,
     LowZoneState,
@@ -92,6 +93,7 @@ from radar.schemas import (
 )
 from radar.timer import LiveSpinnerTimer, format_duration
 from radar.verifiers.data_gate import verify_input_data, verify_pcr_records
+from radar.verifiers.signal_gate import verify_ai_signal
 from radar.watchlist_store import load_watchlist, save_watchlist
 
 
@@ -99,6 +101,52 @@ GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/opena
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 GROQ_OPENAI_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
+
+
+def _try_load_cached_ai_draft(
+    cache: LocalDiskCache,
+    cache_key: str,
+    *,
+    tech: Any,
+    valid_news_ids: set[str],
+    min_rr: float,
+    cred_weights: Optional[dict[str, float]],
+    red_flags: list[str],
+) -> tuple[Optional[AISignalDraft], Optional[GateResult]]:
+    """讀取同交易日已通過守門員之 AI 評語快取，並以最新行情與紅旗重新驗證。"""
+    cached = cache.get(cache_key, ttl_minutes=720)
+    if not isinstance(cached, dict):
+        return None, None
+    try:
+        payload = dict(cached)
+        if isinstance(payload.get("news_verdicts"), list):
+            payload["news_verdicts"] = [
+                nv
+                for nv in payload["news_verdicts"]
+                if isinstance(nv, dict) and str(nv.get("news_id") or "") in valid_news_ids
+            ]
+        draft = AISignalDraft(**payload)
+        gate = verify_ai_signal(
+            draft=draft,
+            tech=tech,
+            valid_news_ids=valid_news_ids,
+            min_rr=min_rr,
+            credibility_weights=cred_weights,
+            red_flags=red_flags,
+        )
+        if gate.passed:
+            return draft, gate
+    except Exception:
+        return None, None
+    return None, None
+
+
+def _save_cached_ai_draft(cache: LocalDiskCache, cache_key: str, draft: AISignalDraft) -> None:
+    """持久化通過守門員的 AI 評語至磁碟快取（供同交易日重跑秒速複用）。"""
+    try:
+        cache.set(cache_key, draft.model_dump(mode="json"))
+    except Exception:
+        pass
 
 
 def resolve_runtime_config(
@@ -278,6 +326,9 @@ def run_daily_radar(
     )
 
     model_id = str(runtime["model_id"]) if use_ai else "純量化規則模式(無AI)"
+    use_round_robin = bool(
+        runtime["provider"] == "groq" and runtime.get("api_key") and runtime.get("api_key_fallback")
+    )
     analyst = (
         StrataAnalyst(
             base_url=str(runtime["base_url"]),
@@ -297,15 +348,19 @@ def run_daily_radar(
             min_rr=min_rr,
             credibility_weights=cred_weights,
             show_live_timer=bool(runtime["show_live_timer"]),
+            round_robin_keys=use_round_robin,
         )
         if use_ai
         else None
     )
     if analyst is not None and runtime["provider"] == "groq":
-        print(
-            f"  [LLM] Groq（使用第 {runtime['api_key_slot']} 組 key；"
-            f"第二組備援：{'已設定' if runtime.get('api_key_fallback') else '未設定'}）"
-        )
+        if use_round_robin:
+            print("  [LLM] Groq（雙 key 輪流負載平衡：第 1/2 組交替；5 檔批次＋同日 AI 快取加速）")
+        else:
+            print(
+                f"  [LLM] Groq（使用第 {runtime['api_key_slot']} 組 key；"
+                f"第二組備援：{'已設定' if runtime.get('api_key_fallback') else '未設定'}；5 檔批次＋同日 AI 快取加速）"
+            )
 
     # 1. 載入自選股並以官方台股主檔自動校正簡稱與上市/上櫃別
     wl_path = project_root / "config" / "watchlist.yaml"
@@ -314,17 +369,18 @@ def run_daily_radar(
     if reconcile_notes:
         save_watchlist(wl_path, items)
 
-    records: list[StockReportRecord] = []
-    stock_durations: list[float] = []
+    records_by_idx: dict[int, StockReportRecord] = {}
+    prepared_entries: list[dict[str, Any]] = []
     known_price_map: dict[str, tuple[float, str]] = {}
 
     start_clock = datetime.datetime.now().strftime("%H:%M:%S")
-    print(f"=== 台股本地 AI 雷達啟動 [{start_clock}]（模式：{'Strata 串流極速驗證' if use_ai else '快速純量化'}）===")
+    print(f"=== 台股本地 AI 雷達啟動 [{start_clock}]（模式：{'Strata 批次極速驗證' if use_ai else '快速純量化'}）===")
     print(f"自選股共 {len(items)} 檔 ｜ 本機快取：{cache.cache_dir}")
     for note in reconcile_notes:
         print(f"  [主檔自動校正] {note}")
     print()
 
+    # Phase 1A：抓取各檔行情、官方籌碼、估值與新聞並計算確定性技術／因子／風控
     for idx, item in enumerate(items, start=1):
         stock_t0 = time.time()
         now_clock = datetime.datetime.now().strftime("%H:%M:%S")
@@ -379,7 +435,7 @@ def run_daily_radar(
 
         if not gate.passed:
             print(f"  -> DataGate 阻斷：{'; '.join(gate.blocking_errors)}\n")
-            records.append(StockReportRecord(item=item, data_gate=gate, news=combined_news, ai_mode="blocked"))
+            records_by_idx[idx] = StockReportRecord(item=item, data_gate=gate, news=combined_news, ai_mode="blocked")
             continue
 
         # 盤中時段（台灣週一～週五 09:05~13:29）若最後一根日K為當日未收盤資料，改以盤中估量避免誤判「價漲量縮」
@@ -421,8 +477,113 @@ def run_daily_radar(
             name=item.name,
             code=item.code,
         )
-
         ref_rr = round((factors.ref_target_price - tech.close) / max(tech.close - factors.ref_stop_loss, 0.01), 2)
+        official_ids = [n.news_id for n in combined_news if n.is_official]
+        ai_cache_key = build_ai_cache_key(
+            code=item.code,
+            trade_date=tech.date,
+            close=tech.close,
+            chips_date=(chips_snap.latest_date if chips_snap else None),
+            model_id=model_id,
+            official_news_ids=official_ids,
+        )
+        prepared_entries.append(
+            {
+                "idx": idx,
+                "item": item,
+                "price_df": price_df,
+                "gate": gate,
+                "tech": tech,
+                "kline_20d": kline_20d,
+                "reg_alerts": reg_alerts,
+                "valuation": val_snap,
+                "revenue": rev_snap,
+                "chips": chips_snap,
+                "margin": margin_snap,
+                "tdcc": tdcc_snap,
+                "news": combined_news,
+                "factors": factors,
+                "risk": risk,
+                "ref_rr": ref_rr,
+                "ai_cache_key": ai_cache_key,
+            }
+        )
+
+    # Phase 1B：同日 AI 評語快取查詢 ＋ 雲端 5 檔批次（雙 key 輪流）／本機單檔推論
+    ai_outcomes: dict[str, tuple[Optional[AISignalDraft], Optional[GateResult], int, float, Optional[str], bool]] = {}
+    if analyst is not None and prepared_entries:
+        uncached_entries: list[dict[str, Any]] = []
+        cache_hits = 0
+        for pe in prepared_entries:
+            code_u = str(pe["item"].code).upper()
+            valid_ids = {n.news_id for n in pe["news"]}
+            c_draft, c_gate = _try_load_cached_ai_draft(
+                cache,
+                pe["ai_cache_key"],
+                tech=pe["tech"],
+                valid_news_ids=valid_ids,
+                min_rr=min_rr,
+                cred_weights=cred_weights,
+                red_flags=pe["risk"].red_flags,
+            )
+            if c_draft is not None and c_gate is not None:
+                ai_outcomes[code_u] = (c_draft, c_gate, 0, 0.0, None, True)
+                cache_hits += 1
+            else:
+                uncached_entries.append(pe)
+
+        print(
+            f"\n[AI 推論階段] 同日快取命中 {cache_hits}/{len(prepared_entries)} 檔 ｜ "
+            f"待推論 {len(uncached_entries)} 檔（累計 {format_duration(time.time() - t0)}）"
+        )
+        if uncached_entries:
+            t_ai_phase = time.time()
+            if analyst.supports_batch and len(uncached_entries) > 1:
+                batch_out = analyst.analyze_stocks_batch(uncached_entries, batch_size=5)
+                for pe in uncached_entries:
+                    code_u = str(pe["item"].code).upper()
+                    d_b, g_b, att_b, sec_b, err_b = batch_out.get(code_u, (None, None, 0, 0.0, "批次未回傳"))
+                    ai_outcomes[code_u] = (d_b, g_b, att_b, sec_b, err_b, False)
+                    if d_b is not None and g_b is not None and g_b.passed:
+                        _save_cached_ai_draft(cache, pe["ai_cache_key"], d_b)
+            else:
+                for pe in uncached_entries:
+                    code_u = str(pe["item"].code).upper()
+                    d_s, g_s, att_s, sec_s, err_s = analyst.analyze_stock(
+                        item=pe["item"],
+                        tech=pe["tech"],
+                        factors=pe["factors"],
+                        risk=pe["risk"],
+                        valuation=pe["valuation"],
+                        revenue=pe["revenue"],
+                        chips=pe["chips"],
+                        margin=pe["margin"],
+                        tdcc=pe["tdcc"],
+                        news=pe["news"],
+                    )
+                    ai_outcomes[code_u] = (d_s, g_s, att_s, sec_s, err_s, False)
+                    if d_s is not None and g_s is not None and g_s.passed:
+                        _save_cached_ai_draft(cache, pe["ai_cache_key"], d_s)
+            print(f"[AI 推論階段完成] 耗時 {time.time() - t_ai_phase:.1f}s ｜ 累計 {format_duration(time.time() - t0)}\n")
+
+    # Phase 1C：組裝多週期指標、體質標籤、時光機與 StockReportRecord（嚴格保留原自選股順序）
+    for pe in prepared_entries:
+        idx = pe["idx"]
+        item = pe["item"]
+        price_df = pe["price_df"]
+        gate = pe["gate"]
+        tech = pe["tech"]
+        kline_20d = pe["kline_20d"]
+        reg_alerts = pe["reg_alerts"]
+        val_snap = pe["valuation"]
+        rev_snap = pe["revenue"]
+        chips_snap = pe["chips"]
+        margin_snap = pe["margin"]
+        tdcc_snap = pe["tdcc"]
+        combined_news = pe["news"]
+        factors = pe["factors"]
+        risk = pe["risk"]
+        ref_rr = pe["ref_rr"]
 
         ai_draft = None
         sig_gate = None
@@ -432,42 +593,25 @@ def run_daily_radar(
         ai_err = None
 
         if analyst is not None:
-            ai_draft, sig_gate, attempts, ai_sec, ai_err = analyst.analyze_stock(
-                item=item,
-                tech=tech,
-                factors=factors,
-                risk=risk,
-                valuation=val_snap,
-                revenue=rev_snap,
-                chips=chips_snap,
-                margin=margin_snap,
-                tdcc=tdcc_snap,
-                news=combined_news,
+            code_u = str(item.code).upper()
+            ai_draft, sig_gate, attempts, ai_sec, ai_err, from_ai_cache = ai_outcomes.get(
+                code_u, (None, None, 0, 0.0, "無 AI 結果", False)
             )
             if ai_draft is not None and sig_gate is not None and sig_gate.passed:
                 ai_mode = "strata_verified"
+                tag_src = "AI快取" if from_ai_cache else f"Strata PASS ({ai_sec:.1f}s, {attempts}次)"
                 print(
-                    f"  -> Strata PASS ({ai_sec:.1f}s, {attempts}次) ｜ 建議：{sig_gate.final_action} ｜ 風報比：{sig_gate.computed_rr}x ｜ 綜合分：{risk.adjusted_score}"
+                    f"  -> [{item.code}] {tag_src} ｜ 建議：{sig_gate.final_action} ｜ 風報比：{sig_gate.computed_rr}x ｜ 綜合分：{risk.adjusted_score}"
                 )
             else:
-                print(f"  -> Strata 降級為規則模式 ({ai_sec:.1f}s，原因：{ai_err})")
+                print(f"  -> [{item.code}] Strata 降級為規則模式 ({ai_sec:.1f}s，原因：{ai_err})")
                 ai_draft = None
                 sig_gate = _rule_fallback_gate(ref_rr, risk.red_flags, risk.adjusted_score, min_rr)
         else:
             sig_gate = _rule_fallback_gate(ref_rr, risk.red_flags, risk.adjusted_score, min_rr)
             print(
-                f"  -> 規則完成 ｜ 建議：{sig_gate.final_action} ｜ 風報比：{ref_rr}x ｜ 綜合分：{risk.adjusted_score}"
+                f"  -> [{item.code}] 規則完成 ｜ 建議：{sig_gate.final_action} ｜ 風報比：{ref_rr}x ｜ 綜合分：{risk.adjusted_score}"
             )
-
-        stock_elapsed = time.time() - stock_t0
-        stock_durations.append(stock_elapsed)
-        remaining = len(items) - idx
-        if remaining > 0:
-            avg_per_stock = sum(stock_durations) / len(stock_durations)
-            eta_str = format_duration(avg_per_stock * remaining)
-            print(f"  -> 本檔耗時 {stock_elapsed:.1f}s ｜ 累計 {format_duration(time.time() - t0)} ｜ 預估剩餘約 {eta_str}\n")
-        else:
-            print(f"  -> 本檔耗時 {stock_elapsed:.1f}s ｜ 累計 {format_duration(time.time() - t0)}\n")
 
         ohlc_1y, macd_1y, dates_1y, vols_1y = extract_full_series_1y(price_df)
         prev_close_v = round(float(ohlc_1y[-2][3]), 2) if len(ohlc_1y) >= 2 else None
@@ -515,41 +659,41 @@ def run_daily_radar(
             is_notice=is_not_tm,
             has_red_flag=bool(risk.red_flags),
         )
-        records.append(
-            StockReportRecord(
-                item=item,
-                data_gate=gate,
-                tech=tech,
-                valuation=val_snap,
-                revenue=rev_snap,
-                chips=chips_snap,
-                margin=margin_snap,
-                tdcc=tdcc_snap,
-                news=combined_news,
-                kline_20d=kline_20d,
-                ohlc_1y=ohlc_1y,
-                ohlc_dates_1y=dates_1y,
-                volumes_1y=vols_1y,
-                macd_1y=macd_1y,
-                prev_close=prev_close_v,
-                day_open=day_open_v,
-                day_high=day_high_v,
-                day_low=day_low_v,
-                prev_volume_lots=prev_vol_v,
-                regulatory_alerts=reg_alerts,
-                tf_metrics=tf_metrics,
-                constitution_tags=constitution_tags,
-                time_machine=tm_pack,
-                factors=factors,
-                risk=risk,
-                ai_draft=ai_draft,
-                signal_gate=sig_gate,
-                ai_mode=ai_mode,
-                ai_attempts=attempts,
-                ai_elapsed_sec=ai_sec,
-                ai_error=ai_err,
-            )
+        records_by_idx[idx] = StockReportRecord(
+            item=item,
+            data_gate=gate,
+            tech=tech,
+            valuation=val_snap,
+            revenue=rev_snap,
+            chips=chips_snap,
+            margin=margin_snap,
+            tdcc=tdcc_snap,
+            news=combined_news,
+            kline_20d=kline_20d,
+            ohlc_1y=ohlc_1y,
+            ohlc_dates_1y=dates_1y,
+            volumes_1y=vols_1y,
+            macd_1y=macd_1y,
+            prev_close=prev_close_v,
+            day_open=day_open_v,
+            day_high=day_high_v,
+            day_low=day_low_v,
+            prev_volume_lots=prev_vol_v,
+            regulatory_alerts=reg_alerts,
+            tf_metrics=tf_metrics,
+            constitution_tags=constitution_tags,
+            time_machine=tm_pack,
+            factors=factors,
+            risk=risk,
+            ai_draft=ai_draft,
+            signal_gate=sig_gate,
+            ai_mode=ai_mode,
+            ai_attempts=attempts,
+            ai_elapsed_sec=ai_sec,
+            ai_error=ai_err,
         )
+
+    records: list[StockReportRecord] = [records_by_idx[i] for i in sorted(records_by_idx.keys())]
 
     # 1.5 批次抓取自選股最新交易日 5 分 K 走勢 + 持久化每週集保大戶歷史
     try:

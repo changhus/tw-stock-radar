@@ -104,7 +104,7 @@ def parse_sse_line(raw_line: str) -> tuple[str, str, bool]:
     return content, reasoning, False
 
 
-def build_stock_analysis_prompt(
+def _build_compact_stock_dict(
     item: WatchlistItem,
     tech: TechSnapshot,
     factors: FactorScores,
@@ -115,8 +115,10 @@ def build_stock_analysis_prompt(
     news: list[NewsItem],
     margin: Optional[MarginSnapshot] = None,
     tdcc: Optional[TdccSnapshot] = None,
-) -> str:
-    """極簡高密度 Prompt（較初版縮減約 65% 輸入 Token，大幅降低本地模型推理耗時）。"""
+    *,
+    max_official_news: int = 4,
+    max_media_news: int = 5,
+) -> dict[str, Any]:
     val_brief = (
         {
             "PE": valuation.pe_ratio,
@@ -150,16 +152,16 @@ def build_stock_analysis_prompt(
         if chips
         else None
     )
-    # 優先保留所有官方重訊，加上最多 5 則最新財經/國際新聞
-    official = [n for n in news if n.is_official][:4]
-    media = [n for n in news if not n.is_official][:5]
+    official = [n for n in news if n.is_official][:max_official_news]
+    media = [n for n in news if not n.is_official][:max_media_news]
     selected_news = official + media
     news_brief = [
         {"id": n.news_id, "src": n.source, "title": n.title[:90]}
         for n in selected_news
     ]
 
-    compact = {
+    return {
+        "code": item.code,
         "標的": f"{item.code} {item.name} ({item.market})",
         "技術": {
             "日期": tech.date,
@@ -219,6 +221,34 @@ def build_stock_analysis_prompt(
         "消息清單": news_brief,
     }
 
+
+def build_stock_analysis_prompt(
+    item: WatchlistItem,
+    tech: TechSnapshot,
+    factors: FactorScores,
+    risk: RiskAssessment,
+    valuation: Optional[ValuationSnapshot],
+    revenue: Optional[MonthlyRevenueSnapshot],
+    chips: Optional[ChipsSnapshot],
+    news: list[NewsItem],
+    margin: Optional[MarginSnapshot] = None,
+    tdcc: Optional[TdccSnapshot] = None,
+) -> str:
+    """極簡高密度 Prompt（較初版縮減約 65% 輸入 Token，大幅降低本地模型推理耗時）。"""
+    compact = _build_compact_stock_dict(
+        item=item,
+        tech=tech,
+        factors=factors,
+        risk=risk,
+        valuation=valuation,
+        revenue=revenue,
+        chips=chips,
+        news=news,
+        margin=margin,
+        tdcc=tdcc,
+    )
+    compact.pop("code", None)
+
     return (
         f"請以保守風控視角分析台股【{item.name} ({item.code})】，直接輸出單一純 JSON（禁止 Markdown 或多餘文字）。\n"
         f"硬性規則：\n"
@@ -235,6 +265,118 @@ def build_stock_analysis_prompt(
         f'"news_verdicts":[{{"news_id":"NEWS_TW_01","sentiment":0,"credibility":"多方報導","summary":"簡評"}}],'
         f'"rationale":"2句綜合操作理由"}}'
     )
+
+
+def build_batch_analysis_prompt(entries: list[dict[str, Any]]) -> str:
+    """多檔（預設 5 檔）合併高密度 Prompt，大幅減少系統提示詞重複與雲端 API 次數。"""
+    payload_list = [
+        _build_compact_stock_dict(
+            item=e["item"],
+            tech=e["tech"],
+            factors=e["factors"],
+            risk=e["risk"],
+            valuation=e.get("valuation"),
+            revenue=e.get("revenue"),
+            chips=e.get("chips"),
+            news=e.get("news") or [],
+            margin=e.get("margin"),
+            tdcc=e.get("tdcc"),
+            max_official_news=3,
+            max_media_news=3,
+        )
+        for e in entries
+    ]
+    codes_str = ", ".join(str(e["item"].code) for e in entries)
+    return (
+        f"請以保守風控視角一次分析以下 {len(entries)} 檔台股（{codes_str}），直接輸出單一純 JSON（禁止 Markdown 或多餘文字）。\n"
+        f"硬性規則（每檔皆須遵守）：\n"
+        f"1. action 僅限五選一：分批低接/續抱/觀望/減碼/避開；confidence 僅限高/中/低。\n"
+        f"2. 價位必滿足 stop_loss < buy_low <= buy_high < target_price，且 stop_loss < 該檔收盤 < target_price；"
+        f"可直接沿用該檔「參考價位基準」。\n"
+        f"3. 僅挑選最重要的 1~3 則消息填入 news_verdicts（無則 []），news_id 必完全符合該檔消息清單 id；"
+        f"credibility 僅限 官方/已確認/多方報導/未證實，sentiment 僅限 -1/0/1。\n"
+        f"4. 若排雷紅旗非空，禁止分批低接。每欄短語簡潔（≤25字，繁體中文）。\n"
+        f"5. items 陣列必涵蓋全部 {len(entries)} 檔，且每筆含完全一致的 code。\n"
+        f"數據：{json.dumps(payload_list, ensure_ascii=False, separators=(',', ':'))}\n"
+        f'輸出格式：{{"items":[{{"code":"2330","action":"觀望","confidence":"中","buy_low":100,"buy_high":102,'
+        f'"stop_loss":95,"target_price":115,"thesis":"一句結論","catalysts":["催化1"],"watch_items":["追蹤1"],'
+        f'"invalidators":["推翻1"],"news_verdicts":[{{"news_id":"NEWS_TW_01","sentiment":0,"credibility":"多方報導","summary":"簡評"}}],'
+        f'"rationale":"1~2句操作理由"}}]}}'
+    )
+
+
+def extract_batch_items_lenient(raw: str) -> dict[str, dict[str, Any]]:
+    """從批次 JSON 回應解析 {code: draft_dict}；同時容忍 {"items":[...]}、{code: {...}} 或頂層 [...] 結構。"""
+    cleaned = re.sub(r"<think>.*?</think>", "", (raw or ""), flags=re.DOTALL).strip()
+    if not cleaned:
+        raise ValueError("LLM 批次呼叫回傳空白內容")
+
+    raw_list: Optional[list[Any]] = None
+    try:
+        parsed_obj = extract_json_lenient(cleaned)
+        if isinstance(parsed_obj.get("items"), list):
+            raw_list = parsed_obj["items"]
+        elif isinstance(parsed_obj.get("results"), list):
+            raw_list = parsed_obj["results"]
+        else:
+            mapped: dict[str, dict[str, Any]] = {}
+            for k, v in parsed_obj.items():
+                if isinstance(v, dict) and ("action" in v or "thesis" in v):
+                    norm_k = str(k).strip().upper().split(".")[0]
+                    if norm_k:
+                        mapped[norm_k] = v
+            if mapped:
+                return mapped
+    except ValueError:
+        pass
+
+    if raw_list is None:
+        m_arr = re.search(r"\[.*\]", cleaned, flags=re.DOTALL)
+        if m_arr:
+            arr_txt = m_arr.group(0)
+            for variant in (arr_txt, re.sub(r",(\s*[}\]])", r"\1", arr_txt)):
+                try:
+                    loaded = json.loads(variant)
+                    if isinstance(loaded, list):
+                        raw_list = loaded
+                        break
+                except Exception:
+                    continue
+
+    if raw_list is None:
+        raise ValueError("無法從批次回應解析 items 陣列")
+
+    out: dict[str, dict[str, Any]] = {}
+    for entry in raw_list:
+        if not isinstance(entry, dict):
+            continue
+        code_raw = str(entry.get("code") or entry.get("stock_code") or "").strip().upper()
+        norm_code = code_raw.split(".")[0]
+        if not norm_code:
+            continue
+        cleaned_entry = {k: v for k, v in entry.items() if k not in ("code", "stock_code")}
+        out[norm_code] = cleaned_entry
+    return out
+
+
+def build_ai_cache_key(
+    code: str,
+    trade_date: str,
+    close: float,
+    chips_date: Optional[str],
+    model_id: str,
+    official_news_ids: Optional[list[str]] = None,
+) -> str:
+    """建立同交易日 AI 評語快取鍵（收盤價、法人最新日、官方重訊或模型一變動即自動失效）。"""
+    import hashlib
+
+    mops_sig = "none"
+    if official_news_ids:
+        joined = "|".join(sorted(str(x) for x in official_news_ids))
+        mops_sig = hashlib.sha1(joined.encode("utf-8")).hexdigest()[:8]
+    model_sig = hashlib.sha1(str(model_id or "").encode("utf-8")).hexdigest()[:8]
+    c_date = str(chips_date or "none").strip()[:10]
+    return f"ai_draft_v1_{str(code).upper()}_{trade_date}_{round(float(close), 2):.2f}_{c_date}_{mops_sig}_{model_sig}"
 
 
 def parse_retry_after_seconds(headers: Any, attempt_idx: int = 0) -> float:
@@ -298,15 +440,23 @@ class StrataAnalyst:
         credibility_weights: Optional[dict[str, float]] = None,
         transport: Optional[Callable[[list[dict[str, str]]], str]] = None,
         show_live_timer: bool = True,
+        round_robin_keys: bool = False,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model_id = model_id
         self.api_key = (api_key or "").replace("\ufeff", "").strip() or None
-        # Groq 第二組 key（備援）：第一組回 401／403／429 時改用，重試一次。
-        # 紀錄檔只寫「第一組／第二組」代號，絕不印出金鑰值。
+        # Groq 第二組 key（備援／輪流）：第一組回 401／403／429 時切換，紀錄檔只寫代號。
         self.api_key_fallback = (api_key_fallback or "").replace("\ufeff", "").strip() or None
         self._fallback_used = False
         self.api_key_slot = 1
+        self.round_robin_keys = bool(round_robin_keys and self.api_key and self.api_key_fallback)
+        self._key_pool: list[tuple[int, str]] = []
+        if self.api_key:
+            self._key_pool.append((1, self.api_key))
+        if self.api_key_fallback and self.api_key_fallback != self.api_key:
+            self._key_pool.append((2, self.api_key_fallback))
+        self._rr_cursor = 0
+        self._slot_last_call_at: dict[int, float] = {}
         self.timeout_sec = timeout_sec
         self.connect_timeout_sec = connect_timeout_sec
         self.token_timeout_sec = token_timeout_sec
@@ -324,15 +474,29 @@ class StrataAnalyst:
         self._is_local_endpoint = ("127.0.0.1" in self.base_url) or ("localhost" in self.base_url)
         self._extra_params_supported = self._is_local_endpoint
 
-    def _build_headers(self) -> dict[str, str]:
+    @property
+    def supports_batch(self) -> bool:
+        """雲端端點（如 Groq／Gemini／OpenAI）啟用多檔合併批次推論，本機 Strata 維持單檔串流。"""
+        return not self._is_local_endpoint
+
+    def _build_headers(self, api_key_override: Optional[str] = None) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
+        eff_key = api_key_override if api_key_override is not None else self.api_key
+        if eff_key:
+            headers["Authorization"] = f"Bearer {eff_key}"
         return headers
 
-    def _build_payload(self, messages: list[dict[str, str]], include_extras: bool) -> dict[str, Any]:
+    def _build_payload(
+        self,
+        messages: list[dict[str, str]],
+        include_extras: bool,
+        max_tokens_override: Optional[int] = None,
+    ) -> dict[str, Any]:
         # 雲端端點（如 Groq 免費層 8000 TPM）不需預留 1400 輸出 token，純 JSON 僅需 ~320 token，壓至 700 可倍增吞吐
-        eff_max_tokens = self.max_tokens if self._is_local_endpoint else min(self.max_tokens, 700)
+        if max_tokens_override is not None:
+            eff_max_tokens = int(max_tokens_override)
+        else:
+            eff_max_tokens = self.max_tokens if self._is_local_endpoint else min(self.max_tokens, 700)
         payload: dict[str, Any] = {
             "model": self.model_id,
             "temperature": self.temperature,
@@ -405,11 +569,19 @@ class StrataAnalyst:
 
         return "".join(content_parts)
 
-    def _call_model(self, messages: list[dict[str, str]], label: str) -> str:
+    def _call_model(
+        self,
+        messages: list[dict[str, str]],
+        label: str,
+        *,
+        max_tokens_override: Optional[int] = None,
+    ) -> str:
         if self._transport is not None:
             return self._transport(messages)
+        if self.round_robin_keys and len(self._key_pool) >= 2:
+            return self._call_model_round_robin(messages, label, max_tokens_override=max_tokens_override)
         try:
-            return self._call_model_once(messages, label)
+            return self._call_model_once(messages, label, max_tokens_override=max_tokens_override)
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else 0
             if status in (401, 403, 429) and self.api_key_fallback and not self._fallback_used:
@@ -420,19 +592,88 @@ class StrataAnalyst:
                 self.api_key_fallback = None
                 self._fallback_used = True
                 self.api_key_slot = 2
-                return self._call_model_once(messages, label)
+                return self._call_model_once(messages, label, max_tokens_override=max_tokens_override)
             raise
 
-    def _call_model_once(self, messages: list[dict[str, str]], label: str) -> str:
+    def _call_model_round_robin(
+        self,
+        messages: list[dict[str, str]],
+        label: str,
+        *,
+        max_tokens_override: Optional[int] = None,
+    ) -> str:
+        """雙 key 輪流負載平衡：每組 key 獨立計算節流間隔，429 先秒切另一組，401/403 永久剔除死 key。"""
+        pool_snapshot = list(self._key_pool)
+        n = len(pool_snapshot)
+        start = self._rr_cursor % n
+        self._rr_cursor = (self._rr_cursor + 1) % n
+        order = [pool_snapshot[(start + i) % n] for i in range(n)]
+
+        last_exc: Optional[Exception] = None
+        for idx_try, (slot, key_val) in enumerate(order):
+            self.api_key = key_val
+            self.api_key_slot = slot
+            try:
+                # 還有另一組可用時，429 僅嘗試 1 次即秒切另一組，不空等 25 秒
+                max_429_attempts = 1 if (idx_try < len(order) - 1) else 3
+                return self._call_model_once(
+                    messages,
+                    label,
+                    max_tokens_override=max_tokens_override,
+                    max_429_attempts=max_429_attempts,
+                    slot_for_pacing=slot,
+                )
+            except requests.HTTPError as exc:
+                last_exc = exc
+                status = exc.response.status_code if exc.response is not None else 0
+                if status in (401, 403):
+                    print(f"  -> 第 {slot} 組 Groq key 無效（HTTP {status}），移出輪流池...")
+                    self._key_pool = [(s, k) for s, k in self._key_pool if s != slot]
+                    if len(self._key_pool) == 1:
+                        self.api_key_slot, self.api_key = self._key_pool[0]
+                        self.api_key_fallback = None
+                        self.round_robin_keys = False
+                    continue
+                if status == 429 and idx_try < len(order) - 1:
+                    next_slot = order[idx_try + 1][0]
+                    print(f"  -> 第 {slot} 組 Groq key 限速（HTTP 429），立即切換至第 {next_slot} 組...")
+                    continue
+                raise
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("無法送出 LLM 請求（輪流池無可用金鑰）")
+
+    def _call_model_once(
+        self,
+        messages: list[dict[str, str]],
+        label: str,
+        *,
+        max_tokens_override: Optional[int] = None,
+        max_429_attempts: int = 3,
+        slot_for_pacing: Optional[int] = None,
+    ) -> str:
         attempts_extras = [True, False] if self._extra_params_supported else [False]
         last_exc: Optional[Exception] = None
 
         for use_extras in attempts_extras:
-            payload = self._build_payload(messages, include_extras=use_extras)
-            for rate_attempt in range(3):
+            payload = self._build_payload(
+                messages,
+                include_extras=use_extras,
+                max_tokens_override=max_tokens_override,
+            )
+            for rate_attempt in range(max(1, max_429_attempts)):
                 try:
                     if self.request_delay_sec > 0 and rate_attempt == 0:
-                        time.sleep(self.request_delay_sec)
+                        if slot_for_pacing is not None:
+                            last_at = self._slot_last_call_at.get(slot_for_pacing)
+                            if last_at is not None:
+                                wait_gap = self.request_delay_sec - (time.monotonic() - last_at)
+                                if wait_gap > 0:
+                                    time.sleep(wait_gap)
+                        else:
+                            time.sleep(self.request_delay_sec)
+                    if slot_for_pacing is not None:
+                        self._slot_last_call_at[slot_for_pacing] = time.monotonic()
                     if self.use_stream:
                         return self._stream_request(payload, label=label)
                     resp = requests.post(
@@ -445,7 +686,7 @@ class StrataAnalyst:
                     return str(resp.json()["choices"][0]["message"].get("content") or "")
                 except requests.HTTPError as exc:
                     status = exc.response.status_code if exc.response is not None else 0
-                    if status == 429 and rate_attempt < 2:
+                    if status == 429 and rate_attempt < (max_429_attempts - 1):
                         wait_s = parse_retry_after_seconds(
                             exc.response.headers if exc.response is not None else None,
                             attempt_idx=rate_attempt,
@@ -465,6 +706,120 @@ class StrataAnalyst:
         if last_exc is not None:
             raise last_exc
         raise RuntimeError("無法送出 LLM 請求")
+
+    def analyze_stocks_batch(
+        self,
+        entries: list[dict[str, Any]],
+        *,
+        batch_size: int = 5,
+    ) -> dict[str, tuple[Optional[AISignalDraft], Optional[GateResult], int, float, Optional[str]]]:
+        """每批最多 `batch_size`（預設 5）檔合併呼叫一次雲端 LLM，漏答或未過守門員者單檔自動補跑。"""
+        results: dict[str, tuple[Optional[AISignalDraft], Optional[GateResult], int, float, Optional[str]]] = {}
+        if not entries:
+            return results
+
+        eff_batch = max(1, int(batch_size))
+        total_chunks = (len(entries) + eff_batch - 1) // eff_batch
+        for chunk_idx in range(total_chunks):
+            chunk = entries[chunk_idx * eff_batch : (chunk_idx + 1) * eff_batch]
+            if len(chunk) == 1:
+                e0 = chunk[0]
+                code0 = str(e0["item"].code).upper()
+                results[code0] = self.analyze_stock(
+                    item=e0["item"],
+                    tech=e0["tech"],
+                    factors=e0["factors"],
+                    risk=e0["risk"],
+                    valuation=e0.get("valuation"),
+                    revenue=e0.get("revenue"),
+                    chips=e0.get("chips"),
+                    news=e0.get("news") or [],
+                    margin=e0.get("margin"),
+                    tdcc=e0.get("tdcc"),
+                )
+                continue
+
+            t_chunk = time.time()
+            codes_list = [str(e["item"].code).upper() for e in chunk]
+            prompt = build_batch_analysis_prompt(chunk)
+            messages = [
+                {
+                    "role": "system",
+                    "content": "你是客觀保守的台股量化研究員。一次分析多檔台股並只輸出合法的單一 JSON 物件（含 items 陣列）。",
+                },
+                {"role": "user", "content": prompt},
+            ]
+            parsed_map: dict[str, dict[str, Any]] = {}
+            batch_err: Optional[str] = None
+            try:
+                raw_text = self._call_model(
+                    messages,
+                    label=f"批次 {chunk_idx + 1}/{total_chunks} ({','.join(codes_list)})",
+                    max_tokens_override=min(max(self.max_tokens, 2600), 3200),
+                )
+                parsed_map = extract_batch_items_lenient(raw_text)
+            except Exception as exc:
+                batch_err = f"批次呼叫失敗: {exc}"
+
+            chunk_elapsed = max(0.01, time.time() - t_chunk)
+            per_stock_sec = round(chunk_elapsed / len(chunk), 2)
+            fallback_entries: list[dict[str, Any]] = []
+            passed_in_batch = 0
+
+            for e in chunk:
+                code = str(e["item"].code).upper()
+                item_dict = parsed_map.get(code)
+                if not item_dict:
+                    fallback_entries.append(e)
+                    continue
+                valid_news_ids = {n.news_id for n in (e.get("news") or [])}
+                try:
+                    draft = AISignalDraft(**item_dict)
+                    gate = verify_ai_signal(
+                        draft=draft,
+                        tech=e["tech"],
+                        valid_news_ids=valid_news_ids,
+                        min_rr=self.min_rr,
+                        credibility_weights=self.credibility_weights,
+                        red_flags=e["risk"].red_flags,
+                    )
+                    if gate.passed:
+                        results[code] = (draft, gate, 1, per_stock_sec, None)
+                        passed_in_batch += 1
+                    else:
+                        fallback_entries.append(e)
+                except (ValueError, ValidationError):
+                    fallback_entries.append(e)
+
+            print(
+                f"  [LLM 批次 {chunk_idx + 1}/{total_chunks}] {','.join(codes_list)} -> "
+                f"通過 {passed_in_batch}/{len(chunk)} 檔 ({chunk_elapsed:.1f}s"
+                + (f"，原因：{batch_err}" if batch_err else "")
+                + ")"
+            )
+
+            # 若整批皆因 429/網路錯誤失敗，直接記錄降級避免重複空等；僅對部分漏答／違規標的單檔補跑
+            if batch_err and passed_in_batch == 0:
+                for e in fallback_entries:
+                    code = str(e["item"].code).upper()
+                    results[code] = (None, None, 1, per_stock_sec, batch_err)
+            else:
+                for e in fallback_entries:
+                    code = str(e["item"].code).upper()
+                    results[code] = self.analyze_stock(
+                        item=e["item"],
+                        tech=e["tech"],
+                        factors=e["factors"],
+                        risk=e["risk"],
+                        valuation=e.get("valuation"),
+                        revenue=e.get("revenue"),
+                        chips=e.get("chips"),
+                        news=e.get("news") or [],
+                        margin=e.get("margin"),
+                        tdcc=e.get("tdcc"),
+                    )
+
+        return results
 
     def analyze_stock(
         self,
