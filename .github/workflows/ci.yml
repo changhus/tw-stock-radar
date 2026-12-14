@@ -1,0 +1,147 @@
+# 製作：Bodhi｜2026-12-14 23:25 Asia/Taipei（Antigravity 補修正 RT-15 假金鑰誤判與 ci.yml 自驗）
+# Lightweight Push/PR CI gate (RT-21: single file, <=60s, offline only).
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["outputs/ledger/**"]
+  pull_request:
+    branches: [main]
+    paths-ignore: ["outputs/ledger/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsr-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  change-detection:
+    runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.detect.outputs.code_changed }}
+      ui_changed: ${{ steps.detect.outputs.ui_changed }}
+      docs_changed: ${{ steps.detect.outputs.docs_changed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: detect
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=true" >> "$GITHUB_OUTPUT"
+            echo "docs_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE" 2>/dev/null; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            echo "ui_changed=true" >> "$GITHUB_OUTPUT"
+            echo "docs_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          FILES=$(git diff --name-only "$BASE" HEAD)
+          echo "$FILES"
+          match() { echo "$FILES" | grep -qE "$1" && echo true || echo false; }
+          echo "code_changed=$(match '^(src/|tests/|requirements\.txt$|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+          echo "ui_changed=$(match '^(src/radar/reporters/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+          echo "docs_changed=$(match '^(llms.*\.txt$|docs/|src/radar/reporters/llms_txt\.py$)')" >> "$GITHUB_OUTPUT"
+
+  core-pytest:
+    needs: change-detection
+    if: needs.change-detection.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q src
+      - run: PYTHONPATH=src pytest -v
+
+  ui-js-gate:
+    needs: change-detection
+    if: needs.change-detection.outputs.ui_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - shell: bash
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          import re, subprocess, tempfile, os
+          from radar.reporters.html_report import render_html_report
+          html = render_html_report(records=[], generated_at="2026-12-14 23:25:00", model_id="ci", elapsed_sec=0.1)
+          for style in re.findall(r"<style[^>]*>(.*?)</style>", html, re.S):
+              assert "{{" not in style and "}}" not in style, "leftover braces in <style>"
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+          assert scripts, "no script blocks"
+          for i, js in enumerate(scripts):
+              if not js.strip():
+                  continue
+              with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+                  f.write(js); path = f.name
+              r = subprocess.run(["node", "--check", path], capture_output=True, text=True)
+              os.unlink(path)
+              assert r.returncode == 0, f"script {i}: {r.stderr}"
+          print(f"ui-js-gate OK: {len(scripts)} script blocks")
+          PY
+
+  governance-gate:
+    needs: change-detection
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          # RT-15: no local paths / real plaintext keys in src, tests, .github
+          if grep -rnE 'Gdriver|gsk_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}' src tests .github --include='*.py' --include='*.yml' --include='*.yaml' | grep -v 'ci.yml'; then
+            echo "RT-15 violation found"; exit 1
+          fi
+          # daily_radar schedule contract: single off-peak cron
+          grep -q 'cron: "17 9 \* \* 1-5"' .github/workflows/daily_radar.yml
+          [ "$(grep -cE '^[[:space:]]*-[[:space:]]*cron:' .github/workflows/daily_radar.yml)" = "1" ]
+          echo "governance-gate OK"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - shell: bash
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          from pathlib import Path
+          from radar.reporters.llms_txt import render_llms_txt, render_llms_full_txt
+          for name, fn in [("llms.txt", render_llms_txt), ("llms-full.txt", render_llms_full_txt)]:
+              p = Path(name)
+              if p.exists():
+                  assert p.read_text(encoding="utf-8") == fn(), f"{name} out of sync"
+          print("llms contract OK")
+          PY
+
+  ci-gate:
+    needs: [change-detection, core-pytest, ui-js-gate, governance-gate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          for r in "${{ needs.change-detection.result }}" "${{ needs.core-pytest.result }}" "${{ needs.ui-js-gate.result }}" "${{ needs.governance-gate.result }}"; do
+            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
+              echo "upstream job $r"; exit 1
+            fi
+          done
+          echo "ci-gate OK"
