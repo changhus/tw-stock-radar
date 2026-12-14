@@ -210,7 +210,7 @@ def test_action_lists_collapsible_universe_and_blade() -> None:
     assert "一鍵買進（1 檔）· 宇宙：全市場加碼精選 ∩ 自選股" in html
     assert "一鍵賣出（1 檔）· 宇宙：持股" in html
     assert "買進 1 檔／賣出 1 檔" in html
-    assert "三刀流 · 多方排列" in html
+    assert '<span class="badge blade-pill ok" title="三刀流 · 多方排列">多方</span>' in html
     assert "收復小橘" in html
     assert "資料不足" in html  # 賣出行無 60 分 K 快照
     assert "<details open" in html  # ≤5 檔預設展開
@@ -234,7 +234,7 @@ def test_blade_on_overview_and_screener_rows() -> None:
     rec_no = _full_record("2317", name="鴻海", t60=None)
     html = _render([rec_ok, rec_no])
     overview = html.split('id="overview-tbody"')[1].split("</tbody>")[0]
-    assert "三刀流 · 多方排列" in overview
+    assert '<span class="badge blade-pill ok" title="三刀流 · 多方排列">多方</span>' in overview
     assert "資料不足" in overview
 
     screener = MarketScreenerResult(
@@ -243,7 +243,7 @@ def test_blade_on_overview_and_screener_rows() -> None:
     )
     scr_html = _render_screener_section(screener)
     assert "col-scr-blade" in scr_html
-    assert "三刀流 · 空方排列" in scr_html
+    assert '<span class="badge blade-pill bad" title="三刀流 · 空方排列">空方</span>' in scr_html
     assert "資料不足" in scr_html
     # JS payload（SCREENER_INDUSTRIES）亦帶 blade 欄位，供產業頁籤重渲染使用
     full = _render([rec_ok], screener=screener)

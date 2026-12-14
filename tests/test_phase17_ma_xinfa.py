@@ -490,7 +490,7 @@ def test_watchlist_and_screener_rows_carry_bobo_badge() -> None:
     )
     assert "🌊 波波操" in html
     # 與三刀流徽章並列於同一儲存格
-    assert re.search(r"三刀流 · 多方排列</span> <span class=\"badge ok\"[^>]*>🌊 波波操</span>", html)
+    assert re.search(r'<span class="badge blade-pill ok"[^>]*>多方</span> <span class="badge ok"[^>]*>🌊 波波操</span>', html)
     # STOCK_SERIES payload 帶 bobo_cao，供工作台右欄使用（_js_json 為緊湊 JSON）
     assert '"bobo_cao":{"tagged":true' in html
     # 詳情窗格有閘門狀態行
