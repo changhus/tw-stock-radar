@@ -748,7 +748,7 @@ def _render_blade_cell_html(
     if not formation or formation == "資料不足":
         return '<span class="dim">資料不足</span>'
     form_cls = {"多方排列": "ok", "空方排列": "bad", "糾結": "accent"}.get(formation, "")
-    out = f'<span class="badge blade-pill {form_cls}">{_esc(formation.replace("排列", ""))}</span>'
+    out = f'<span class="badge blade-pill {form_cls}" title="三刀流 · {_esc(formation)}">{_esc(formation.replace("排列", ""))}</span>'
     if reclaimed_ma240:
         out += ' <span class="badge blade-sub ok">收復小橘</span>'
     if broke_ma60:
@@ -4401,7 +4401,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           h = '<span class="dim">資料不足</span>';
         }} else {{
           var bc = (p.blade_formation === "多方排列") ? "ok" : ((p.blade_formation === "空方排列") ? "bad" : ((p.blade_formation === "糾結") ? "accent" : ""));
-          h = '<span class="badge blade-pill ' + bc + '">' + escHtml(p.blade_formation.replace("排列", "")) + '</span>';
+          h = '<span class="badge blade-pill ' + bc + '" title="三刀流 · ' + escHtml(p.blade_formation) + '">' + escHtml(p.blade_formation.replace("排列", "")) + '</span>';
           if (p.blade_reclaimed_ma240) h += ' <span class="badge blade-sub ok">收復小橘</span>';
           if (p.blade_broke_ma60) h += ' <span class="badge blade-sub bad">跌破小綠</span>';
         }}
