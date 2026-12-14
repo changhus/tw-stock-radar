@@ -2582,6 +2582,13 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ width: 180px; min-width: 176px; }}
 .radar-unified-table td.col-act > div, .radar-unified-table td.col-act .sig-tag-row {{ display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-start; }}
 .radar-unified-table td.col-act .badge {{ max-width: none; white-space: nowrap; }}
+/* STK-17 column polish (ChuShi grill Q1-Q4): basis badges one-line flow,
+   category full line under name, headers never split words,
+   score/blade centered in own columns. */
+.radar-unified-table td .badge {{ vertical-align: middle; }}
+.radar-unified-table .wl-cat-tag {{ display: block; max-width: none; width: fit-content; margin: 2px 0; }}
+.radar-unified-table th {{ white-space: normal; word-break: keep-all; overflow-wrap: normal; }}
+.radar-unified-table td.tf-score, .radar-unified-table td.tf-blade {{ text-align: center; }}
 #scr-tbody tr.scr-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.06); }}
 [data-theme="light"] #scr-tbody tr.scr-row-pinned {{ background: rgba(245,158,11,0.075); }}
 .scr-act-pin-wrap {{ display: inline-flex; align-items: flex-start; gap: 4px; text-align: left; }}
