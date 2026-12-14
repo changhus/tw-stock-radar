@@ -534,7 +534,7 @@ def _constitution_badges_html(tags: list[dict[str, str]], inline: bool = False) 
         key = str(t.get("key") or "")
         short = str(t.get("short") or t.get("label") or "")
         reason = str(t.get("reason") or t.get("tip") or t.get("label") or short)
-        if not short:
+        if not short or key == "knife":
             continue
         cls = str(t.get("cls") or cls_map.get(key, "accent"))
         pills.append(f'<span class="badge {cls}" title="{_esc(reason)}">{_esc(short)}</span>')
@@ -748,7 +748,7 @@ def _render_blade_cell_html(
     if not formation or formation == "資料不足":
         return '<span class="dim">資料不足</span>'
     form_cls = {"多方排列": "ok", "空方排列": "bad", "糾結": "accent"}.get(formation, "")
-    out = f'<span class="badge blade-pill {form_cls}">三刀流 · {_esc(formation)}</span>'
+    out = f'<span class="badge blade-pill {form_cls}">{_esc(formation.replace("排列", ""))}</span>'
     if reclaimed_ma240:
         out += ' <span class="badge blade-sub ok">收復小橘</span>'
     if broke_ma60:
@@ -2564,6 +2564,10 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table th.col-ops, .radar-unified-table td.col-ops {{ min-width: 48px; width: 52px; }}
 .radar-unified-table th, .radar-unified-table td {{ padding-left: 3px; padding-right: 3px; }}
 .radar-unified-table {{ width: 100%; }}
+/* STK-14: all badges unified 12px; advice column 2-col x up-to-3-row grid. */
+.radar-unified-table .badge {{ font-size: 12px; padding: 0.5px 4px; }}
+.radar-unified-table td.col-act > div, .radar-unified-table td.col-act .sig-tag-row {{ display: grid; grid-template-columns: auto auto; gap: 3px; justify-content: end; }}
+.radar-unified-table th.col-blade, .radar-unified-table td.tf-blade {{ min-width: 64px; }}
 #scr-tbody tr.scr-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.06); }}
 [data-theme="light"] #scr-tbody tr.scr-row-pinned {{ background: rgba(245,158,11,0.075); }}
 .scr-act-pin-wrap {{ display: inline-flex; align-items: flex-start; gap: 4px; text-align: left; }}
@@ -4388,7 +4392,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
           h = '<span class="dim">資料不足</span>';
         }} else {{
           var bc = (p.blade_formation === "多方排列") ? "ok" : ((p.blade_formation === "空方排列") ? "bad" : ((p.blade_formation === "糾結") ? "accent" : ""));
-          h = '<span class="badge blade-pill ' + bc + '">三刀流 · ' + escHtml(p.blade_formation) + '</span>';
+          h = '<span class="badge blade-pill ' + bc + '">' + escHtml(p.blade_formation.replace("排列", "")) + '</span>';
           if (p.blade_reclaimed_ma240) h += ' <span class="badge blade-sub ok">收復小橘</span>';
           if (p.blade_broke_ma60) h += ' <span class="badge blade-sub bad">跌破小綠</span>';
         }}
@@ -9530,7 +9534,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var html = "";
     tags.forEach(function(t) {{
       var lbl = t && (t.short || t.label);
-      if (!lbl) return;
+      if (!lbl || t.key === "knife") return;
       var cls = (t.cls) || clsMap[t.key] || "accent";
       var ttl = t.reason || t.tip || t.label || lbl;
       html += '<span class="badge ' + cls + '" title="' + escHtml(ttl) + '">' + escHtml(lbl) + '</span>';
