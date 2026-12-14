@@ -8,7 +8,7 @@ PRO_WORKBENCH_CSS = r"""
   border-radius: 10px; padding: 7px 10px; margin: 8px 0 10px;
 }
 .wb-tab-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.wb-subtabs-bar .btn { padding: 4px 10px; font-size: 14px; }
+.wb-subtabs-bar .btn { padding: 4px 10px; font-size: 16px; }
 .wb-toolbar {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   background: var(--sub); border: 1px solid var(--border);
@@ -19,8 +19,8 @@ PRO_WORKBENCH_CSS = r"""
   padding-right: 8px; border-right: 1px solid var(--border);
 }
 .wb-tool-group:last-child { border-right: none; padding-right: 0; }
-.wb-tool-lbl { font-size: 14px; color: var(--muted); font-weight: 600; margin-right: 2px; }
-.wb-toolbar .btn { padding: 3px 8px; font-size: 14.5px; }
+.wb-tool-lbl { font-size: 16px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+.wb-toolbar .btn { padding: 3px 8px; font-size: 16px; }
 .wb-stage {
   background: var(--sub); border: 1px solid var(--border); border-radius: 10px;
   padding: 8px; overflow: hidden;
@@ -29,11 +29,11 @@ PRO_WORKBENCH_CSS = r"""
 .wb-pattern-strip {
   display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
   margin-top: 8px; padding: 6px 10px; background: var(--sub);
-  border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: 8px; font-size: 16px;
 }
 .wb-pat-pill {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px;
-  border-radius: 5px; font-family: var(--font-mono); font-size: 14px;
+  border-radius: 5px; font-family: var(--font-mono); font-size: 16px;
   border: 1px solid var(--border); background: var(--surface);
 }
 .wb-pat-pill.bull { color: var(--up); border-color: rgba(248,113,113,0.4); background: var(--up-soft); }
@@ -51,7 +51,7 @@ PRO_WORKBENCH_CSS = r"""
 }
 .wb-card-title {
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  margin: 0 0 10px; font-size: 15px; font-weight: 700; color: var(--ink);
+  margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--ink);
 }
 .wb-radar-box { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
 .wb-radar-box svg { width: 240px; max-width: 100%; height: auto; display: block; flex-shrink: 0; }
@@ -82,8 +82,8 @@ PRO_WORKBENCH_CSS = r"""
 .wb-lamp.neutral { background: #f59e0b; color: #f59e0b; }
 .wb-lamp.warn { background: #ef4444; color: #ef4444; }
 .wb-light-txt { min-width: 0; }
-.wb-light-txt .lt-lbl { font-size: 14px; color: var(--muted); }
-.wb-light-txt .lt-val { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-light-txt .lt-lbl { font-size: 16px; color: var(--muted); }
+.wb-light-txt .lt-val { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 20 日多空量能條 */
 .wb-energy-track {
@@ -102,11 +102,11 @@ PRO_WORKBENCH_CSS = r"""
   text-align: center;
 }
 .wb-donut-cell svg { width: 68px; height: 68px; display: block; }
-.wb-donut-lbl { font-size: 14px; color: var(--muted); margin-top: 4px; line-height: 1.25; }
+.wb-donut-lbl { font-size: 16px; color: var(--muted); margin-top: 4px; line-height: 1.25; }
 
 /* 籌碼熱區分布 */
 .wb-heat-list { display: flex; flex-direction: column; gap: 6px; }
-.wb-heat-row { display: grid; grid-template-columns: 148px 1fr 48px; gap: 8px; align-items: center; font-size: 14px; }
+.wb-heat-row { display: grid; grid-template-columns: 148px 1fr 48px; gap: 8px; align-items: center; font-size: 16px; }
 .wb-heat-bar-bg { height: 11px; border-radius: 999px; background: var(--surface); overflow: hidden; border: 1px solid var(--border); }
 .wb-heat-bar-fill { height: 100%; border-radius: 999px; }
 
@@ -123,7 +123,7 @@ PRO_WORKBENCH_CSS = r"""
 .wb-star-node { cursor: pointer; }
 .wb-star-node:hover circle { stroke-width: 2.6; filter: brightness(1.15); }
 .wb-peer-table-wrap { max-height: 270px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
-.wb-peer-table-wrap table { font-size: 14.5px; }
+.wb-peer-table-wrap table { font-size: 16px; }
 .wb-peer-row { cursor: pointer; }
 .wb-peer-row:hover { background: var(--accent-soft); }
 .wb-peer-row.is-self { background: var(--warn-soft); font-weight: 700; }
@@ -132,21 +132,21 @@ PRO_WORKBENCH_CSS = r"""
 .wb-fund-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 980px) { .wb-fund-grid { grid-template-columns: 1fr; } }
 .wb-fund-svg { width: 100%; height: auto; display: block; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); }
-.wb-fund-foot { font-size: 14px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+.wb-fund-foot { font-size: 16px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
 
 /* 萬次模擬・進場前風控工作台 (day-trader-skill 深度整合) */
 .tm-ctrl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; background: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
 @media (max-width: 960px) { .tm-ctrl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.tm-fld { display: flex; flex-direction: column; gap: 3px; font-size: 14px; color: var(--muted); }
-.tm-fld input, .tm-fld select { padding: 5px 8px; font-size: 14.5px; border-radius: 6px; }
+.tm-fld { display: flex; flex-direction: column; gap: 3px; font-size: 16px; color: var(--muted); }
+.tm-fld input, .tm-fld select { padding: 5px 8px; font-size: 16px; border-radius: 6px; }
 .tm-kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 @media (max-width: 1100px) { .tm-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .tm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tm-kpi { background: var(--sub); border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; min-width: 0; }
-.tm-kpi .lbl { font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-kpi .lbl { font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-kpi .val { font-size: 18px; font-weight: 800; font-family: var(--font-mono); margin-top: 2px; }
-.tm-kpi .sub { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
-.tm-verdict-box { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--sub); margin-bottom: 10px; font-size: 14.5px; line-height: 1.5; }
+.tm-kpi .sub { font-size: 16px; color: var(--muted); margin-top: 2px; }
+.tm-verdict-box { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--sub); margin-bottom: 10px; font-size: 16px; line-height: 1.5; }
 .tm-verdict-box.bull { border-color: rgba(248,113,113,0.45); background: var(--up-soft); }
 .tm-verdict-box.bear { border-color: rgba(52,211,153,0.45); background: var(--down-soft); }
 .tm-verdict-box.neutral { border-color: rgba(251,191,36,0.45); background: var(--warn-soft); }
@@ -154,11 +154,11 @@ PRO_WORKBENCH_CSS = r"""
 @media (max-width: 980px) { .tm-charts-grid { grid-template-columns: 1fr; } }
 .tm-bottom-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 980px) { .tm-bottom-grid { grid-template-columns: 1fr; } }
-.tm-gate-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-weight: 800; font-size: 14px; font-family: var(--font-mono); }
+.tm-gate-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-weight: 800; font-size: 16px; font-family: var(--font-mono); }
 .tm-gate-PASS { background: rgba(16,185,129,0.18); color: #10b981; border: 1px solid rgba(16,185,129,0.5); }
 .tm-gate-WARN { background: rgba(245,158,11,0.18); color: #f59e0b; border: 1px solid rgba(245,158,11,0.5); }
 .tm-gate-BLOCK { background: rgba(239,68,68,0.18); color: #ef4444; border: 1px solid rgba(239,68,68,0.55); }
-.tm-check-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.tm-check-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 16px; }
 .tm-check-row:last-child { border-bottom: none; }
 .tm-setup-strip { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
 """
@@ -704,7 +704,7 @@ PRO_WORKBENCH_JS = r"""
     for (var g = 0; g <= 4; g++) {
       var gv = lo + (span * g / 4), gy = yOf(gv);
       parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>');
-      parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
+      parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (gy + 4).toFixed(1) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + gv.toFixed(2) + '</text>');
     }
 
     // Bollinger Band Fill & Lines
@@ -769,7 +769,7 @@ PRO_WORKBENCH_JS = r"""
           parts.push('<line x1="' + x1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y1="' + ny.toFixed(1) + '" y2="' + ny.toFixed(1) + '" stroke="#f43f5e" stroke-width="1.5" stroke-dasharray="5,3"/>');
           var lblX = Math.min(padL + plotW - 110, Math.max(padL + 6, x1));
           parts.push('<rect x="' + lblX.toFixed(1) + '" y="' + Math.max(padT + 2, ny - 18).toFixed(1) + '" width="106" height="16" rx="4" fill="#be123c" fill-opacity="0.9"/>');
-          parts.push('<text x="' + (lblX + 5).toFixed(1) + '" y="' + Math.max(padT + 13, ny - 6).toFixed(1) + '" fill="#fff" font-size="13.5" font-weight="700">' + escHtml(pt.label) + '</text>');
+          parts.push('<text x="' + (lblX + 5).toFixed(1) + '" y="' + Math.max(padT + 13, ny - 6).toFixed(1) + '" fill="#fff" font-size="16" font-weight="700">' + escHtml(pt.label) + '</text>');
         }
       });
     }
@@ -785,7 +785,7 @@ PRO_WORKBENCH_JS = r"""
         if (hy >= padT && hy <= padT + plotH) {
           parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + hy.toFixed(1) + '" y2="' + hy.toFixed(1) + '" stroke="#06b6d4" stroke-width="1.6" stroke-dasharray="6,3"/>');
           parts.push('<rect x="' + (padL + plotW + 2) + '" y="' + (hy - 8).toFixed(1) + '" width="58" height="16" rx="3" fill="#0891b2"/>');
-          parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (hy + 3.5).toFixed(1) + '" fill="#fff" font-size="13.5" font-family="var(--font-mono)">' + Number(dr.p1).toFixed(2) + '</text>');
+          parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (hy + 3.5).toFixed(1) + '" fill="#fff" font-size="16" font-family="var(--font-mono)">' + Number(dr.p1).toFixed(2) + '</text>');
         }
       } else if (dr.type === "trend" && dr.d1 && dr.d2) {
         var i1 = (dateToIdx[dr.d1] !== undefined) ? dateToIdx[dr.d1] : 0;
@@ -802,7 +802,7 @@ PRO_WORKBENCH_JS = r"""
           var fp = fHi - fSpan * lv, fy = yOf(fp);
           if (fy >= padT - 4 && fy <= padT + plotH + 4) {
             parts.push('<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fy.toFixed(1) + '" y2="' + fy.toFixed(1) + '" stroke="' + cols[li] + '" stroke-width="1.2" stroke-dasharray="3,3"/>');
-            parts.push('<text x="' + (padL + 6) + '" y="' + (fy - 3).toFixed(1) + '" fill="' + cols[li] + '" font-size="13.5" font-family="var(--font-mono)">Fib ' + (lv * 100).toFixed(1) + '% · ' + fp.toFixed(2) + '</text>');
+            parts.push('<text x="' + (padL + 6) + '" y="' + (fy - 3).toFixed(1) + '" fill="' + cols[li] + '" font-size="16" font-family="var(--font-mono)">Fib ' + (lv * 100).toFixed(1) + '% · ' + fp.toFixed(2) + '</text>');
           }
         });
       }
@@ -823,7 +823,7 @@ PRO_WORKBENCH_JS = r"""
     ];
     legendItems.forEach(function(it) {
       if (!it[2]) return;
-      parts.push('<text x="' + lx + '" y="' + (padT - 8) + '" font-size="13.5" font-family="var(--font-mono)" fill="' + it[1] + '">' + escHtml(it[0]) + '</text>');
+      parts.push('<text x="' + lx + '" y="' + (padT - 8) + '" font-size="16" font-family="var(--font-mono)" fill="' + it[1] + '">' + escHtml(it[0]) + '</text>');
       lx += (it[0].length * 7.2 + 14);
     });
 
@@ -832,7 +832,7 @@ PRO_WORKBENCH_JS = r"""
     for (var ti = 0; ti < tickN; ti++) {
       var idxT = tickN === 1 ? 0 : Math.floor(ti * (dates.length - 1) / (tickN - 1));
       var tx = xOfIdx(idxT);
-      parts.push('<text x="' + Math.min(padL + plotW - 58, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 6) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml(String(dates[idxT] || "").slice(2)) + '</text>');
+      parts.push('<text x="' + Math.min(padL + plotW - 58, Math.max(padL, tx - 24)).toFixed(1) + '" y="' + (H - 6) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + escHtml(String(dates[idxT] || "").slice(2)) + '</text>');
     }
     parts.push('<line id="wb-lab-cross" x1="-10" x2="-10" y1="' + padT + '" y2="' + (H - padB) + '" stroke="var(--accent-hi)" stroke-dasharray="3,3" stroke-width="1" style="display:none;"/>');
     parts.push('<rect id="wb-lab-hit" x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="transparent" style="cursor:' + (wbDrawTool === "pan" ? "crosshair" : "cell") + ';"/>');
@@ -858,8 +858,8 @@ PRO_WORKBENCH_JS = r"""
         for (var q = 0; q < arr.length; q++) {
           if (arr[q] !== null && isFinite(arr[q])) pts.push(xOfIdx(q).toFixed(1) + "," + syOf(arr[q]).toFixed(1));
         }
-        sParts.push('<text x="' + (padL + plotW + 6) + '" y="' + (sPadT + 8) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + sHi.toFixed(unit === "張" ? 0 : 2) + '</text>');
-        sParts.push('<text x="' + (padL + plotW + 6) + '" y="' + (sH - sPadB) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + sLo.toFixed(unit === "張" ? 0 : 2) + '</text>');
+        sParts.push('<text x="' + (padL + plotW + 6) + '" y="' + (sPadT + 8) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + sHi.toFixed(unit === "張" ? 0 : 2) + '</text>');
+        sParts.push('<text x="' + (padL + plotW + 6) + '" y="' + (sH - sPadB) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + sLo.toFixed(unit === "張" ? 0 : 2) + '</text>');
         if (pts.length >= 2) sParts.push('<polyline fill="none" stroke="' + color + '" stroke-width="1.6" points="' + pts.join(" ") + '"/>');
         var lastV = valid[valid.length - 1];
         subTitle = title + ' · 最新 <b style="color:' + color + ';">' + (unit === "張" ? Math.round(lastV).toLocaleString() : lastV.toFixed(2)) + (unit || "") + '</b>';
@@ -1087,7 +1087,7 @@ PRO_WORKBENCH_JS = r"""
     return '<svg viewBox="0 0 68 68" aria-label="' + v.toFixed(0) + '%">' +
       '<circle cx="34" cy="34" r="' + r + '" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="6"/>' +
       '<circle cx="34" cy="34" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + dash.toFixed(1) + ' ' + circ.toFixed(1) + '" transform="rotate(-90 34 34)"/>' +
-      '<text x="34" y="38" text-anchor="middle" fill="var(--ink)" font-size="14" font-weight="700" font-family="var(--font-mono)">' + Math.round(v) + '%</text></svg>';
+      '<text x="34" y="38" text-anchor="middle" fill="var(--ink)" font-size="16" font-weight="700" font-family="var(--font-mono)">' + Math.round(v) + '%</text></svg>';
   }
 
   function renderWbRadar(code) {
@@ -1117,14 +1117,14 @@ PRO_WORKBENCH_JS = r"""
       var ratio = wbClamp(ax.val, 0, 100) / 100;
       polyPts.push((cx + R * ratio * Math.cos(ang)).toFixed(1) + "," + (cy + R * ratio * Math.sin(ang)).toFixed(1));
       var lx = cx + (R + 22) * Math.cos(ang), ly = cy + (R + 18) * Math.sin(ang) + 4;
-      rParts.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle" fill="var(--ink-2)" font-size="14" font-weight="600">' + escHtml(ax.label) + '</text>');
+      rParts.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle" fill="var(--ink-2)" font-size="16" font-weight="600">' + escHtml(ax.label) + '</text>');
     });
     rParts.push('<polygon points="' + polyPts.join(" ") + '" fill="rgba(59,130,246,0.28)" stroke="var(--accent-hi)" stroke-width="2"/>');
     rParts.push('<text x="' + cx + '" y="' + (cy + 5) + '" text-anchor="middle" fill="var(--ink)" font-size="22" font-weight="800" font-family="var(--font-mono)">' + escHtml(rd.grade) + '</text>');
     var radarSvg = '<svg viewBox="0 0 240 230">' + rParts.join("") + '</svg>';
 
     var axRows = rd.axes.map(function(ax) {
-      return '<div style="display:flex;justify-content:space-between;font-size:14.5px;">' +
+      return '<div style="display:flex;justify-content:space-between;font-size:16px;">' +
         '<span class="dim">' + escHtml(ax.label) + '</span><b class="mono">' + wbNum(ax.val).toFixed(1) + '</b></div>';
     }).join("");
 
@@ -1349,8 +1349,8 @@ PRO_WORKBENCH_JS = r"""
     var svgParts = [
       '<circle cx="' + cx + '" cy="' + cy + '" r="138" fill="none" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4,4"/>',
       '<circle cx="' + cx + '" cy="' + cy + '" r="92" fill="none" stroke="rgba(148,163,184,0.22)" stroke-dasharray="3,3"/>',
-      '<text x="14" y="22" fill="#e2e8f0" font-size="14.5" font-weight="700">✦ ' + escHtml(grp.industry) + '</text>',
-      '<text x="14" y="39" fill="#94a3b8" font-size="13.5">同業共 ' + grp.totalInIndustry + ' 檔 · 成交值前 ' + peers.length + ' 檔 ｜ 紅漲綠跌 · 球大=高成交</text>'
+      '<text x="14" y="22" fill="#e2e8f0" font-size="16" font-weight="700">✦ ' + escHtml(grp.industry) + '</text>',
+      '<text x="14" y="39" fill="#94a3b8" font-size="16">同業共 ' + grp.totalInIndustry + ' 檔 · 成交值前 ' + peers.length + ' 檔 ｜ 紅漲綠跌 · 球大=高成交</text>'
     ];
 
     var corrs = [];
@@ -1370,15 +1370,15 @@ PRO_WORKBENCH_JS = r"""
       var strokeCol = (corr !== null && corr >= 0.75) ? "#a855f7" : (corr !== null && corr < 0 ? "#f59e0b" : "#60a5fa");
       svgParts.push('<line x1="' + cx + '" y1="' + cy + '" x2="' + rx.toFixed(1) + '" y2="' + ry.toFixed(1) + '" stroke="' + strokeCol + '" stroke-opacity="0.5" stroke-width="' + strokeW + '"' + (corr !== null && corr < 0 ? ' stroke-dasharray="4,3"' : '') + '/>');
       svgParts.push('<g class="wb-star-node" data-star-code="' + escHtml(pr.code) + '"><circle cx="' + rx.toFixed(1) + '" cy="' + ry.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + col + '" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.2"/>' +
-        '<text x="' + rx.toFixed(1) + '" y="' + (ry + rad + 12).toFixed(1) + '" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="600">' + escHtml(pr.name) + '</text>' +
-        '<text x="' + rx.toFixed(1) + '" y="' + (ry + rad + 23).toFixed(1) + '" text-anchor="middle" fill="' + (ret >= 0 ? "#fca5a5" : "#6ee7b7") + '" font-size="13.5" font-family="var(--font-mono)">' + (ret >= 0 ? "+" : "") + ret.toFixed(1) + '%</text></g>');
+        '<text x="' + rx.toFixed(1) + '" y="' + (ry + rad + 12).toFixed(1) + '" text-anchor="middle" fill="#f1f5f9" font-size="16" font-weight="600">' + escHtml(pr.name) + '</text>' +
+        '<text x="' + rx.toFixed(1) + '" y="' + (ry + rad + 23).toFixed(1) + '" text-anchor="middle" fill="' + (ret >= 0 ? "#fca5a5" : "#6ee7b7") + '" font-size="16" font-family="var(--font-mono)">' + (ret >= 0 ? "+" : "") + ret.toFixed(1) + '%</text></g>');
     });
 
     // Center Target Hub
     svgParts.push('<circle cx="' + cx + '" cy="' + cy + '" r="26" fill="#eab308" fill-opacity="0.22"/>');
     svgParts.push('<circle cx="' + cx + '" cy="' + cy + '" r="20" fill="#eab308" stroke="#fef08a" stroke-width="2.4"/>');
-    svgParts.push('<text x="' + cx + '" y="' + (cy + 33) + '" text-anchor="middle" fill="#fef08a" font-size="14.5" font-weight="800">' + escHtml(selfItem.code + " " + selfItem.name) + '</text>');
-    svgParts.push('<text x="' + cx + '" y="' + (cy + 46) + '" text-anchor="middle" fill="' + (selfRet >= 0 ? "#fca5a5" : "#6ee7b7") + '" font-size="13.5" font-family="var(--font-mono)">' + (selfRet >= 0 ? "+" : "") + selfRet.toFixed(2) + '%</text>');
+    svgParts.push('<text x="' + cx + '" y="' + (cy + 33) + '" text-anchor="middle" fill="#fef08a" font-size="16" font-weight="800">' + escHtml(selfItem.code + " " + selfItem.name) + '</text>');
+    svgParts.push('<text x="' + cx + '" y="' + (cy + 46) + '" text-anchor="middle" fill="' + (selfRet >= 0 ? "#fca5a5" : "#6ee7b7") + '" font-size="16" font-family="var(--font-mono)">' + (selfRet >= 0 ? "+" : "") + selfRet.toFixed(2) + '%</text>');
 
     var starSvg = '<div class="wb-star-svg-box"><svg viewBox="0 0 ' + W + ' ' + H + '">' + svgParts.join("") + '</svg></div>';
 
@@ -1461,14 +1461,14 @@ PRO_WORKBENCH_JS = r"""
         if (r.yoy !== null) yoyPts.push(cx.toFixed(1) + "," + (padT + (1 - (r.yoy - yLo) / ySpan) * pH).toFixed(1));
         if (r.mom !== null) momPts.push(cx.toFixed(1) + "," + (padT + (1 - (r.mom - yLo) / ySpan) * pH).toFixed(1));
         if (i === 0 || i === Math.floor(revs.length / 2) || i === revs.length - 1) {
-          s.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml(r.ym) + '</text>');
+          s.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + escHtml(r.ym) + '</text>');
         }
       });
       if (yoyPts.length >= 2) s.push('<polyline fill="none" stroke="#fbbf24" stroke-width="1.8" points="' + yoyPts.join(" ") + '"/>');
       if (momPts.length >= 2) s.push('<polyline fill="none" stroke="#60a5fa" stroke-width="1.3" stroke-dasharray="3,2" points="' + momPts.join(" ") + '"/>');
-      s.push('<text x="4" y="' + (padT + 8) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + maxR.toFixed(0) + '億</text>');
-      s.push('<text x="' + (W - padR + 4) + '" y="' + (padT + 8) + '" fill="#fbbf24" font-size="13.5" font-family="var(--font-mono)">' + yHi.toFixed(0) + '%</text>');
-      s.push('<text x="' + (W - padR + 4) + '" y="' + (padT + pH) + '" fill="#fbbf24" font-size="13.5" font-family="var(--font-mono)">' + yLo.toFixed(0) + '%</text>');
+      s.push('<text x="4" y="' + (padT + 8) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + maxR.toFixed(0) + '億</text>');
+      s.push('<text x="' + (W - padR + 4) + '" y="' + (padT + 8) + '" fill="#fbbf24" font-size="16" font-family="var(--font-mono)">' + yHi.toFixed(0) + '%</text>');
+      s.push('<text x="' + (W - padR + 4) + '" y="' + (padT + pH) + '" fill="#fbbf24" font-size="16" font-family="var(--font-mono)">' + yLo.toFixed(0) + '%</text>');
       var lr = revs[revs.length - 1];
       revHtml = '<svg class="wb-fund-svg" viewBox="0 0 ' + W + ' ' + H + '">' + s.join("") + '</svg>' +
         '<div class="wb-fund-foot mono">最新 <b>' + escHtml(lr.ym) + '</b>：營收 <b>' + wbNum(lr.revB).toFixed(2) + '億</b> · 年增 ' + fmtSignedHtml(lr.yoy, true) + ' · 月增 ' + fmtSignedHtml(lr.mom, true) + '（黃線=YoY、藍虛線=MoM）</div>';
@@ -1497,10 +1497,10 @@ PRO_WORKBENCH_JS = r"""
         var stepX = pW / Math.max(arr.length - 1, 1);
         var pts = arr.map(function(x, i) { return (padL + i * stepX).toFixed(1) + "," + fy(x[field]).toFixed(1); });
         out.push('<polyline fill="none" stroke="' + lineCol + '" stroke-width="1.6" points="' + pts.join(" ") + '"/>');
-        out.push('<text x="4" y="' + (yTop + 10) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + title + '</text>');
-        out.push('<text x="' + (W - padR + 4) + '" y="' + (fy(p90) + 4).toFixed(1) + '" fill="#ef4444" font-size="13.5" font-family="var(--font-mono)">P90 ' + p90.toFixed(1) + '</text>');
-        out.push('<text x="' + (W - padR + 4) + '" y="' + (fy(p50) + 4).toFixed(1) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">P50 ' + p50.toFixed(1) + '</text>');
-        out.push('<text x="' + (W - padR + 4) + '" y="' + (fy(p10) + 4).toFixed(1) + '" fill="#10b981" font-size="13.5" font-family="var(--font-mono)">P10 ' + p10.toFixed(1) + '</text>');
+        out.push('<text x="4" y="' + (yTop + 10) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + title + '</text>');
+        out.push('<text x="' + (W - padR + 4) + '" y="' + (fy(p90) + 4).toFixed(1) + '" fill="#ef4444" font-size="16" font-family="var(--font-mono)">P90 ' + p90.toFixed(1) + '</text>');
+        out.push('<text x="' + (W - padR + 4) + '" y="' + (fy(p50) + 4).toFixed(1) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">P50 ' + p50.toFixed(1) + '</text>');
+        out.push('<text x="' + (W - padR + 4) + '" y="' + (fy(p10) + 4).toFixed(1) + '" fill="#10b981" font-size="16" font-family="var(--font-mono)">P10 ' + p10.toFixed(1) + '</text>');
         return out.join("");
       }
       var curPe = peValid.length ? peValid[peValid.length - 1].pe : null;
@@ -1529,10 +1529,10 @@ PRO_WORKBENCH_JS = r"""
         var sh = (wbNum(d.stock) / maxD) * pH;
         ds.push('<rect x="' + (cx - bwD / 2).toFixed(1) + '" y="' + (padT + pH - ch).toFixed(1) + '" width="' + bwD.toFixed(1) + '" height="' + ch.toFixed(1) + '" fill="#eab308" fill-opacity="0.82" rx="1.5"/>');
         if (sh > 0.5) ds.push('<rect x="' + (cx - bwD / 2).toFixed(1) + '" y="' + (padT + pH - ch - sh).toFixed(1) + '" width="' + bwD.toFixed(1) + '" height="' + sh.toFixed(1) + '" fill="#a855f7" fill-opacity="0.82" rx="1.5"/>');
-        ds.push('<text x="' + cx.toFixed(1) + '" y="' + (padT + pH - ch - sh - 4).toFixed(1) + '" text-anchor="middle" fill="var(--ink-2)" font-size="13.5" font-family="var(--font-mono)">' + (wbNum(d.cash) + wbNum(d.stock)).toFixed(1) + '</text>');
-        ds.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml(d.year) + '</text>');
+        ds.push('<text x="' + cx.toFixed(1) + '" y="' + (padT + pH - ch - sh - 4).toFixed(1) + '" text-anchor="middle" fill="var(--ink-2)" font-size="16" font-family="var(--font-mono)">' + (wbNum(d.cash) + wbNum(d.stock)).toFixed(1) + '</text>');
+        ds.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + escHtml(d.year) + '</text>');
       });
-      ds.push('<text x="4" y="' + (padT + 8) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + maxD.toFixed(1) + '元</text>');
+      ds.push('<text x="4" y="' + (padT + 8) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + maxD.toFixed(1) + '元</text>');
       var ld = divs[divs.length - 1];
       var curDy = (p.close > 0 && ld.cash > 0) ? ((ld.cash / p.close) * 100).toFixed(2) + "%" : (p.dy ? wbNum(p.dy).toFixed(2) + "%" : "–");
       divHtml = '<svg class="wb-fund-svg" viewBox="0 0 ' + W + ' ' + H + '">' + ds.join("") + '</svg>' +
@@ -1564,12 +1564,12 @@ PRO_WORKBENCH_JS = r"""
       var fs = [
         '<polyline fill="none" stroke="#60a5fa" stroke-width="1.8" points="' + fPts.join(" ") + '"/>',
         prPts.length >= 2 ? ('<polyline fill="none" stroke="#fbbf24" stroke-width="1.4" points="' + prPts.join(" ") + '"/>') : '',
-        '<text x="4" y="' + (padT + 8) + '" fill="#60a5fa" font-size="13.5" font-family="var(--font-mono)">' + rHi.toFixed(1) + '%</text>',
-        '<text x="4" y="' + (padT + pH) + '" fill="#60a5fa" font-size="13.5" font-family="var(--font-mono)">' + rLo.toFixed(1) + '%</text>',
-        '<text x="' + (W - padR + 4) + '" y="' + (padT + 8) + '" fill="#fbbf24" font-size="13.5" font-family="var(--font-mono)">' + pHi.toFixed(0) + '</text>',
-        '<text x="' + (W - padR + 4) + '" y="' + (padT + pH) + '" fill="#fbbf24" font-size="13.5" font-family="var(--font-mono)">' + pLo.toFixed(0) + '</text>',
-        '<text x="' + padL + '" y="' + (H - 8) + '" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml(fsh[0].date) + '</text>',
-        '<text x="' + (padL + pW) + '" y="' + (H - 8) + '" text-anchor="end" fill="var(--muted)" font-size="13.5" font-family="var(--font-mono)">' + escHtml(fsh[fsh.length - 1].date) + '</text>'
+        '<text x="4" y="' + (padT + 8) + '" fill="#60a5fa" font-size="16" font-family="var(--font-mono)">' + rHi.toFixed(1) + '%</text>',
+        '<text x="4" y="' + (padT + pH) + '" fill="#60a5fa" font-size="16" font-family="var(--font-mono)">' + rLo.toFixed(1) + '%</text>',
+        '<text x="' + (W - padR + 4) + '" y="' + (padT + 8) + '" fill="#fbbf24" font-size="16" font-family="var(--font-mono)">' + pHi.toFixed(0) + '</text>',
+        '<text x="' + (W - padR + 4) + '" y="' + (padT + pH) + '" fill="#fbbf24" font-size="16" font-family="var(--font-mono)">' + pLo.toFixed(0) + '</text>',
+        '<text x="' + padL + '" y="' + (H - 8) + '" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + escHtml(fsh[0].date) + '</text>',
+        '<text x="' + (padL + pW) + '" y="' + (H - 8) + '" text-anchor="end" fill="var(--muted)" font-size="16" font-family="var(--font-mono)">' + escHtml(fsh[fsh.length - 1].date) + '</text>'
       ];
       var lastR = wbNum(fsh[fsh.length - 1].ratio);
       var d20 = fsh.length >= 21 ? (lastR - wbNum(fsh[fsh.length - 21].ratio)) : null;
@@ -2026,7 +2026,7 @@ PRO_WORKBENCH_JS = r"""
       var gv = lo + (hi - lo) * (g / 4);
       var gy = yOf(gv).toFixed(1);
       svg += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="var(--border)" stroke-width="0.8"/>';
-      svg += '<text x="' + (padL - 5) + '" y="' + (Number(gy) + 3.5) + '" text-anchor="end" font-size="13.5" fill="var(--muted)" font-family="var(--font-mono)">' + gv.toFixed(1) + '</text>';
+      svg += '<text x="' + (padL - 5) + '" y="' + (Number(gy) + 3.5) + '" text-anchor="end" font-size="16" fill="var(--muted)" font-family="var(--font-mono)">' + gv.toFixed(1) + '</text>';
     }
     // P5-P95 (90%) & P25-P75 (50%) 機率扇形帶
     svg += '<polygon points="' + poly(4, 0) + '" fill="rgba(59,130,246,0.16)" stroke="none"/>';
@@ -2042,13 +2042,13 @@ PRO_WORKBENCH_JS = r"""
     lines.forEach(function(ln) {
       var yy = yOf(ln.v).toFixed(1);
       svg += '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" stroke="' + ln.c + '" stroke-width="1.3" stroke-dasharray="' + ln.dash + '"/>';
-      svg += '<text x="' + (W - padR + 4) + '" y="' + (Number(yy) + 3.5) + '" font-size="13.5" font-weight="700" fill="' + ln.c + '" font-family="var(--font-mono)">' + ln.lbl + '</text>';
+      svg += '<text x="' + (W - padR + 4) + '" y="' + (Number(yy) + 3.5) + '" font-size="16" font-weight="700" fill="' + ln.c + '" font-family="var(--font-mono)">' + ln.lbl + '</text>';
     });
     // X 軸標籤
     [0, Math.floor(n / 2), n].forEach(function(ti) {
-      svg += '<text x="' + xOf(ti).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="13.5" fill="var(--muted)" font-family="var(--font-mono)">T+' + ti + '日</text>';
+      svg += '<text x="' + xOf(ti).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="16" fill="var(--muted)" font-family="var(--font-mono)">T+' + ti + '日</text>';
     });
-    svg += '<text x="' + padL + '" y="13" font-size="13.5" font-weight="700" fill="var(--ink-2)">萬次機率扇形帶（深藍50% · 淺藍90% · 實線中位數）</text>';
+    svg += '<text x="' + padL + '" y="13" font-size="16" font-weight="700" fill="var(--ink-2)">萬次機率扇形帶（深藍50% · 淺藍90% · 實線中位數）</text>';
     svg += '</svg>';
     return svg;
   }
@@ -2073,14 +2073,14 @@ PRO_WORKBENCH_JS = r"""
       if (v < lo || v > hi) return;
       var xx = padL + ((v - lo) / span) * (W - padL - padR);
       svg += '<line x1="' + xx.toFixed(1) + '" y1="' + padT + '" x2="' + xx.toFixed(1) + '" y2="' + (H - padB) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="4,2"/>';
-      svg += '<text x="' + xx.toFixed(1) + '" y="' + (H - padB + 12) + '" text-anchor="middle" font-size="13.5" font-weight="700" fill="' + col + '">' + lbl + '</text>';
+      svg += '<text x="' + xx.toFixed(1) + '" y="' + (H - padB + 12) + '" text-anchor="middle" font-size="16" font-weight="700" fill="' + col + '">' + lbl + '</text>';
     };
     markX(stop, "var(--down)", "停損");
     markX(entry, "var(--ink)", "進場");
     markX(target, "var(--up)", "目標");
-    svg += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="13.5" fill="var(--muted)" font-family="var(--font-mono)">P1 ' + lo.toFixed(1) + '</text>';
-    svg += '<text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end" font-size="13.5" fill="var(--muted)" font-family="var(--font-mono)">P99 ' + hi.toFixed(1) + '</text>';
-    svg += '<text x="' + padL + '" y="14" font-size="13.5" font-weight="700" fill="var(--ink-2)">萬次到期價格分布（紅獲利／綠虧損）</text>';
+    svg += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="16" fill="var(--muted)" font-family="var(--font-mono)">P1 ' + lo.toFixed(1) + '</text>';
+    svg += '<text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end" font-size="16" fill="var(--muted)" font-family="var(--font-mono)">P99 ' + hi.toFixed(1) + '</text>';
+    svg += '<text x="' + padL + '" y="14" font-size="16" font-weight="700" fill="var(--ink-2)">萬次到期價格分布（紅獲利／綠虧損）</text>';
     svg += '</svg>';
     return svg;
   }
@@ -2219,13 +2219,13 @@ PRO_WORKBENCH_JS = r"""
     var histHtml = '<div class="wb-card">' +
       '<div class="wb-card-title"><span>📜 同規則近一年真實歷史回放（對照萬次模擬）</span><span class="small mono dim">共 ' + (hist ? hist.triggered : 0) + ' 次</span></div>' +
       '<div class="small mono" style="margin-bottom:8px;">觸目標 <b class="up">' + (hist ? hist.target : 0) + '</b> ｜ 觸停損 <b class="down">' + (hist ? hist.stop : 0) + '</b> ｜ 到期收 <b>' + (hist ? hist.close : 0) + '</b> ｜ 勝 <b>' + (hist && hist.green !== undefined && hist.green !== null ? hist.green : 0) + ' 筆</b> ｜ 歷史勝率 <b>' + (hist && hist.win_rate_pct !== null ? hist.win_rate_pct + "%" : "–") + '</b> ｜ 歷史均R <b>' + (hist && hist.avg_R !== null ? ((hist.avg_R >= 0 ? "+" : "") + hist.avg_R.toFixed(3) + "R") : "–") + '</b></div>' +
-      '<table style="font-size:14px;"><thead><tr><th class="l">進場日</th><th>進場價</th><th>結果</th><th>報酬R</th></tr></thead><tbody>' + histRows + '</tbody></table>' +
+      '<table style="font-size:16px;"><thead><tr><th class="l">進場日</th><th>進場價</th><th>結果</th><th>報酬R</th></tr></thead><tbody>' + histRows + '</tbody></table>' +
       '</div>';
 
     // 右下：台股倉位精算 ＋ 進場前風控閘門
     var sz = pretrade.sizing || {};
     var checksHtml = (pretrade.checks || []).map(function(ck) {
-      return '<div class="tm-check-row"><span><b>' + escHtml(ck.name) + '</b></span><span class="small mono">' + escHtml(ck.detail) + ' <span class="tm-gate-badge tm-gate-' + escHtml(ck.status) + '" style="padding:0 6px;font-size:13.5px;">' + escHtml(ck.status) + '</span></span></div>';
+      return '<div class="tm-check-row"><span><b>' + escHtml(ck.name) + '</b></span><span class="small mono">' + escHtml(ck.detail) + ' <span class="tm-gate-badge tm-gate-' + escHtml(ck.status) + '" style="padding:0 6px;font-size:16px;">' + escHtml(ck.status) + '</span></span></div>';
     }).join("");
     var gateHtml = '<div class="wb-card">' +
       '<div class="wb-card-title"><span>🛡️ 台股倉位精算 ＆ 進場前風控閘門</span><span class="tm-gate-badge tm-gate-' + escHtml(pretrade.status) + '">' + escHtml(pretrade.status) + '</span></div>' +
