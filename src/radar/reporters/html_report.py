@@ -2553,7 +2553,9 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table th.col-blade, .radar-unified-table td.tf-blade {{ min-width: 86px; white-space: normal; }}
 .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 88px; }}
 .radar-unified-table th.col-ops, .radar-unified-table td.col-ops {{ min-width: 62px; }}
-.radar-unified-table .kline {{ width: 64px; height: 26px; }}
+.radar-unified-table .kline {{ width: 102px; height: 42px; }}
+.radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 110px; min-width: 106px; }}
+.radar-unified-table .blade-pill {{ font-size: 12px; padding: 0.5px 4px; }}
 #scr-tbody tr.scr-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.06); }}
 [data-theme="light"] #scr-tbody tr.scr-row-pinned {{ background: rgba(245,158,11,0.075); }}
 .scr-act-pin-wrap {{ display: inline-flex; align-items: flex-start; gap: 4px; text-align: left; }}
@@ -2590,9 +2592,9 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
   .radar-unified-table thead th {{ padding: 5px 2px; font-size: 16px; }}
   .radar-unified-table tbody td {{ padding: 4.5px 2px; font-size: 16px; }}
   .radar-unified-table .px-main {{ font-size: 16px; }}
-  .radar-unified-table .kline {{ width: 46px; height: 20px; }}
+  .radar-unified-table .kline {{ width: 82px; height: 34px; }}
   .radar-unified-table .spark-frame {{ padding: 1px 2px; }}
-  .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 52px; min-width: 50px; }}
+  .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 90px; min-width: 86px; }}
   .radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 32px; min-width: 30px; }}
   .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 104px; max-width: 130px; }}
   .radar-unified-table .wl-vol-track {{ width: 18px; }}
@@ -2604,7 +2606,7 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
   .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 104px; max-width: 142px; }}
   .radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 38px; font-size: 16px; }}
   .radar-unified-table th.col-blade, .radar-unified-table td.tf-blade, .radar-unified-table th.col-scr-blade, .radar-unified-table td.col-scr-blade {{ min-width: 78px; }}
-  .radar-unified-table .blade-pill {{ font-size: 16px; padding: 0.5px 4px; }}
+  .radar-unified-table .blade-pill {{ font-size: 12px; padding: 0.5px 4px; }}
   .radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 82px; font-size: 16px; }}
   .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 88px; }}
   .radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ min-width: 62px; }}
