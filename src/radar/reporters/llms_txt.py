@@ -105,7 +105,7 @@ def render_llms_txt(
         "",
         "## Run & publish",
         "",
-        f"- [Daily workflow — 週一至五台北 16:17 盤後一次，pytest 閘門後跑 main.py，發佈 outputs/reports/ 至 Pages]({_blob('.github/workflows/daily_radar.yml')})",
+        f"- [Daily workflow — 週一至五台北 17:17 盤後一次（三大法人 17:00 更新後），pytest 閘門後跑 main.py，發佈 outputs/reports/ 至 Pages]({_blob('.github/workflows/daily_radar.yml')})",
         "",
     ]
     return "\n".join(lines)

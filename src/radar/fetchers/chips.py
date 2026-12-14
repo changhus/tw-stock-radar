@@ -4,12 +4,41 @@ import time
 from typing import Any, Optional
 import requests
 from radar.fetchers.cache import LocalDiskCache
+from radar.fetchers.tw_calendar import is_tw_trading_day
 from radar.schemas import ChipsSnapshot, DailyChipsRecord, MarketType, SourceHealth
+
+_TAIPEI_TZ = datetime.timezone(datetime.timedelta(hours=8))
+INSTITUTIONAL_RELEASE_HOUR_TPE = 17
 
 TWSE_T86_URL = "https://www.twse.com.tw/rwd/zh/fund/T86"
 TPEX_OPENAPI_CHIPS_URL = "https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading"
 TPEX_RWD_CHIPS_URL = "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade"
 FINMIND_DATA_URL = "https://api.finmindtrade.com/api/v4/data"
+
+
+def _taipei_now() -> datetime.datetime:
+    return datetime.datetime.now(_TAIPEI_TZ)
+
+
+def _institutional_release_min_mtime(now_tpe: Optional[datetime.datetime] = None) -> Optional[float]:
+    """開盤日台北時間 17:00 起，強制失效 17:00 前寫入的當日／最新三大法人快取以抓取官方最新買賣超。"""
+    now = now_tpe or _taipei_now()
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=_TAIPEI_TZ)
+    else:
+        now = now.astimezone(_TAIPEI_TZ)
+    if is_tw_trading_day(now.date()) and now.hour >= INSTITUTIONAL_RELEASE_HOUR_TPE:
+        release_dt = datetime.datetime(
+            now.year,
+            now.month,
+            now.day,
+            INSTITUTIONAL_RELEASE_HOUR_TPE,
+            0,
+            0,
+            tzinfo=_TAIPEI_TZ,
+        )
+        return release_dt.timestamp()
+    return None
 
 
 def _parse_int_shares(val: Any) -> int:
@@ -388,11 +417,13 @@ class ChipsFetcher:
         ymd = day.strftime("%Y%m%d")
         iso = day.strftime("%Y-%m-%d")
         cache_key = f"chips_TW_{ymd}"
-        today = datetime.date.today()
+        now_tpe = _taipei_now()
+        today = now_tpe.date()
 
         if self.cache is not None:
             ttl = 60 if day >= today else None
-            cached = self.cache.get(cache_key, ttl_minutes=ttl)
+            min_mtime = _institutional_release_min_mtime(now_tpe) if day >= today else None
+            cached = self.cache.get(cache_key, ttl_minutes=ttl, min_mtime=min_mtime)
             if isinstance(cached, dict):
                 return parse_twse_t86_payload(cached, iso), True
 
@@ -414,11 +445,13 @@ class ChipsFetcher:
         iso = day.strftime("%Y-%m-%d")
         slash = day.strftime("%Y/%m/%d")
         cache_key = f"chips_TWO_rwd_{ymd}"
-        today = datetime.date.today()
+        now_tpe = _taipei_now()
+        today = now_tpe.date()
 
         if self.cache is not None:
             ttl = 60 if day >= today else None
-            cached = self.cache.get(cache_key, ttl_minutes=ttl)
+            min_mtime = _institutional_release_min_mtime(now_tpe) if day >= today else None
+            cached = self.cache.get(cache_key, ttl_minutes=ttl, min_mtime=min_mtime)
             if isinstance(cached, (dict, list)):
                 _, parsed = parse_tpex_insti_payload(cached, iso)
                 return parsed, True
@@ -437,10 +470,15 @@ class ChipsFetcher:
         return parsed, False
 
     def _fetch_tpex_openapi_latest(self) -> tuple[dict[str, DailyChipsRecord], bool]:
-        iso = datetime.date.today().strftime("%Y-%m-%d")
+        now_tpe = _taipei_now()
+        iso = now_tpe.date().strftime("%Y-%m-%d")
         cache_key = "chips_TWO_openapi_latest"
         if self.cache is not None:
-            cached = self.cache.get(cache_key, ttl_minutes=60)
+            cached = self.cache.get(
+                cache_key,
+                ttl_minutes=60,
+                min_mtime=_institutional_release_min_mtime(now_tpe),
+            )
             if isinstance(cached, list):
                 _, parsed = parse_tpex_insti_payload(cached, iso)
                 return parsed, True
@@ -464,13 +502,13 @@ class ChipsFetcher:
         collected: list[dict[str, DailyChipsRecord]] = []
         errors: list[str] = []
         any_cache = False
-        today = datetime.date.today()
+        today = _taipei_now().date()
 
         for offset in range(self.max_lookback_days):
             if len(collected) >= self.target_days:
                 break
             day = today - datetime.timedelta(days=offset)
-            if day.weekday() >= 5:
+            if not is_tw_trading_day(day):
                 continue
             try:
                 if market == "TW":
@@ -512,16 +550,23 @@ class ChipsFetcher:
             )
 
     def _fetch_finmind_history(self, code: str, lookback_calendar_days: int = 430) -> list[DailyChipsRecord]:
-        today = datetime.date.today()
-        # 優先重用當日已快取的 1 年籌碼（零重複 HTTP 請求）
+        now_tpe = _taipei_now()
+        today = now_tpe.date()
+        min_mtime = _institutional_release_min_mtime(now_tpe)
+        # 優先重用當日已快取的 1 年籌碼（零重複 HTTP 請求；開盤日 17:00 後若快取早於 17:00 則強制刷新）
         if self.cache is not None:
-            cached_1y = self.cache.get(f"chips_finmind_1y_{code}_{today.isoformat()}", ttl_minutes=360)
+            cached_1y = self.cache.get(
+                f"chips_finmind_1y_{code}_{today.isoformat()}",
+                ttl_minutes=360,
+                min_mtime=min_mtime,
+            )
             if isinstance(cached_1y, dict):
                 return parse_finmind_insti_payload(cached_1y)
             if lookback_calendar_days < 385:
                 cached_short = self.cache.get(
                     f"chips_finmind_{lookback_calendar_days}d_{code}_{today.isoformat()}",
                     ttl_minutes=360,
+                    min_mtime=min_mtime,
                 )
                 if isinstance(cached_short, dict):
                     return parse_finmind_insti_payload(cached_short)

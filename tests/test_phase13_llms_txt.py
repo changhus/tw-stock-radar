@@ -72,7 +72,7 @@ def test_llms_txt_is_index_with_required_links() -> None:
     assert f"{SITE}radar_screener_latest.json" in text
     assert f"{SITE}llms-full.txt" in text
     assert "(https://changhus.github.io/tw-stock-radar/)" in text
-    assert "16:17" in text
+    assert "17:17" in text
     # 索引版只放摘要，比完整版短得多
     assert len(text) < len(render_llms_full_txt())
 

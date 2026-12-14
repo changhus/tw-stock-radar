@@ -31,13 +31,22 @@ class LocalDiskCache:
         safe = re.sub(r"[^A-Za-z0-9._-]+", "_", key)
         return self.cache_dir / f"{safe}.json"
 
-    def get(self, key: str, ttl_minutes: Optional[int] = 60) -> Optional[Any]:
+    def get(
+        self,
+        key: str,
+        ttl_minutes: Optional[int] = 60,
+        *,
+        min_mtime: Optional[float] = None,
+    ) -> Optional[Any]:
         path = self._key_path(key)
         if not path.exists():
             return None
         try:
+            mtime = path.stat().st_mtime
+            if min_mtime is not None and mtime < min_mtime:
+                return None
             if ttl_minutes is not None:
-                age_sec = time.time() - path.stat().st_mtime
+                age_sec = time.time() - mtime
                 if age_sec > ttl_minutes * 60:
                     return None
             return json.loads(path.read_text(encoding="utf-8"))
