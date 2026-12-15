@@ -2589,6 +2589,10 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .radar-unified-table .wl-cat-tag {{ display: block; max-width: none; width: fit-content; margin: 2px 0; }}
 .radar-unified-table th {{ white-space: normal; word-break: keep-all; overflow-wrap: normal; }}
 .radar-unified-table td.tf-score, .radar-unified-table td.tf-blade {{ text-align: center; }}
+/* STK-17 Q1 completion: basis chips truly one-line flow + truncation. */
+.radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ width: 190px; min-width: 170px; }}
+.radar-unified-table .scr-reason-chips {{ flex-wrap: nowrap; overflow: hidden; }}
+.radar-unified-table .scr-r-chip {{ max-width: 92px; overflow: hidden; text-overflow: ellipsis; }}
 #scr-tbody tr.scr-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.06); }}
 [data-theme="light"] #scr-tbody tr.scr-row-pinned {{ background: rgba(245,158,11,0.075); }}
 .scr-act-pin-wrap {{ display: inline-flex; align-items: flex-start; gap: 4px; text-align: left; }}
