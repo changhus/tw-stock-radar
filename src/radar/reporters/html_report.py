@@ -242,7 +242,7 @@ def _render_scr_target_meta_html(
     bar_pct = min(100, max(12, int(round(math.log10(tm + 1.0) * 25.0)))) if tm > 0 else 0
     tm_txt = f"{tm_b:.2f}億" if tm > 0 else "–"
     tm_flag = (
-        ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:16px;">低量</span>'
+        ' <span class="badge sig-lowliq badge-xs">低量</span>'
         if (tm < 100.0 and vl < 1000)
         else ""
     )
@@ -1056,28 +1056,26 @@ def _render_screener_section(
       {scr_mode_tabs}
       {action_lists_html}
       <div id="scr-pane-curated">
-        <div class="warn-box" style="padding:7px 11px;font-size:16px;margin-bottom:8px;">
+        <div class="warn-box scr-warn-box">
           🛡️ <b>防誤判提醒</b>：本表僅為「財報＋法人初篩候選」，並非直接下單明牌！買進前請務必先加入 01 自選股，確認同時符合三道安全閥（<b>綜合分 ≥ 60 ＋ 風報比 ≥ 1.5x ＋ 成交額 ≥ 5 億或 ≥ 5,000 張</b>）再分批低接。
         </div>
-        <div class="sec-head" style="margin-bottom:6px;gap:8px;flex-wrap:wrap;">
-          <span class="small dim">全市場精選最高 100 檔，橫捲或展開下方官方產業標籤可切換各產業 Top 35 初篩名單</span>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <div class="filter-group no-print" id="scr-filter-group">
-              <button type="button" class="btn primary" data-scr-filter="all">全部</button>
-              <button type="button" class="btn" data-scr-filter="add">🔥 初篩強勢</button>
-              <button type="button" class="btn" data-scr-filter="hold">🛡️ 穩健續抱</button>
-              <button type="button" class="btn" data-scr-filter="watch">👀 趨勢觀察</button>
-              <button type="button" class="btn" id="scr-liq-only-btn" title="只顯示日成交金額 ≥ 5 億元 或 成交量 ≥ 5,000 張的機構主流流動性標的">💧 只看機構主流 (≥5億/5千張)</button>
-            </div>
-            <div class="no-print" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn primary" id="scr-export-dsa-json-btn" title="匯出標準 radar_dsa_bridge.v1 JSON 檔（含目前精選 100 檔／所選產業 Top 35、評分、財報籌碼與處置注意排雷清單），可直接匯入 DSA 進行雙引擎比對">📤 匯出 DSA 比對檔 (JSON)</button>
-              <button type="button" class="btn" id="scr-export-csv-btn" title="將目前顯示的初篩名單匯出為 Excel CSV（UTF-8 BOM）">📤 匯出 CSV</button>
-              <span class="small dim" id="scr-export-status" style="white-space:nowrap;"></span>
-            </div>
+        <div class="scr-ind-title small dim">全市場精選最高 100 檔，點選或展開下方官方產業標籤可切換各產業 Top 35 初篩名單</div>
+        <div class="sec-head scr-toolbar-row">
+          <div class="filter-group no-print" id="scr-filter-group">
+            <button type="button" class="btn primary" data-scr-filter="all">全部</button>
+            <button type="button" class="btn" data-scr-filter="add">🔥 初篩強勢</button>
+            <button type="button" class="btn" data-scr-filter="hold">🛡️ 穩健續抱</button>
+            <button type="button" class="btn" data-scr-filter="watch">👀 趨勢觀察</button>
+            <button type="button" class="btn" id="scr-liq-only-btn" title="只顯示日成交金額 ≥ 5 億元 或 成交量 ≥ 5,000 張的機構主流流動性標的">💧 只看機構主流 (≥5億/5千張)</button>
+          </div>
+          <div class="no-print scr-export-group">
+            <button type="button" class="btn primary" id="scr-export-dsa-json-btn" title="匯出標準 radar_dsa_bridge.v1 JSON 檔（含目前精選 100 檔／所選產業 Top 35、評分、財報籌碼與處置注意排雷清單），可直接匯入 DSA 進行雙引擎比對">📤 匯出 DSA 比對檔 (JSON)</button>
+            <button type="button" class="btn" id="scr-export-csv-btn" title="將目前顯示的初篩名單匯出為 Excel CSV（UTF-8 BOM）">📤 匯出 CSV</button>
+            <span class="small dim" id="scr-export-status" style="white-space:nowrap;"></span>
           </div>
         </div>
         <div class="scr-ind-ribbon no-print" id="scr-ind-ribbon">
-          <div class="tab-bar uni-slim-bar" id="scr-industry-tabs">
+          <div class="tab-bar scr-ind-flow" id="scr-industry-tabs">
             {"".join(ind_tabs)}
           </div>
           <button type="button" class="btn scr-ind-expand-btn" id="scr-ind-expand-btn" title="展開或收合全部官方產業標籤">展開全部 ▾</button>
@@ -1102,19 +1100,30 @@ def _render_screener_section(
         </div>
         <div class="sub-panel no-print scr-pin-bar" id="scr-pin-bar" style="display:none;"></div>
         <div class="scroll">
-          <table class="radar-unified-table">
+          <table class="radar-unified-table" data-table="screener">
+            <colgroup>
+              <col class="c-rank"><col class="c-target"><col class="c-px"><col class="c-spark"><col class="c-spark">
+              <col class="c-yoy"><col class="c-val"><col class="c-reasons"><col class="c-score"><col class="c-blade">
+              <col class="c-chips"><col class="c-act"><col class="c-ops">
+            </colgroup>
             <thead id="scr-thead">
+              <tr class="th-grp-row">
+                <th colspan="2" class="l th-grp-sticky">初篩標的</th>
+                <th colspan="3">價格與20日走勢</th>
+                <th colspan="3">財報基本面與依據</th>
+                <th colspan="5">評分、三刀流與籌碼操作</th>
+              </tr>
               <tr>
                 <th class="col-rank" title="序號與固定鎖定小圓點">#</th>
-                <th class="l col-target col-scr-name"><span class="th-sort" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="industry" title="點擊依類別／產業排序">類股<span class="sort-ind">⇅</span></span><span class="dim">·</span><span class="th-sort" data-scr-sort="tm" title="點擊依日成交金額(億元)排序；建議優先挑選 ≥ 5 億主流股">量能<span class="sort-ind">⇅</span></span></th>
-                <th class="col-scr-px"><span class="th-sort" data-scr-sort="close" title="點擊依現價排序">現價<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="pct" title="點擊依今日漲跌幅排序">漲跌<span class="sort-ind">⇅</span></span></th>
-                <th class="th-sort col-spark" data-scr-sort="kline" title="點擊依近 20 日 K 線區間漲跌幅排序">20日K線<span class="sort-ind">⇅</span></th>
-                <th class="th-sort col-spark" data-scr-sort="macd" title="點擊依最新 MACD 柱狀動能排序">20日MACD<span class="sort-ind">⇅</span></th>
-                <th class="th-sort col-scr-yoy" data-scr-sort="yoy" title="點擊依月營收 YoY 排序（下方顯示累計營收 YoY）">營收YoY<span class="sort-ind">⇅</span></th>
-                <th class="col-scr-val"><span class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序（格式 PE / PB）">估值<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></span></th>
+                <th class="l col-target col-scr-name"><span class="th-sort" data-scr-sort="code" title="點擊依代號排序">標的<span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-scr-sort="industry" title="點擊依類別／產業排序">類股<span class="sort-ind">⇅</span></span><br><span class="th-sort" data-scr-sort="tm" title="點擊依日成交金額(億元)排序；建議優先挑選 ≥ 5 億主流股">量能<span class="sort-ind">⇅</span></span></th>
+                <th class="col-scr-px"><span class="th-sort" data-scr-sort="close" title="點擊依現價排序">現價<span class="sort-ind">⇅</span></span><br><span class="th-sort" data-scr-sort="pct" title="點擊依今日漲跌幅排序">漲跌<span class="sort-ind">⇅</span></span></th>
+                <th class="th-sort col-spark" data-scr-sort="kline" title="點擊依近 20 日 K 線區間漲跌幅排序">20日<br>K線<span class="sort-ind">⇅</span></th>
+                <th class="th-sort col-spark" data-scr-sort="macd" title="點擊依最新 MACD 柱狀動能排序">20日<br>MACD<span class="sort-ind">⇅</span></th>
+                <th class="th-sort col-scr-yoy" data-scr-sort="yoy" title="點擊依月營收 YoY 排序（下方顯示累計營收 YoY）">營收<br>YoY<span class="sort-ind">⇅</span></th>
+                <th class="col-scr-val"><span class="th-sort" data-scr-sort="pe" title="點擊依本益比 PE 排序（格式 PE / PB）">估值<span class="sort-ind">⇅</span></span><br><span class="th-sort" data-scr-sort="dy" title="點擊依殖利率排序">殖利率<span class="sort-ind">⇅</span></span></th>
                 <th class="l th-sort col-scr-reasons" data-scr-sort="reasons" title="點擊依篩選依據項數排序">篩選依據<span class="sort-ind">⇅</span></th>
                 <th class="th-sort sort-active col-scr-score" data-scr-sort="score" title="02 初篩評分 = 財報估值成長基礎分 ＋ 所選交易日數之法人籌碼動態加減分（點選上方 1~60 日時即時連動；移至任一分數可看拆解）">評分<span class="sort-ind">▼</span></th>
-                <th class="l th-sort col-blade col-scr-blade" data-scr-sort="blade" title="點擊依 60 分 K 三刀流強度排序（多方排列+收復小橘 ＞ 多方排列 ＞ 糾結 ＞ 空方排列 ＞ 資料不足沉底）">三刀流（60分K）<span class="sort-ind">⇅</span></th>
+                <th class="th-sort col-blade col-scr-blade" data-scr-sort="blade" title="點擊依 60 分 K 三刀流強度排序（多方排列+收復小橘 ＞ 多方排列 ＞ 糾結 ＞ 空方排列 ＞ 資料不足沉底）">三刀流<br>60分K<span class="sort-ind">⇅</span></th>
                 <th id="scr-chips-th" class="th-sort col-chips col-scr-chips" data-scr-sort="chips" title="點擊依所選交易日數之三大法人（外資+投信+自營）合計排序"><span id="scr-chips-th-lbl">5日外/投/自(張)</span><span class="sort-ind">⇅</span></th>
                 <th class="col-act th-sort" data-scr-sort="rec" title="點擊依初篩分級、風險等級與體質訊號（黃金買/5加/周上/長投/低量/循環/籌弱）綜合排序">初篩 / 風險<span class="sort-ind">⇅</span></th>
                 <th class="no-print col-ops col-scr-ops">操作</th>
@@ -2281,6 +2290,12 @@ def render_html_report(
   --warn: #fbbf24; --warn-soft: rgba(251,191,36,0.14); --chip: rgba(255,255,255,0.06);
   --font-sans: "Microsoft JhengHei", "PingFang TC", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  /* Unified 5-tier quant type scale (shared with DSA) */
+  --fs-name: 16px;
+  --fs-kpi: 15px;
+  --fs-num: 14px;
+  --fs-th: 13.5px;
+  --fs-badge: 12.5px;
 }}
 :root[data-theme="light"] {{
   --bg: #f8fafc; --surface: #ffffff; --sub: #f1f5f9; --ink: #0f172a; --ink-2: #334155;
@@ -2325,12 +2340,21 @@ a:hover {{ text-decoration: underline; }}
 .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 6.5px; font-size: 16px; line-height: 1.35; border-radius: 6px; white-space: nowrap; flex-shrink: 0; }}
 .uni-slim-bar .tf-bar-sep, #master-tf-tabs .tf-bar-sep {{ width: 1px; height: 15px; background: var(--border-strong); margin: 0 4px; flex-shrink: 0; }}
 #master-tf-tabs .tf-bar-actions {{ display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }}
-.scr-ind-ribbon {{ display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }}
-.scr-ind-ribbon #scr-industry-tabs {{ flex: 1 1 auto; min-width: 0; margin-bottom: 0; }}
-.scr-ind-ribbon.expanded #scr-industry-tabs {{ flex-wrap: wrap; overflow-x: visible; }}
-.scr-ind-expand-btn {{ flex-shrink: 0; padding: 4px 9px; font-size: 16px; line-height: 1.35; border-radius: 8px; white-space: nowrap; background: var(--sub); color: var(--muted); }}
+.scr-warn-box {{ padding: 7px 11px; font-size: var(--fs-num); margin-bottom: 8px; }}
+.scr-ind-title {{ font-size: var(--fs-th); margin-bottom: 6px; line-height: 1.45; }}
+.scr-toolbar-row {{ margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }}
+.scr-export-group {{ display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
+.scr-ind-ribbon {{ display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }}
+.scr-ind-ribbon .scr-ind-flow {{ flex: 1 1 auto; min-width: 0; margin-bottom: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 10px; max-height: 76px; overflow: hidden; align-items: center; }}
+.scr-ind-ribbon .scr-ind-flow .btn {{ padding: 4px 10px; font-size: var(--fs-badge); line-height: 1.35; border-radius: 7px; white-space: nowrap; flex-shrink: 0; }}
+.scr-ind-ribbon.expanded .scr-ind-flow {{ max-height: none; overflow: visible; }}
+.scr-ind-expand-btn {{ flex-shrink: 0; padding: 5px 11px; font-size: var(--fs-badge); line-height: 1.35; border-radius: 8px; white-space: nowrap; background: var(--sub); color: var(--muted); }}
 .scr-ind-expand-btn:hover {{ color: var(--ink); border-color: var(--accent-hi); }}
-.scr-chips-status-inline {{ font-size: 16px; white-space: nowrap; margin-left: auto; flex-shrink: 0; }}
+.scr-chips-status-inline {{ font-size: var(--fs-th); white-space: nowrap; margin-left: auto; flex-shrink: 0; }}
+.sig-legend-bar {{ display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; margin: -2px 0 8px; font-size: var(--fs-th); }}
+.sig-legend-bar .badge {{ padding: 1.5px 6px; font-size: var(--fs-badge); white-space: nowrap; }}
+.badge-xs {{ padding: 1px 5px; font-size: var(--fs-badge); white-space: nowrap; }}
+.scr-pin-btn {{ padding: 3px 10px; font-size: var(--fs-badge); white-space: nowrap; }}
 .sc-chips-panel {{ display: flex; flex-direction: column; gap: 6px; }}
 .sc-chips-streak-bar {{ display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }}
 .sc-st-pill {{ display: inline-flex; align-items: center; padding: 1.5px 7px; border-radius: 4px; font-size: 16px; font-weight: 600; background: var(--chip); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }}
@@ -2491,108 +2515,84 @@ h1 {{ margin: 4px 0 8px; font-size: 28px; }}
 .bar-fill {{ height: 100%; background: var(--accent-hi); border-radius: 999px; }}
 .bar-num {{ text-align: right; font-family: var(--font-mono); font-weight: 600; }}
 .q-pill {{ display: inline-block; margin: 2px 4px 0 0; padding: 2px 8px; border-radius: 4px; background: var(--chip); border: 1px solid var(--border); font-family: var(--font-mono); font-size: 16px; color: var(--ink-2); }}
-.scroll {{ overflow-x: auto; }}
+.scroll {{ overflow-x: auto; -webkit-overflow-scrolling: touch; position: relative; }}
 table {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }}
-th, td {{ padding: 10px 10px; text-align: right; border-bottom: 1px solid var(--border); font-size: 16px; white-space: nowrap; }}
-th {{ color: var(--muted); font-size: 16px; background: var(--sub); }}
+th, td {{ padding: 10px 10px; text-align: right; border-bottom: 1px solid var(--border); font-size: var(--fs-num); white-space: nowrap; }}
+th {{ color: var(--muted); font-size: var(--fs-th); background: var(--sub); }}
 th.l, td.l {{ text-align: left; white-space: normal; }}
 th.th-sort, span.th-sort {{ cursor: pointer; user-select: none; transition: color 0.12s, background 0.12s; }}
 th.th-sort:hover, span.th-sort:hover {{ color: var(--accent-hi); background: var(--accent-soft); border-radius: 4px; }}
 th.th-sort.sort-active, span.th-sort.sort-active {{ color: var(--accent-hi); }}
-.sort-ind {{ display: inline-block; margin-left: 2px; font-size: 16px; opacity: 0.45; }}
+.sort-ind {{ display: inline-block; margin-left: 2px; font-size: var(--fs-badge); opacity: 0.45; }}
 th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
-.radar-unified-table {{ border-collapse: separate; border-spacing: 0; width: 100%; }}
-.radar-unified-table thead th {{ white-space: nowrap; padding: 6.5px 3.5px; font-size: 16px; font-weight: 700; color: var(--muted); background: var(--sub); border-top: 1px solid var(--border); border-bottom: 1.5px solid var(--border-strong); letter-spacing: 0.015em; }}
-.radar-unified-table thead th:first-child {{ border-top-left-radius: 8px; }}
-.radar-unified-table thead th:last-child {{ border-top-right-radius: 8px; }}
-.radar-unified-table tbody td {{ padding: 5.5px 3.5px; font-size: 16px; line-height: 1.24; vertical-align: middle; border-bottom: 1px solid var(--border); transition: background 0.12s ease; }}
+/* === Single-source quant table system (5-tier tokens + colgroup + h-scroll w/ sticky stock col) === */
+.radar-unified-table {{ border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; min-width: 1360px; }}
+.radar-unified-table[data-table="screener"] {{ min-width: 1368px; }}
+.radar-unified-table col.c-rank {{ width: 38px; }}
+.radar-unified-table col.c-target {{ width: 172px; }}
+.radar-unified-table col.c-px {{ width: 84px; }}
+.radar-unified-table col.c-pct {{ width: 78px; }}
+.radar-unified-table col.c-spark {{ width: 92px; }}
+.radar-unified-table col.c-bias-ov {{ width: 92px; }}
+.radar-unified-table col.c-yoy {{ width: 78px; }}
+.radar-unified-table col.c-val {{ width: 98px; }}
+.radar-unified-table col.c-rr {{ width: 72px; }}
+.radar-unified-table col.c-reasons {{ width: 186px; }}
+.radar-unified-table col.c-score {{ width: 66px; }}
+.radar-unified-table col.c-blade {{ width: 104px; }}
+.radar-unified-table col.c-chips {{ width: 138px; }}
+.radar-unified-table col.c-act {{ width: 196px; }}
+.radar-unified-table[data-table="screener"] col.c-act {{ width: 168px; }}
+.radar-unified-table col.c-ops {{ width: 76px; }}
+.radar-unified-table thead tr.th-grp-row th {{ padding: 4px 6px; font-size: var(--fs-badge); font-weight: 600; color: var(--muted); background: var(--chip); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); text-align: center; letter-spacing: 0.04em; white-space: nowrap; }}
+.radar-unified-table thead tr.th-grp-row th.l {{ text-align: left; }}
+.radar-unified-table thead th {{ padding: 6px 5px; font-size: var(--fs-th); font-weight: 700; color: var(--muted); background: var(--sub); border-bottom: 1.5px solid var(--border-strong); line-height: 1.28; white-space: normal; word-break: keep-all; overflow-wrap: normal; vertical-align: middle; }}
+.radar-unified-table tbody td {{ padding: 7px 5px; font-size: var(--fs-num); line-height: 1.3; vertical-align: middle; border-bottom: 1px solid var(--border); background: var(--surface); transition: background 0.12s ease; white-space: normal; word-break: keep-all; overflow-wrap: normal; }}
 .radar-unified-table tbody tr:hover td {{ background: rgba(59,130,246,0.045); }}
 [data-theme="dark"] .radar-unified-table tbody tr:hover td {{ background: rgba(96,165,250,0.075); }}
-.radar-unified-table .badge {{ padding: 1px 5px; font-size: 16px; line-height: 1.38; font-weight: 600; white-space: nowrap; border-radius: 4px; letter-spacing: 0.01em; }}
-.radar-unified-table .blade-cell-wrap {{ display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; }}
-.radar-unified-table .blade-pill {{ white-space: nowrap; }}
-.radar-unified-table .blade-sub {{ font-size: 16px; padding: 0.5px 4px; }}
-.radar-unified-table .px-main {{ font-weight: 700; font-size: 16px; color: var(--ink); letter-spacing: -0.01em; }}
-.radar-unified-table .code-sub {{ font-size: 16px; letter-spacing: 0.01em; }}
-.radar-unified-table .rank-num {{ min-width: 19px; height: 19px; font-size: 16px; font-weight: 600; border-radius: 4px; }}
-.radar-unified-table .spark-frame {{ display: inline-flex; align-items: center; justify-content: center; padding: 1.5px 3px; border-radius: 5px; background: var(--sub); border: 1px solid var(--border); transition: border-color 0.12s ease; cursor: pointer; }}
+.radar-unified-table th.col-target, .radar-unified-table td.col-target, .radar-unified-table thead tr.th-grp-row th.th-grp-sticky {{ position: sticky; left: 0; z-index: 2; box-shadow: 2px 0 6px -2px rgba(15,23,42,0.12); }}
+.radar-unified-table thead th.col-target, .radar-unified-table thead tr.th-grp-row th.th-grp-sticky {{ z-index: 4; }}
+.radar-unified-table td.col-target {{ background: var(--surface); }}
+.radar-unified-table tbody tr:hover td.col-target {{ background: var(--sub); }}
+.radar-unified-table td.col-target b, .radar-unified-table td.col-target a.scr-stock-link {{ font-size: var(--fs-name); font-weight: 700; line-height: 1.28; }}
+.radar-unified-table .px-main {{ font-weight: 700; font-size: var(--fs-kpi); color: var(--ink); letter-spacing: -0.01em; white-space: nowrap; }}
+.radar-unified-table td.tf-score, .radar-unified-table td.col-scr-score {{ font-size: var(--fs-kpi); font-weight: 700; text-align: center; white-space: nowrap; }}
+.radar-unified-table td.mono, .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ white-space: nowrap; }}
+.radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: var(--fs-badge); color: var(--muted); line-height: 1.25; margin-top: 2px; }}
+.radar-unified-table .code-sub, .radar-unified-table .scr-ind-sub, .radar-unified-table .wl-vol-txt {{ font-size: var(--fs-badge); line-height: 1.25; }}
+.radar-unified-table .rank-num {{ min-width: 22px; height: 22px; font-size: var(--fs-badge); font-weight: 600; border-radius: 5px; }}
+.radar-unified-table .badge {{ display: inline-flex; align-items: center; padding: 1.5px 6px; font-size: var(--fs-badge); line-height: 1.3; font-weight: 600; white-space: nowrap; border-radius: 4px; vertical-align: middle; max-width: none; }}
+.radar-unified-table .blade-cell-wrap {{ display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; justify-content: center; }}
+.radar-unified-table td.tf-blade, .radar-unified-table td.col-scr-blade {{ text-align: center; }}
+.radar-unified-table .blade-sub {{ padding: 1px 5px; font-size: var(--fs-badge); }}
+.radar-unified-table .spark-frame {{ display: inline-flex; align-items: center; justify-content: center; padding: 2px 3px; border-radius: 5px; background: var(--sub); border: 1px solid var(--border); cursor: pointer; }}
 .radar-unified-table .spark-frame:hover {{ border-color: var(--accent-hi); }}
-.radar-unified-table .kline {{ width: 58px; height: 22px; display: block; }}
-.radar-unified-table td.tf-close {{ line-height: 1.18; }}
-.radar-unified-table .today-chg {{ font-size: 16px; color: var(--muted); margin-top: 2px; white-space: nowrap; }}
-.radar-unified-table .uni-sub {{ font-size: 16px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }}
-.radar-unified-table .wl-vol-track {{ width: 26px; height: 5px; }}
-.radar-unified-table .wl-cat-tag {{ max-width: 58px; padding: 0.5px 4.5px; font-size: 16px; border-radius: 4px; }}
-.radar-unified-table .wl-vol-txt {{ font-size: 16px; }}
-.radar-unified-table .wl-meta-row {{ gap: 4px; margin-top: 2.5px; }}
-.radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 35px; min-width: 34px; text-align: center; padding-left: 2px; padding-right: 2px; }}
-.radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 120px; max-width: 152px; white-space: normal; }}
-.radar-unified-table th.col-px, .radar-unified-table td.tf-close, .radar-unified-table th.col-scr-px, .radar-unified-table td.col-scr-px {{ min-width: 58px; }}
-.radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 66px; min-width: 64px; text-align: center; }}
-.radar-unified-table th.col-bias-ov, .radar-unified-table td.col-bias-ov {{ min-width: 64px; }}
-.radar-unified-table th.col-val, .radar-unified-table td.tf-pe {{ min-width: 50px; }}
-.radar-unified-table th.col-scr-val, .radar-unified-table td.col-scr-val {{ min-width: 70px; }}
-.radar-unified-table th.col-scr-yoy, .radar-unified-table td.col-scr-yoy {{ min-width: 58px; }}
-.radar-unified-table th.col-rr, .radar-unified-table td.tf-rr {{ min-width: 50px; }}
-.radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 44px; font-size: 16px; }}
-.radar-unified-table th.col-blade, .radar-unified-table td.tf-blade, .radar-unified-table th.col-scr-blade, .radar-unified-table td.col-scr-blade {{ min-width: 96px; white-space: nowrap; }}
-.radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 92px; font-size: 16px; }}
-.radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 100px; text-align: right; }}
-.radar-unified-table td.col-act .sig-tag-row {{ justify-content: flex-end; }}
-.radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ min-width: 72px; text-align: center; white-space: nowrap; }}
-.radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 136px; max-width: 196px; white-space: normal; }}
-.radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 2px 5.5px; font-size: 16px; border-radius: 5px; white-space: nowrap; }}
-/* STK-11 (ChuShi Q1-Q15): 16px floor coordination - no h-scroll, compress + wrap */
-.radar-unified-table {{ table-layout: auto; width: 100%; }}
-.radar-unified-table thead th {{ white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; }}
-.radar-unified-table tbody td {{ white-space: normal; overflow-wrap: anywhere; }}
-.radar-unified-table td.mono, .radar-unified-table .px-main, .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ white-space: nowrap; overflow-wrap: normal; }}
-.radar-unified-table .badge {{ white-space: normal; word-break: keep-all; }}
-.radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 108px; }}
-.radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 82px; }}
-.radar-unified-table th.col-blade, .radar-unified-table td.tf-blade {{ min-width: 86px; white-space: normal; }}
-.radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 88px; }}
-.radar-unified-table th.col-ops, .radar-unified-table td.col-ops {{ min-width: 62px; }}
-.radar-unified-table .kline {{ width: 102px; height: 42px; }}
-.radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 110px; min-width: 106px; }}
-.radar-unified-table .blade-pill {{ font-size: 12px; padding: 0.5px 4px; }}
-/* STK-13 density (ChuShi grill): advice/risk badges 12px, ops stacked
-   12px, trim column gaps only (row height kept), saved width shared. */
-.radar-unified-table td.col-act .badge {{ font-size: 12px; padding: 0.5px 4px; }}
-.radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 76px; }}
-.radar-unified-table td.col-ops .wl-row-btn {{ display: block; font-size: 12px; padding: 1px 4px; margin: 2px 0; }}
-.radar-unified-table th.col-ops, .radar-unified-table td.col-ops {{ min-width: 48px; width: 52px; }}
-.radar-unified-table th, .radar-unified-table td {{ padding-left: 3px; padding-right: 3px; }}
-.radar-unified-table {{ width: 100%; }}
-/* STK-14: all badges unified 12px; advice column 2-col x up-to-3-row grid. */
-.radar-unified-table .badge {{ font-size: 12px; padding: 0.5px 4px; }}
-.radar-unified-table td.col-act > div, .radar-unified-table td.col-act .sig-tag-row {{ display: grid; grid-template-columns: auto auto; gap: 3px; justify-content: end; }}
-.radar-unified-table th.col-blade, .radar-unified-table td.tf-blade {{ min-width: 64px; }}
-/* STK-15 one-screen fit (ChuShi grill): no h-scroll, badges never break
-   per-character (truncate + ellipsis, title has full text), advice
-   column wide enough for 2-col grid, columns compress proportionally. */
-.radar-unified-table {{ table-layout: fixed; width: 100%; }}
-.radar-unified-table .badge {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }}
-.radar-unified-table th.col-act, .radar-unified-table td.col-act {{ width: 136px; min-width: 132px; }}
-.radar-unified-table td.col-act > div, .radar-unified-table td.col-act .sig-tag-row {{ grid-template-columns: 1fr 1fr; }}
-.radar-unified-table td.col-act .badge {{ max-width: 64px; }}
-.radar-unified-table th, .radar-unified-table td {{ overflow: hidden; }}
-/* STK-16 professional layout (ChuShi chose A): advice column as
-   horizontal badge flow, 180px, badges whole on one line each row. */
-.radar-unified-table th.col-act, .radar-unified-table td.col-act {{ width: 180px; min-width: 176px; }}
-.radar-unified-table td.col-act > div, .radar-unified-table td.col-act .sig-tag-row {{ display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-start; }}
-.radar-unified-table td.col-act .badge {{ max-width: none; white-space: nowrap; }}
-/* STK-17 column polish (ChuShi grill Q1-Q4): basis badges one-line flow,
-   category full line under name, headers never split words,
-   score/blade centered in own columns. */
-.radar-unified-table td .badge {{ vertical-align: middle; }}
-.radar-unified-table .wl-cat-tag {{ display: block; max-width: none; width: fit-content; margin: 2px 0; }}
-.radar-unified-table th {{ white-space: normal; word-break: keep-all; overflow-wrap: normal; }}
-.radar-unified-table td.tf-score, .radar-unified-table td.tf-blade {{ text-align: center; }}
-/* STK-17 Q1 completion: basis chips truly one-line flow + truncation. */
-.radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ width: 190px; min-width: 170px; }}
-.radar-unified-table .scr-reason-chips {{ flex-wrap: nowrap; overflow: hidden; }}
-.radar-unified-table .scr-r-chip {{ max-width: 92px; overflow: hidden; text-overflow: ellipsis; }}
+.radar-unified-table .kline {{ width: 78px; height: 30px; display: block; }}
+.radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell, .radar-unified-table th.col-spark {{ text-align: center; }}
+.radar-unified-table td.tf-rank, .radar-unified-table th.col-rank {{ text-align: center; padding-left: 2px; padding-right: 2px; }}
+.radar-unified-table .wl-meta-row {{ gap: 5px; margin-top: 3px; flex-wrap: wrap; }}
+.radar-unified-table .wl-vol-track {{ width: 24px; height: 5px; }}
+.radar-unified-table .wl-cat-tag {{ display: inline-block; padding: 1px 5px; font-size: var(--fs-badge); border-radius: 4px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.radar-unified-table td.col-chips, .radar-unified-table td.col-scr-chips {{ font-size: var(--fs-num); }}
+.radar-unified-table td.col-act > div, .radar-unified-table td.col-act .sig-tag-row {{ display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; align-items: center; }}
+.radar-unified-table td.col-scr-reasons .scr-reason-chips {{ display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }}
+.radar-unified-table .scr-r-chip {{ display: inline-block; padding: 1.5px 6px; border-radius: 4px; font-size: var(--fs-badge); line-height: 1.3; white-space: nowrap; }}
+.radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ text-align: center; white-space: nowrap; }}
+.radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 2px 6px; font-size: var(--fs-badge); border-radius: 5px; white-space: nowrap; }}
+.radar-unified-table td.col-ops .wl-row-btn {{ display: block; width: 100%; margin: 2px 0; }}
+@media (max-width: 768px) {{
+  html, body {{ max-width: 100%; overflow-x: hidden; }}
+  .topbar-inner {{ padding: 8px 12px; flex-wrap: wrap; gap: 6px; }}
+  .topbar .actions {{ justify-content: flex-start; }}
+  main {{ padding: 12px 10px 48px; max-width: 100%; }}
+  .panel {{ padding: 12px 10px; max-width: 100%; overflow-x: hidden; }}
+  .brand {{ white-space: normal; font-size: 16px; }}
+  .radar-unified-table col.c-target {{ width: 138px; }}
+  .radar-unified-table td.col-target b, .radar-unified-table td.col-target a.scr-stock-link {{ font-size: 15px; }}
+  .scr-ind-ribbon {{ flex-direction: column; }}
+  .scr-ind-ribbon .scr-ind-flow {{ width: 100%; max-height: 80px; }}
+  .scr-ind-expand-btn {{ align-self: flex-end; }}
+}}
 #scr-tbody tr.scr-row-pinned {{ box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245,158,11,0.06); }}
 [data-theme="light"] #scr-tbody tr.scr-row-pinned {{ background: rgba(245,158,11,0.075); }}
 .scr-act-pin-wrap {{ display: inline-flex; align-items: flex-start; gap: 4px; text-align: left; }}
@@ -2617,43 +2617,18 @@ th.th-sort.sort-active .sort-ind {{ opacity: 1; font-weight: 700; }}
 .sp-meta {{ font-size: 16px; color: var(--muted); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }}
 .sp-flag {{ color: var(--up); font-size: 16px; margin-top: 3px; }}
 .scr-cat-wrap {{ display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }}
-.scr-ind-sub {{ font-size: 16px; line-height: 1.2; }}
-.scr-reason-chips {{ display: flex; flex-wrap: wrap; gap: 3px 4px; align-items: center; }}
-.scr-r-chip {{ display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 16px; line-height: 1.35; background: var(--chip); color: var(--ink-2); border: 1px solid var(--border); white-space: nowrap; }}
+.scr-ind-sub {{ font-size: var(--fs-badge); line-height: 1.2; }}
+.scr-reason-chips {{ display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }}
+.scr-r-chip {{ display: inline-block; padding: 1.5px 6px; border-radius: 4px; font-size: var(--fs-badge); line-height: 1.3; background: var(--chip); color: var(--ink-2); border: 1px solid var(--border); white-space: nowrap; }}
 .scr-r-chip.ok {{ color: var(--up); background: var(--up-soft); border-color: rgba(248,113,113,0.3); font-weight: 600; }}
 .scr-r-chip.warn {{ color: var(--warn); background: var(--warn-soft); border-color: rgba(251,191,36,0.35); font-weight: 600; }}
 @media (max-width: 1440px) {{
   .topbar-inner {{ padding: 10px 14px; }}
   main {{ padding: 16px 12px 56px; }}
   .panel {{ padding: 14px 12px; }}
-  .radar-unified-table thead th {{ padding: 5px 2px; font-size: 16px; }}
-  .radar-unified-table tbody td {{ padding: 4.5px 2px; font-size: 16px; }}
-  .radar-unified-table .px-main {{ font-size: 16px; }}
-  .radar-unified-table .kline {{ width: 82px; height: 34px; }}
-  .radar-unified-table .spark-frame {{ padding: 1px 2px; }}
-  .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 90px; min-width: 86px; }}
-  .radar-unified-table th.col-rank, .radar-unified-table td.tf-rank {{ width: 32px; min-width: 30px; }}
-  .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 104px; max-width: 130px; }}
-  .radar-unified-table .wl-vol-track {{ width: 18px; }}
-  .radar-unified-table .wl-cat-tag {{ max-width: 48px; font-size: 16px; }}
-  .radar-unified-table .wl-vol-txt, .radar-unified-table .code-sub, .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 16px; }}
-  .radar-unified-table th.col-px, .radar-unified-table td.tf-close, .radar-unified-table th.col-scr-px, .radar-unified-table td.col-scr-px {{ min-width: 50px; }}
-  .radar-unified-table th.col-scr-yoy, .radar-unified-table td.col-scr-yoy {{ min-width: 50px; }}
-  .radar-unified-table th.col-scr-val, .radar-unified-table td.col-scr-val {{ min-width: 60px; }}
-  .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 104px; max-width: 142px; }}
-  .radar-unified-table th.col-score, .radar-unified-table td.tf-score, .radar-unified-table th.col-scr-score, .radar-unified-table td.col-scr-score {{ min-width: 38px; font-size: 16px; }}
-  .radar-unified-table th.col-blade, .radar-unified-table td.tf-blade, .radar-unified-table th.col-scr-blade, .radar-unified-table td.col-scr-blade {{ min-width: 78px; }}
-  .radar-unified-table .blade-pill {{ font-size: 12px; padding: 0.5px 4px; }}
-  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips, .radar-unified-table th.col-scr-chips, .radar-unified-table td.col-scr-chips {{ min-width: 82px; font-size: 16px; }}
-  .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 88px; }}
-  .radar-unified-table th.col-ops, .radar-unified-table td.col-ops, .radar-unified-table th.col-scr-ops, .radar-unified-table td.col-scr-ops {{ min-width: 62px; }}
-  .radar-unified-table .badge {{ font-size: 16px; padding: 0.5px 4px; }}
-  .radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn {{ padding: 1.5px 4px; font-size: 16px; }}
-  .radar-unified-table .wl-sort-btn {{ padding: 1.5px 4px; font-size: 16px; min-width: 22px; }}
-  .scr-r-chip {{ font-size: 16px; padding: 0.5px 4px; }}
   .uni-slim-bar, #master-tf-tabs {{ padding: 3px 7px; gap: 2.5px; }}
-  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 5px; font-size: 16px; }}
-  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 16px; }}
+  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2px 6px; font-size: var(--fs-badge); }}
+  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: var(--fs-th); }}
 }}
 .wl-row-btn {{ padding: 2px 5px; font-size: 16px; border-radius: 5px; }}
 .pf-risk-cell {{ min-width: 108px; white-space: nowrap; }}
@@ -2714,20 +2689,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   main {{ padding: 20px 24px 64px; }}
   .panel {{ padding: 18px 22px; }}
   .uni-slim-bar, #master-tf-tabs {{ padding: 4px 10px; gap: 4px; }}
-  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 2.5px 7px; font-size: 16px; }}
-  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 16px; }}
-  .radar-unified-table thead th {{ font-size: 16px; padding: 7.5px 5px; }}
-  .radar-unified-table tbody td {{ font-size: 16px; padding: 6.5px 5px; }}
-  .radar-unified-table .px-main {{ font-size: 16px; }}
-  .radar-unified-table .kline {{ width: 76px; height: 25px; }}
-  .radar-unified-table th.col-spark, .radar-unified-table td.kline-cell, .radar-unified-table td.macd-cell {{ width: 86px; min-width: 82px; }}
-  .radar-unified-table .badge {{ font-size: 16px; padding: 1.5px 5.5px; }}
-  .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 158px; max-width: 205px; }}
-  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 116px; font-size: 16px; }}
-  .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 118px; }}
-  .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 215px; max-width: 340px; }}
-  .radar-unified-table .wl-vol-track {{ width: 42px; }}
-  .scr-r-chip {{ font-size: 16px; padding: 1.5px 6px; }}
+  .radar-unified-table .kline {{ width: 84px; height: 32px; }}
+  .radar-unified-table .wl-vol-track {{ width: 38px; }}
   .split-desk {{ grid-template-columns: 330px minmax(0, 1fr); gap: 16px; }}
   .scr-builder-layout {{ grid-template-columns: 330px minmax(0, 1fr); gap: 16px; }}
   .wall-grid {{ grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }}
@@ -2735,31 +2698,17 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .modal {{ max-width: 1180px; }}
   .chart-modal-box {{ max-width: 1420px; }}
   .wl-modal-wide {{ max-width: 1120px; }}
-  .score-popover {{ width: 356px; font-size: 16px; }}
+  .score-popover {{ width: 356px; }}
 }}
 @media (min-width: 2240px) {{
+  :root {{ --fs-name: 17px; --fs-kpi: 16px; --fs-num: 15px; --fs-th: 14px; --fs-badge: 13px; }}
   .topbar-inner, main {{ max-width: 2420px; }}
   .topbar-inner {{ padding: 14px 32px; }}
   main {{ padding: 24px 32px 72px; }}
   .panel {{ padding: 22px 26px; border-radius: 14px; }}
-  .uni-slim-bar, #master-tf-tabs {{ padding: 5px 12px; gap: 5px; }}
-  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 3px 9px; font-size: 16px; }}
-  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 16px; }}
   .sec-head h2 {{ font-size: 22px; }}
-  .radar-unified-table thead th {{ font-size: 16px; padding: 9px 8px; }}
-  .radar-unified-table tbody td {{ font-size: 16px; padding: 8px 8px; line-height: 1.32; }}
-  .radar-unified-table .kline {{ width: 118px; height: 32px; }}
-  .radar-unified-table .rank-num {{ min-width: 24px; height: 24px; font-size: 16px; }}
-  .radar-unified-table .today-chg, .radar-unified-table .uni-sub {{ font-size: 16px; }}
-  .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 204px; max-width: 270px; }}
-  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 144px; font-size: 16px; }}
-  .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 144px; }}
-  .wl-cat-tag, .wl-vol-txt {{ font-size: 16px; }}
-  .wl-vol-track {{ width: 66px; height: 7px; }}
-  .radar-unified-table .badge {{ font-size: 16px; padding: 2px 7.5px; }}
-  .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 390px; max-width: 660px; }}
-  .scr-r-chip {{ font-size: 16px; padding: 2.5px 8.5px; }}
-  .scr-ind-sub {{ font-size: 16px; }}
+  .radar-unified-table .kline {{ width: 108px; height: 34px; }}
+  .wl-vol-track {{ width: 56px; height: 6px; }}
   .split-desk {{ grid-template-columns: 380px minmax(0, 1fr); gap: 18px; }}
   .scr-builder-layout {{ grid-template-columns: 360px minmax(0, 1fr); gap: 18px; }}
   .wall-grid {{ grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }}
@@ -2769,11 +2718,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .modal {{ max-width: 1360px; padding: 24px 28px; }}
   .chart-modal-box {{ max-width: 1820px; width: 92vw; }}
   .wl-modal-wide {{ max-width: 1280px; }}
-  .score-popover {{ width: 396px; font-size: 16px; padding: 14px 16px; }}
-  .sp-title {{ font-size: 16px; }}
+  .score-popover {{ width: 396px; padding: 14px 16px; }}
   .sp-row {{ grid-template-columns: 112px 1fr 44px; }}
 }}
 @media (min-width: 3200px) {{
+  :root {{ --fs-name: 18px; --fs-kpi: 17px; --fs-num: 16px; --fs-th: 15px; --fs-badge: 14px; }}
   body {{ font-size: 20px; }}
   .topbar-inner, main {{ max-width: 3240px; }}
   .topbar-inner {{ padding: 16px 40px; }}
@@ -2783,24 +2732,11 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .sec-head h2 {{ font-size: 25px; }}
   .panel {{ padding: 26px 32px; border-radius: 16px; margin-top: 24px; }}
   .btn {{ font-size: 17.5px; padding: 7px 14px; }}
-  .uni-slim-bar, #master-tf-tabs {{ padding: 6px 14px; gap: 6px; }}
-  .uni-slim-bar .btn, #master-tf-tabs .btn {{ padding: 4px 11px; font-size: 16px; }}
-  .uni-slim-bar .tf-bar-lbl, #master-tf-tabs .tf-bar-lbl {{ font-size: 16px; }}
   .kpi-cell .lbl, .p-cell .lbl {{ font-size: 16.5px; }}
   .kpi-cell .val {{ font-size: 26px; }}
   .p-cell .val {{ font-size: 22px; }}
   .mkt-val {{ font-size: 28px; }}
-  .radar-unified-table thead th {{ font-size: 16px; padding: 11px 10px; }}
-  .radar-unified-table tbody td {{ font-size: 16px; padding: 10px 10px; line-height: 1.38; }}
-  .radar-unified-table .kline {{ width: 146px; height: 38px; }}
-  .radar-unified-table .rank-num {{ min-width: 28px; height: 28px; font-size: 16px; }}
-  .radar-unified-table th.col-target, .radar-unified-table td.col-target {{ min-width: 248px; max-width: 330px; }}
-  .radar-unified-table th.col-chips, .radar-unified-table td.col-chips {{ min-width: 176px; font-size: 16px; }}
-  .radar-unified-table th.col-act, .radar-unified-table td.col-act {{ min-width: 176px; }}
-  .radar-unified-table .badge {{ font-size: 16px; padding: 2.5px 9px; }}
-  .radar-unified-table th.col-scr-reasons, .radar-unified-table td.col-scr-reasons {{ min-width: 500px; max-width: 880px; }}
-  .radar-unified-table .quick-add-btn, .radar-unified-table .wl-row-btn, .wl-sort-btn {{ font-size: 16px; padding: 4px 10px; }}
-  .scr-r-chip {{ font-size: 16px; padding: 3px 10px; }}
+  .radar-unified-table .kline {{ width: 132px; height: 38px; }}
   .wl-pin-dot {{ width: 18px; height: 18px; }}
   .wl-pin-dot::before {{ width: 10px; height: 10px; }}
   .split-desk {{ grid-template-columns: 460px minmax(0, 1fr); gap: 24px; }}
@@ -2810,7 +2746,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
   .modal {{ max-width: 1720px; padding: 28px 34px; }}
   .chart-modal-box {{ max-width: 2360px; width: 90vw; }}
   .wl-modal-wide {{ max-width: 1580px; }}
-  .score-popover {{ width: 450px; font-size: 16px; padding: 16px 18px; }}
+  .score-popover {{ width: 450px; padding: 16px 18px; }}
   .sp-title {{ font-size: 17px; }}
   .sp-row {{ grid-template-columns: 128px 1fr 50px; }}
 }}
@@ -2903,33 +2839,43 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
         <button type="button" class="btn" id="wl-refresh-live-btn" style="display:none;" title="從官方 FinMind 即時重新抓取本機新增自選股之 1 年 K 線、MACD 與法人籌碼">↻重抓</button>
       </span>
     </div>
-    <div class="small dim no-print" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:-2px 0 7px;font-size:16px;">
+    <div class="small dim no-print sig-legend-bar">
       <span>💡 點擊表頭即遞減排序 · 現價下方固定顯示<b>今日即時漲跌</b> · 信號：</span>
-      <span class="badge sig-gold" style="padding:1px 5px;font-size:16px;">黃金買</span><span>三道安全閥全過</span>
-      <span class="badge sig-5add" style="padding:1px 5px;font-size:16px;">5加</span><span>5日短線加抱</span>
-      <span class="badge sig-wkup" style="padding:1px 5px;font-size:16px;">周上</span><span>1周往上</span>
-      <span class="badge sig-3esc" style="padding:1px 5px;font-size:16px;">三逃</span><span>三日快逃</span>
-      <span class="badge sig-long" style="padding:1px 5px;font-size:16px;">長投</span><span>長期投資</span>
-      <span class="badge sig-wait" style="padding:1px 5px;font-size:16px;">等拉回</span><span>高分但風報&lt;1.5x</span>
-      <span class="badge sig-knife" style="padding:1px 5px;font-size:16px;">接刀警</span><span>跌深破底勿接刀</span>
+      <span class="badge sig-gold">黃金買</span><span>三道安全閥全過</span>
+      <span class="badge sig-5add">5加</span><span>5日短線加抱</span>
+      <span class="badge sig-wkup">周上</span><span>1周往上</span>
+      <span class="badge sig-3esc">三逃</span><span>三日快逃</span>
+      <span class="badge sig-long">長投</span><span>長期投資</span>
+      <span class="badge sig-wait">等拉回</span><span>高分但風報&lt;1.5x</span>
+      <span class="badge sig-knife">接刀警</span><span>跌深破底勿接刀</span>
     </div>
     <div class="scroll">
       <table class="radar-unified-table">
+        <colgroup>
+          <col class="c-rank"><col class="c-target"><col class="c-px"><col class="c-pct"><col class="c-spark"><col class="c-spark">
+          <col class="c-bias-ov"><col class="c-val"><col class="c-rr"><col class="c-score"><col class="c-blade"><col class="c-chips"><col class="c-act"><col class="c-ops">
+        </colgroup>
         <thead id="overview-thead">
+          <tr class="th-grp-row">
+            <th colspan="2" class="l th-grp-sticky">自選標的</th>
+            <th colspan="5">量價與技術動能</th>
+            <th colspan="4">估值、評分與三刀流</th>
+            <th colspan="3">籌碼與建議操作</th>
+          </tr>
           <tr>
             <th class="col-rank th-sort" data-ov-sort="rank" title="點擊排序（先遞減，再點切換遞增）">#<span class="sort-ind">⇅</span></th>
             <th class="l col-target th-sort" data-ov-sort="code" title="點擊依代號排序；下方顯示股票類別與依今日漲跌著色之成交張數短桿">標的 / 類股量能<span class="sort-ind">⇅</span></th>
-            <th class="th-sort col-px" data-ov-sort="close" title="點擊依現價排序（下方固定顯示今日即時漲跌）">現價<span class="sort-ind">⇅</span></th>
+            <th class="th-sort col-px" data-ov-sort="close" title="點擊依現價排序（下方固定顯示今日即時漲跌）">現價<br>今漲跌<span class="sort-ind">⇅</span></th>
             <th class="th-sort" data-ov-sort="pct" title="點擊依所選週期漲跌幅排序"><span id="th-pct-lbl">1個月漲跌</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort col-spark" data-ov-sort="kline" title="點擊依所選週期 K 線強弱排序"><span id="th-kline-lbl">1個月K線</span><span class="sort-ind">⇅</span></th>
             <th class="th-sort col-spark" data-ov-sort="macd" title="點擊依最新 MACD 柱狀動能排序"><span id="th-macd-lbl">1個月MACD</span><span class="sort-ind">⇅</span></th>
-            <th class="col-bias-ov"><span class="th-sort" data-ov-sort="bias" title="點擊依所選週期乖離排序"><span id="th-bias-lbl">1個月乖離</span><span class="sort-ind">⇅</span></span><span class="dim">/</span><span class="th-sort" data-ov-sort="ov" title="點擊依套牢比例排序"><span id="th-ov-lbl">套牢</span><span class="sort-ind">⇅</span></span></th>
-            <th class="th-sort col-val" data-ov-sort="pe" title="點擊依本益比 PE 排序（下方顯示殖利率）">估值<span class="sort-ind">⇅</span></th>
+            <th class="col-bias-ov"><span class="th-sort" data-ov-sort="bias" title="點擊依所選週期乖離排序"><span id="th-bias-lbl">1個月乖離</span><span class="sort-ind">⇅</span></span><br><span class="th-sort" data-ov-sort="ov" title="點擊依套牢比例排序"><span id="th-ov-lbl">套牢</span><span class="sort-ind">⇅</span></span></th>
+            <th class="th-sort col-val" data-ov-sort="pe" title="點擊依本益比 PE 排序（下方顯示殖利率）">估值<br>殖利率<span class="sort-ind">⇅</span></th>
             <th class="th-sort col-rr" data-ov-sort="rr" title="點擊依風報比排序">風報比<span class="sort-ind">⇅</span></th>
             <th class="th-sort col-score" data-ov-sort="score" title="綜合分 = 動能(30%)＋穩定度(20%)＋法人籌碼(25%)＋估值基本面(25%) − 風險扣分（≥70 強勢、60~69 偏多、45~59 觀望、<45 偏弱；嚴選安全閥門檻 ≥60；移至下方任一分數可看個股拆解）">綜合分<span class="sort-ind">⇅</span></th>
-            <th class="l th-sort col-blade" data-ov-sort="blade" title="點擊依 60 分 K 三刀流強度排序（多方排列+收復小橘 ＞ 多方排列 ＞ 糾結 ＞ 空方排列 ＞ 資料不足沉底）">三刀流（60分K）<span class="sort-ind">⇅</span></th>
+            <th class="th-sort col-blade" data-ov-sort="blade" title="點擊依 60 分 K 三刀流強度排序（多方排列+收復小橘 ＞ 多方排列 ＞ 糾結 ＞ 空方排列 ＞ 資料不足沉底）">三刀流<br>60分K<span class="sort-ind">⇅</span></th>
             <th class="col-chips th-sort" data-ov-sort="chips" title="點擊依所選週期外資+投信合計排序"><span id="th-chips-lbl">1個月外/投(張)</span><span class="sort-ind">⇅</span></th>
-            <th class="col-act th-sort" data-ov-sort="action" title="點擊依建議強度與風險排序｜體質標籤：5加=5日短線加抱、周上=1周往上、三逃=三日快逃、長投=長期投資">建議 / 風險<span class="sort-ind">⇅</span></th>
+            <th class="col-act th-sort" data-ov-sort="action" title="點擊依建議強度與風險排序｜體質標籤：5加=5日短線加抱、周上=1周往上、三逃=三日快逃、長投=長期投資">建議 /<br>風險<span class="sort-ind">⇅</span></th>
             <th class="col-ops no-print">操作</th>
           </tr>
         </thead>
@@ -4287,8 +4233,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       '<span class="small" style="font-weight:700;color:#d97706;">🔒 已固定 ' + pinnedScrCodes.length + ' 檔（永遠置頂方便比對）：</span>' +
       chipsHtml +
       '<span style="margin-left:auto;display:inline-flex;gap:6px;flex-wrap:wrap;">' +
-      '<button type="button" class="btn primary" id="scr-pin-twin-btn" style="padding:3px 10px;font-size:16px;" title="以第 1 檔固定標的為標竿啟動同體質掃描，並將其餘固定標的自動加入並排比較表">' + twinBtnLbl + '</button>' +
-      '<button type="button" class="btn" id="scr-pin-clear-btn" style="padding:3px 9px;font-size:16px;">🔓 全部解鎖</button>' +
+      '<button type="button" class="btn primary scr-pin-btn" id="scr-pin-twin-btn" title="以第 1 檔固定標的為標竿啟動同體質掃描，並將其餘固定標的自動加入並排比較表">' + twinBtnLbl + '</button>' +
+      '<button type="button" class="btn scr-pin-btn" id="scr-pin-clear-btn">🔓 全部解鎖</button>' +
       '</span>';
   }}
 
@@ -4312,7 +4258,7 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var tone = pct > 0 ? "up" : (pct < 0 ? "down" : "flat");
     var barPct = tmVal > 0 ? Math.min(100, Math.max(12, Math.round(Math.log10(tmVal + 1) * 25))) : 0;
     var tmTxt = tmVal > 0 ? (tmB.toFixed(2) + "億") : "–";
-    var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq" style="padding:0 4px;font-size:16px;">低量</span>' : '';
+    var tmFlag = (tmVal < 100 && vlVal < 1000) ? ' <span class="badge sig-lowliq badge-xs">低量</span>' : '';
     var liqNote = (p.is_inst_liquid || tmVal >= 500 || vlVal >= 5000) ? "機構主流流動性" : "一般流動性";
     var volTip = "日成交額 " + tmB.toFixed(2) + " 億（約 " + Math.round(vlVal).toLocaleString() + " 張）｜" + liqNote + "｜配色依今日漲跌（紅漲／綠跌／灰平）";
     var tipInd = String(p.industry || primaryLbl || "").trim();
@@ -6259,9 +6205,9 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
     var hasKnife = (rv >= 1.5 && (sc < 50 || riskLvl === "high" || hasEsc));
     var hasWait = (sc >= 60 && rv < 1.5 && riskLvl !== "high" && !hasEsc);
     var hint = "";
-    if (hasGold) hint = '<div><span class="badge sig-gold" style="padding:0 4px;font-size:16px;">🎯黃金</span></div>';
-    else if (hasKnife) hint = '<div><span class="badge sig-knife" style="padding:0 4px;font-size:16px;">🔪接刀</span></div>';
-    else if (hasWait) hint = '<div><span class="badge sig-wait" style="padding:0 4px;font-size:16px;">⏳等拉回</span></div>';
+    if (hasGold) hint = '<div><span class="badge sig-gold badge-xs">🎯黃金</span></div>';
+    else if (hasKnife) hint = '<div><span class="badge sig-knife badge-xs">🔪接刀</span></div>';
+    else if (hasWait) hint = '<div><span class="badge sig-wait badge-xs">⏳等拉回</span></div>';
     return rv.toFixed(2) + "x" + hint;
   }}
 
@@ -7974,8 +7920,8 @@ footer {{ margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--borde
       var exitTxt = (ev.sellFee !== null && ev.sellTax !== null)
         ? ((ev.sellFee + ev.sellTax).toLocaleString() + '<div class="small dim">' + ev.sellFee + '+' + ev.sellTax + '</div>')
         : '<span class="dim">–</span>';
-      var giftTag = ev.isGift ? ' <span class="badge sig-gold" style="padding:0 4px;font-size:16px;">🎁贈與</span>' : '';
-      var divTag = (ev.cashDividend > 0) ? ' <span class="badge ok" style="padding:0 4px;font-size:16px;">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
+      var giftTag = ev.isGift ? ' <span class="badge sig-gold badge-xs">🎁贈與</span>' : '';
+      var divTag = (ev.cashDividend > 0) ? ' <span class="badge ok badge-xs">含息+' + ev.cashDividend.toLocaleString() + '</span>' : '';
       var rowCls = (idx === pfSellingIdx) ? ' class="pf-selling-row"' : ((idx === pfEditingIdx) ? ' class="pf-editing-row"' : '');
       return '<tr' + rowCls + '>' +
         '<td class="l mono">' + esc(l.buy_date) + (l.owner ? '<div class="small dim">' + esc(l.owner) + '</div>' : '') + '</td>' +
